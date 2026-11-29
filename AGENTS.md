@@ -44,3 +44,10 @@ See `docs/agents/issue-tracker.md`.
 
 Use a single-context layout: root `CONTEXT.md` and `docs/adr/`.
 See `docs/agents/domain.md`.
+
+## Standing rules from the maintainer
+
+- When the maintainer states a standing rule ("always", "never"), add it to this section in the same change that applies it.
+- READMEs describe the stable shape of the project: what each module is, how to set it up, build, test and run it, and its key constraints. Delivery status, test counts, deployment logs and acceptance notes go to release notes, delivery docs or the issue, never to a README. When content leaves a README, current behavior moves to the spec or ADR that defines it; only delivery-specific history may go to a history file, marked as historical at the top.
+- Judgment that needs the maintainer's personal context (whether a result interests him, whether it is worth it, learning from his answers) does not go into the project as a model call. The project stays deterministic and emits events (one signed webhook per run, batched) to a Hermes profile that has that context.
+- Error messages from tools and the hosted service tell the truth about what happened and never blame the user; a client may show them verbatim.
