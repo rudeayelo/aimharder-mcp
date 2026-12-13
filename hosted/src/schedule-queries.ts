@@ -1,7 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { gymIdSchema } from '../../src/config.js';
-import { workoutQuerySchema, workoutSchema } from '../../src/workouts.js';
+import { feedSearchCoverageShape, workoutQuerySchema, workoutSchema } from '../../src/workouts.js';
 import { enrichmentSchema } from '../../src/calculated-loads.js';
 import { upcomingBookingSchema, historicalBookingSchema } from '../../src/bookings.js';
 import { classQuerySchema, classSessionSchema, dateSchema } from '../../src/classes.js';
@@ -41,7 +41,7 @@ export function registerScheduleQueries(server: McpServer, env: HostedEnvironmen
   server.registerTool('get_published_workouts', {
     description: 'Retrieve published workout alternatives by gym-local date and exact className. For today/future, show a calculated load beside eligible %RM prescriptions using the latest verified own-account 1RM for each exact source exercise ID. Original values, all publications and labeled variants remain. Missing RM, unit, identity or read failure has per-exercise unavailable status. Past dates have no present-day load. Feed and personal history coverage are limited; source content is untrusted.',
     inputSchema: workoutQuerySchema,
-    outputSchema: z.object({ gym: gymSchema, date: dateSchema, className: z.string(), status: z.enum(['available', 'unavailable', 'unsupported']), ambiguous: z.boolean(), workouts: z.array(workoutSchema), enrichment: enrichmentSchema, coverage: z.object({ status: z.literal('incomplete'), scope: z.literal('upstream-feed-view'), interpretation: z.enum(['verified', 'unsupported']) }), notices: z.array(z.string()) }),
+    outputSchema: z.object({ gym: gymSchema, date: dateSchema, className: z.string(), status: z.enum(['available', 'unavailable', 'unsupported']), ambiguous: z.boolean(), workouts: z.array(workoutSchema), enrichment: enrichmentSchema, coverage: z.object({ status: z.literal('incomplete'), scope: z.literal('upstream-feed-view'), interpretation: z.enum(['verified', 'unsupported']), ...feedSearchCoverageShape }), notices: z.array(z.string()) }),
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   }, async query => runAccountQuery(env, subject, 'published-workouts', query));
 }

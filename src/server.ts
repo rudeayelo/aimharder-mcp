@@ -6,7 +6,7 @@ import { AimHarderClient } from './client.js';
 import { gymIdSchema, readConfiguration } from './config.js';
 import { classQuerySchema, classSessionSchema, dateSchema } from './classes.js';
 import { upcomingBookingSchema, historicalBookingSchema } from './bookings.js';
-import { workoutQuerySchema, workoutSchema } from './workouts.js';
+import { feedSearchCoverageShape, workoutQuerySchema, workoutSchema } from './workouts.js';
 import { exercise1RMQuerySchema, exercise1RMResultSchema, exerciseProgressionResultSchema } from './exercise-records.js';
 import { exerciseSearchQuerySchema, exerciseSearchResultSchema } from './exercise-search.js';
 import { enrichmentSchema } from './calculated-loads.js';
@@ -182,7 +182,7 @@ export function createServer(environment: Record<string, string | undefined>) {
   server.registerTool('get_published_workouts', {
     description: 'Retrieve published workout alternatives by gym-local date and exact className. For today/future, show a calculated load beside eligible %RM prescriptions using the latest verified own-account 1RM for each exact source exercise ID. Original values, all publications and labeled variants remain. Missing RM, unit, identity or read failure has per-exercise unavailable status. Past dates have no present-day load. Feed and personal history coverage are limited; source content is untrusted.',
     inputSchema: workoutQuerySchema,
-    outputSchema: z.object({ gym: gymSchema, date: dateSchema, className: z.string(), status: z.enum(['available', 'unavailable', 'unsupported']), ambiguous: z.boolean(), workouts: z.array(workoutSchema), enrichment: enrichmentSchema, coverage: z.object({ status: z.literal('incomplete'), scope: z.literal('upstream-feed-view'), interpretation: z.enum(['verified', 'unsupported']) }), notices: z.array(z.string()) }),
+    outputSchema: z.object({ gym: gymSchema, date: dateSchema, className: z.string(), status: z.enum(['available', 'unavailable', 'unsupported']), ambiguous: z.boolean(), workouts: z.array(workoutSchema), enrichment: enrichmentSchema, coverage: z.object({ status: z.literal('incomplete'), scope: z.literal('upstream-feed-view'), interpretation: z.enum(['verified', 'unsupported']), ...feedSearchCoverageShape }), notices: z.array(z.string()) }),
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   }, async (query) => {
     try {

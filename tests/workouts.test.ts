@@ -24,7 +24,7 @@ beforeEach(() => {
     http.get('https://sample-gym.aimharder.es/api/activity', ({ request }) => {
       expect(request.headers.get('cookie')).toContain('amhrdrauth=synthetic-cookie');
       expect(new URL(request.url).searchParams.get('userID')).toBe('300');
-      return HttpResponse.json(feed());
+      return feedPage(request);
     }),
   );
 });
@@ -49,9 +49,17 @@ async function connect(extra: Record<string, string | undefined> = {}) {
 async function query(client: Client, args: Record<string, unknown> = {}) {
   return client.callTool({ name: 'get_published_workouts', arguments: { date: '2026-09-23', className: 'WOD', ...args } });
 }
-const post = (extra = {}) => ({ id: 8001, day: '23 Sep', when: '20560923210000', wodClass: 'WOD', ejerRate: [], TIPOWODs: [{ title: 'Fuerza Ñ', notes: '3 rondas\nDescansa 60 segundos', deleted: 'false' }], ...extra });
+// Projection fixtures omit the feed `when` timestamp, so every matching entry is read; feed-pagination.test.ts covers `when`.
+const post = (extra = {}) => ({ id: 8001, day: '23 Sep', wodClass: 'WOD', ejerRate: [], TIPOWODs: [{ title: 'Fuerza Ñ', notes: '3 rondas\nDescansa 60 segundos', deleted: 'false' }], ...extra });
 const detail = (extra = {}) => ({ recordDate: '23 de Septiembre de 2026', publishDate: '22 de Septiembre de 2026', ejerRate: [{ ejerName: 'Sentadilla', tipoWOD: 0, valor1: ['10'], formaReg: 0 }], TIPOWODs: [{ notes: '3 rondas\nDescansa 60 segundos', deleted: false }], ...extra });
 const feed = (elements = [post()]) => ({ timeLineContent: '7', timeLineFormat: '0', elements, firstLoaded: 8001, lastLoaded: 7990, curDate: '20260922' });
+/** The first page continues at 7990; that older page is the end of the feed. */
+function feedPage(request: Request, elements = [post()]) {
+ const loadAfter = new URL(request.url).searchParams.get('loadAfter');
+ if (loadAfter === null) return HttpResponse.json(feed(elements));
+ expect(loadAfter).toBe('7990');
+ return HttpResponse.json({ timeLineContent: '7', timeLineFormat: '2', elements: [], lastLoaded: -1, curDate: '20260922' });
+}
 
 test('preserves a repeated complex between runs in the base prescription and each difficulty', async () => {
  const labels = ['SCALED', 'INTERMEDIATE', 'RX'];
@@ -125,7 +133,7 @@ test('keeps EMOM sequential and cycling modes distinct without copying a base mo
  expect(workout.variants[1]!.blocks[0]!.prescription).not.toHaveProperty('reps');
  expect(requests.every(request => request.method === 'GET' || request.url.pathname === '/api/login')).toBe(true);
 });
-function respond(elements: unknown[]) { upstream.use(http.get('https://sample-gym.aimharder.es/api/activity', () => HttpResponse.json(feed(elements as ReturnType<typeof post>[])))); }
+function respond(elements: unknown[]) { upstream.use(http.get('https://sample-gym.aimharder.es/api/activity', ({ request }) => feedPage(request, elements as ReturnType<typeof post>[]))); }
 function personalRecord(id: number, value = '100.5', unit = 'kg') {
  const date = Date.UTC(2026, 8, 24);
  return { id: String(id), name: 'Source lift', chartUserId: 42, chartData1RM: [{ date: Date.UTC(2026, 8, 1), lbs: '200', idAction: 899 }, { date, lbs: value, idAction: 900 }], chartData3RM: [], chartData5RM: [], chartData10RM: [], chartDataWOD: [], history: [{ date, idAction: 900, desc: `${value} ${unit}` }], privateProfile: 'private-profile' };
@@ -326,7 +334,8 @@ test('detail failure is failed retrieval, not unpublished', async () => {
 test('uses an assumed zone and rejects arbitrary publisher selection', async () => {
  expect((await query(await connect({ AIMHARDER_GYM_TIME_ZONES: undefined }))).structuredContent).toMatchObject({ gym: { timeZone: 'Europe/Madrid', timeZoneStatus: 'assumed' } });
  expect((await query(await connect(), { userID: 77 })).isError).toBe(true);
- expect(requests.filter(r => r.url.pathname === '/api/activity')).toHaveLength(1);
+ // Only the first query read the feed (its first page and the final older page); the rejected selector read nothing.
+ expect(requests.filter(r => r.url.pathname === '/api/activity')).toHaveLength(2);
 });
 
 test('empty and deleted content is unavailable in the retrieved view', async () => {
@@ -473,7 +482,7 @@ test('routes override only to another verified gym and preserves its configured 
   http.get('https://aimharder.es/api/whoami', () => HttpResponse.json({ data: [{ id: 42, roles: [membership(), membership('other-gym', 201)] }] })),
   http.get('https://other-gym.aimharder.es/', () => HttpResponse.text('timeLineContent: 7, userID: 301')),
   http.get('https://other-gym.aimharder.es/api/activity', ({ request }) => {
-   expect(new URL(request.url).searchParams.get('userID')).toBe('301'); return HttpResponse.json(feed());
+   expect(new URL(request.url).searchParams.get('userID')).toBe('301'); return feedPage(request);
   }),
   http.get('https://other-gym.aimharder.es/api/activity/workout', () => HttpResponse.json(detail())),
  );

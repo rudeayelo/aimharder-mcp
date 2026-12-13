@@ -2,6 +2,8 @@
 
 Status: accepted for [issue #5](https://github.com/rudeayelo/aimharder-mcp/issues/5); difficulty-variant projection amended on 2026-09-23, exercise-unit projection amended on 2026-09-24, exercise identity projection amended on 2026-09-27, and personal load projection shipped in `0.3.0` on 2026-09-28.
 
+Feed pagination amendment: the first-page coverage limit and the single-page allowlist described below were extended on 2026-12-13 to a bounded traversal of older feed pages; see the [feed pagination amendment](#feed-pagination-amendment-2026-12-13-issue-166). The rest of the original decision still applies.
+
 Time-zone amendment: the explicit confirmed-zone gate described below was superseded by the [2026-09-24 default-zone decision](2026-09-24-default-gym-time-zone.md). Other decisions and historical validation evidence remain unchanged.
 
 ## Decision
@@ -79,3 +81,22 @@ Correct the current published EMOM interpretation: `time`/`timecap` describe the
 Extend schema/notices guidance for observed AMRAP/Ladder duration units, Ladder buy-in/initial/increment roles, For Time primary-array column order and zero placeholders, `9999` as Max, unspecified Tabata timing and simultaneous outer/inner complex counts. Keep raw values and encodings; do not generate a normalized workout model or infer missing quantities. Preserve contradictory notes and structured units rather than repairing one from exercise names.
 
 Consequences: one instruction-bearing EMOM field that the projection discarded becomes available with its type boundary, and consumers receive the official interpretation of already returned fields. Endpoint, authentication, coverage, ambiguity, source identity, calculated-load and write policies are unchanged. Shared own-activity output retains the prescription/result separation. Actual examples remain limited to this gym and nine type codes; types 5, 7, 8, 9 and 14, media content and exhaustive publication coverage remain unverified. No new ADR is needed for this additive amendment to the existing workout projection decision.
+
+## Feed pagination amendment (2026-12-13, issue #166)
+
+Status: accepted for [issue #166](https://github.com/rudeayelo/aimharder-mcp/issues/166). Fixture-verified; the live read-only check is pending with the maintainer.
+
+The first-page limit hid WODs published more than about a week earlier, so the account holder could not publish results for them. A read-only inspection of one gym on 2026-12-13 observed the older-page contract; see [API research](../api-research.md#older-publication-feed-pages-read-only-2026-12-13-issue-166).
+
+Decision:
+
+- Extend the read-only allowlist with older gym-publication pages: `GET /api/activity?timeLineFormat=2&timeLineContent=7&userID=<publisher>&loadAfter=<previous lastLoaded>`, for the same discovered publisher only.
+- One shared traversal in the API client serves `get_published_workouts`, `prepare_activity_publication`, the source reverification in `execute_activity_publication`, and publication recovery. It is strictly sequential and reads at most **6 pages** in total (the first page plus up to five older pages, about seven weeks at the observed density). The cap is a constant, not a tool argument. It adds no retries beyond the existing single session-recovery allowance.
+- Envelopes fail closed with `INVALID_WORKOUT_RESPONSE`. The first page keeps its strict format `0` schema. Older pages require format `2`, content `7` and the known keys, with `firstLoaded` tolerated. The traversal also fails on an element ID seen on an earlier page, a cursor already used, or a cursor that is neither `-1` nor a positive safe integer.
+- The traversal ends without error at `lastLoaded: -1` or at an empty page without `lastLoaded`. A non-empty page without `lastLoaded` stops it, because there is nothing to continue from.
+- `get_published_workouts` stops after the page whose oldest parseable `when` date is more than two days before the requested date. It reads workout detail only for entries whose `when` date is within two days of the requested date, on every page; entries with a missing or unusable `when` are still read. Entries outside that window are not evaluated at all, so a malformed entry weeks away cannot mark the result `unsupported`. `when` is a search bound only: detail `recordDate` remains the only workout date, as in the original decision.
+- Publication-source reads stop when the requested source ID is found. They have no date-based stop, because the activity date can differ from the workout date. Provenance is unchanged: the source must be in the selected gym's official publisher feed. Reading a workout by ID without finding it in the feed is out of scope.
+- Coverage stays `incomplete`. `get_published_workouts` coverage adds `pagesRead`, `searchedBackTo` (the oldest `when` date reached, labelled as feed order rather than a workout date), `endOfFeed` and `stopReason`. The notices, and the `missing` notice of `prepare_activity_publication`, say how many pages were read, back to which date and why the search stopped.
+
+Consequences: workouts and Copy sources up to about seven weeks old can be found and prepared for publication. A query reads up to six feed pages instead of one, sequentially, which adds latency to the date-stop or cap in the worst case. `when` was observed equal to `recordDate` for 18 WODs at one gym; at another gym a scheduled post far from its workout date could be skipped by the window. Feed order is only approximately by `when`, which the two-day margin absorbs for the observed same-day inversions. Coverage remains a bounded feed view: absence never proves a workout is unpublished, and the end of the feed has not been observed live. Authentication, credential, write and confirmation decisions are unchanged.
+

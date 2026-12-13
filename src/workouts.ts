@@ -23,12 +23,86 @@ export const workoutSchema = z.object({
   variants: z.array(z.object({ label: text, blocks: z.array(blockSchema), exercises: z.array(exerciseSchema) })),
   provenance: z.object({ sourceId: z.number().int().positive(), url: z.string(), dateField: z.literal('recordDate'), dateLabel: text, publicationDateLabel: text.nullable(), classField: z.literal('wodClass') }),
 });
-const postSchema = z.object({ id: z.number().int().positive().safe(), wodClass: text.nullish(), ejerRate: z.array(z.unknown()).optional(), TIPOWODs: z.array(z.object({ title: text.nullish() })).optional() });
-const feedSchema = z.object({ timeLineFormat: z.literal('0'), timeLineContent: z.literal('7'), elements: z.array(postSchema).max(100), firstLoaded: z.number().int().safe().optional(), lastLoaded: z.number().int().safe().optional(), curDate: text }).strict();
-export function parseFeed(body: unknown) {
-  const parsed = feedSchema.safeParse(body);
-  if (!parsed.success || new Set(parsed.data.elements.map(p => p.id)).size !== parsed.data.elements.length) throw new AimHarderError('INVALID_WORKOUT_RESPONSE');
-  return parsed.data.elements;
+const postSchema = z.object({ id: z.number().int().positive().safe(), when: z.unknown().optional(), wodClass: text.nullish(), ejerRate: z.array(z.unknown()).optional(), TIPOWODs: z.array(z.object({ title: text.nullish() })).optional() });
+export type FeedPost = z.infer<typeof postSchema>;
+/** Continuation cursor: a positive element ID, or the -1 end sentinel documented for the account feed. */
+const cursorSchema = z.union([z.literal(-1), z.number().int().positive().safe()]);
+const pageShape = { timeLineContent: z.literal('7'), elements: z.array(postSchema).max(100), firstLoaded: z.number().int().safe().optional(), lastLoaded: cursorSchema.optional(), curDate: text };
+// Only the two observed envelopes are accepted: format 0 for the first page, format 2 (`loadAfter`) for older pages.
+const firstPageSchema = z.object({ timeLineFormat: z.literal('0'), ...pageShape }).strict();
+const olderPageSchema = z.object({ timeLineFormat: z.literal('2'), ...pageShape }).strict();
+
+/** Total feed pages read per query: the first page plus up to five older pages (about seven weeks observed). */
+export const feedPageCap = 6;
+export type FeedStopReason = 'date-margin' | 'source-found' | 'end-of-feed' | 'no-cursor' | 'page-cap';
+export interface FeedSearch {
+  pagesRead: number;
+  /** Date part of the oldest parseable `when` reached. Feed order only, never a workout date. */
+  searchedBackTo: string | null;
+  endOfFeed: boolean;
+  stopReason: FeedStopReason;
+}
+export const feedSearchCoverageShape = {
+  pagesRead: z.number().int().min(1).max(feedPageCap).describe(`Gym feed pages read, at most ${feedPageCap}.`),
+  searchedBackTo: dateSchema.nullable().describe('Date part of the oldest feed publication timestamp (`when`) reached. It reflects feed order only and is not a workout date; null when no entry had a usable timestamp.'),
+  endOfFeed: z.boolean().describe('Whether the end of the gym feed was reached. False means older publications may exist.'),
+  stopReason: z.enum(['date-margin', 'end-of-feed', 'no-cursor', 'page-cap']).describe('date-margin: the feed passed two days before the requested date; end-of-feed: no older entries; no-cursor: the feed supplied no cursor for older pages; page-cap: the page limit was reached.'),
+};
+
+/** Date part of a feed `when` (`YYYYMMDDhhmmss`), or null when it is missing or unusable. */
+export function feedWhenDate(when: unknown): string | null {
+  const match = typeof when === 'string' ? /^(\d{4})(\d{2})(\d{2})\d{6}$/.exec(when) : null;
+  const date = match ? `${match[1]}-${match[2]}-${match[3]}` : null;
+  return date && dateSchema.safeParse(date).success ? date : null;
+}
+export function shiftDate(date: string, days: number) {
+  const shifted = new Date(`${date}T12:00:00Z`);
+  shifted.setUTCDate(shifted.getUTCDate() + days);
+  return shifted.toISOString().slice(0, 10);
+}
+
+/**
+ * Read the gym feed one page at a time, oldest last, until `visit` asks to stop, the feed ends, it supplies no
+ * cursor, or the page cap is reached. Unknown envelopes, reused cursors and repeated element IDs fail closed.
+ */
+export async function traverseFeed(readPage: (loadAfter: number | undefined) => Promise<unknown>,
+  visit: (posts: FeedPost[]) => Promise<boolean>, stopReason: 'date-margin' | 'source-found'): Promise<FeedSearch> {
+  const seen = new Set<number>();
+  const usedCursors = new Set<number>();
+  let loadAfter: number | undefined;
+  let searchedBackTo: string | null = null;
+  for (let page = 1; ; page++) {
+    const parsed = (page === 1 ? firstPageSchema : olderPageSchema).safeParse(await readPage(loadAfter));
+    if (!parsed.success) throw new AimHarderError('INVALID_WORKOUT_RESPONSE');
+    const { elements, lastLoaded } = parsed.data;
+    for (const post of elements) {
+      if (seen.has(post.id)) throw new AimHarderError('INVALID_WORKOUT_RESPONSE');
+      seen.add(post.id);
+      const date = feedWhenDate(post.when);
+      if (date && (searchedBackTo === null || date < searchedBackTo)) searchedBackTo = date;
+    }
+    const stopped = await visit(elements);
+    const result = (reason: FeedStopReason) => ({ pagesRead: page, searchedBackTo, endOfFeed: reason === 'end-of-feed', stopReason: reason });
+    if (lastLoaded === -1 || (!elements.length && lastLoaded === undefined)) return result('end-of-feed');
+    if (stopped) return result(stopReason);
+    if (lastLoaded === undefined) return result('no-cursor');
+    if (page >= feedPageCap) return result('page-cap');
+    if (usedCursors.has(lastLoaded)) throw new AimHarderError('INVALID_WORKOUT_RESPONSE');
+    usedCursors.add(lastLoaded);
+    loadAfter = lastLoaded;
+  }
+}
+const stopDescriptions: Record<FeedStopReason, string> = {
+  'date-margin': 'it stopped once the feed passed two days before the requested date',
+  'source-found': 'it stopped at the requested source',
+  'end-of-feed': 'the end of the feed was reached',
+  'no-cursor': 'the feed supplied no cursor for older pages',
+  'page-cap': `it stopped at the ${feedPageCap}-page limit`,
+};
+export function describeFeedSearch(search: FeedSearch) {
+  const pages = `${search.pagesRead} gym feed page${search.pagesRead === 1 ? '' : 's'}`;
+  const reach = search.searchedBackTo ? ` back to ${search.searchedBackTo} in feed publication order (not a workout date)` : '';
+  return `Searched ${pages}${reach}; ${stopDescriptions[search.stopReason]}.`;
 }
 const blockDetailSchema = z.object({
   notes: text.nullish(), deleted: z.boolean(), type: scalar.optional(), timecap: scalar.optional(), timecaptype: scalar.optional(), time: scalar.optional(), rx: scalar.optional(), rondas: scalar.optional(), sstipo: scalar.optional(), reps: z.unknown().optional(),
@@ -76,7 +150,7 @@ export function validatedExerciseId(value: unknown): number | null {
   return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 const months = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-export function parseWorkout(body: unknown, post: ReturnType<typeof parseFeed>[number], gymId: string, timeZone: string) {
+export function parseWorkout(body: unknown, post: Pick<FeedPost, 'id' | 'wodClass' | 'TIPOWODs'>, gymId: string, timeZone: string) {
   const parsed = detailSchema.safeParse(body);
   if (!parsed.success) return null;
   const row = parsed.data;
