@@ -254,7 +254,7 @@ function matchesStructuredPublication(entry: ActivityEntry, preview: Publication
     return value !== null && value !== undefined && value !== '' && Number(value) === result.value;
   }) && preview.actualLoads.every(load => {
     const observed = exercises[load.exerciseIndex];
-    return observed?.ejerName === load.exerciseName && Number(observed.tipoud) === 0
+    return observed?.ejerName === load.exerciseName && (observed.tipoud === 0 || observed.tipoud === '0')
       && Number(observed.valor2) === Number(load.actualKilograms);
   });
 }

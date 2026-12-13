@@ -323,6 +323,51 @@ test('Copy split-load normalization keeps the exact source alternatives through 
   expect(activityWrites()).toHaveLength(1);
 });
 
+test('Copy unsplit-load mirror prepares, records an actual load and verifies the readback', async () => {
+  // Observed shape (2026-12-10): the detail shows one %RM load, Copy mirrors it into valor2h.
+  const source = { ...sourceExercise, valor2: '40' };
+  const copied = { ...source, valor2h: '40', valor2m: null };
+  upstream.use(
+    http.get('https://sample-gym.aimharder.es/api/activity/workout', () => HttpResponse.json(detail({ ejerRate: [source] }))),
+    http.get('https://sample-gym.aimharder.es/api/activity/samewod/:id', () => HttpResponse.json(copy({ rates: [copied] }))),
+  );
+  const client = await connect();
+  const draft = await prepare(client, { blockResults: [] });
+  expect(draft.structuredContent).toMatchObject({ status: 'draft',
+    prescription: { exercises: [{ prescription: { valor2: '40', loadUnit: '%RM' } }] } });
+  const { exerciseSuggestions } = draft.structuredContent as { exerciseSuggestions: Array<{ alternatives: unknown[] }> };
+  expect(exerciseSuggestions).toHaveLength(1);
+  expect(exerciseSuggestions[0]!.alternatives).toHaveLength(1);
+  expect(exerciseSuggestions[0]).toMatchObject({ exerciseIndex: 0, alternatives: [{ sourceAlternative: 'single' }] });
+
+  const prepared = await prepare(client, { actualLoads: [{ exerciseIndex: 0, actualKilograms: '32', confirmedActual: true }] });
+  expect(prepared.structuredContent).toMatchObject({ status: 'ready' });
+  const reference = (prepared.structuredContent as { actionReference: string }).actionReference;
+  const recorded = (row: Record<string, unknown>) => acceptedReadback({ detail: { userId: 42, boxId: 200,
+    ...detail({ TIPOWODs: [{ ...sourceBlock, time: 275 }], ejerRate: [{ ...copied, valor2: '32', tipoud: 0, ...row }] }) } });
+  let form: FormData | undefined;
+  recorded({});
+  upstream.use(http.post('https://sample-gym.aimharder.es/api/activity', async ({ request }) => {
+    form = await request.formData();
+    return HttpResponse.json({ errors: [], errorWODsID: [], errorWODsType: [], errorEjerID: [], id: '9001' });
+  }));
+  expect((await execute(client, reference)).structuredContent).toMatchObject({ status: 'confirmed', observedEntry: 'matched' });
+  expect(JSON.parse(String(form!.get('ejerRate')))[0]).toMatchObject({ valor2: '32', tipoud: 0, valor2h: '40', valor2m: null });
+
+  const stringUnit = await prepare(client, { actualLoads: [{ exerciseIndex: 0, actualKilograms: '32', confirmedActual: true }] });
+  recorded({ tipoud: '0' });
+  expect((await execute(client, (stringUnit.structuredContent as { actionReference: string }).actionReference,
+    { acknowledgePossibleDuplicate: true })).structuredContent).toMatchObject({ observedEntry: 'matched' });
+  for (const mismatch of [{ valor2h: '41' }, { valor2m: '40' }, { valor2h: 40 },
+    { tipoud: null }, { tipoud: '' }, { tipoud: false }]) {
+    const again = await prepare(client, { actualLoads: [{ exerciseIndex: 0, actualKilograms: '32', confirmedActual: true }] });
+    recorded(mismatch);
+    const result = await execute(client, (again.structuredContent as { actionReference: string }).actionReference,
+      { acknowledgePossibleDuplicate: true });
+    expect(result.structuredContent, JSON.stringify(mismatch)).toMatchObject({ observedEntry: 'conflicting' });
+  }
+});
+
 test('a confirmed actual kilogram load replaces only the selected fixed-kg exercise value', async () => {
   const block = { ...sourceBlock, scaledops: ['SCALED', 'RX'], scaledver: [sourceBlock, sourceBlock] };
   const base = { ...sourceExercise, ejerName: 'Sample dumbbell movement', tipoud: 0, valor2: '15/10' };

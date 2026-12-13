@@ -169,6 +169,12 @@ An authenticated read-only comparison of one current gym WOD found three blocks,
 
 The Copy transport for this source also nested `scaledver` to depth three, used positive decimal strings for variant `ejerId`, and contained an optional nested `tipoWOD` field. The checkout now parses these bounded forms while validating direct source IDs as positive safe integers. Its MCP in-memory client then returned a read-only `ready` preview for the selected RX source, a supported repetition result, and two explicitly entered actual 15 kg loads. The technical block's three exercises did not carry verified kg load units, so a stated 50 kg technical load cannot be assigned to their structured exercise-load fields; a general comment remains possible. No activity POST or DELETE was sent. This verifies preparation and transport serialization for one current source; actual AimHarder acceptance, stored results, audience, and read-back remain unverified.
 
+### Unsplit Copy load mirror (read-only diagnosis, 2026-12-13, issue #163)
+
+A read-only `prepare_activity_publication` check of a 2026-12-10 gym workout failed with `INVALID_ACTIVITY_SOURCE` at the exercise-row comparison. Eight of nine rows matched. The mismatching row used `formaReg=4` and `tipoud=4` (`%RM`): the workout detail had `valor2="40"` with no `valor2h` or `valor2m`, while Copy had `valor2="40"`, `valor2h="40"` and `valor2m=null`. Slash pairs in the same source (`60/60`, `40/25`) used the split form above. Copy therefore applies the same normalization to an unsplit value: the value goes to `valor2` and `valor2h`, and `valor2m` stays `null`.
+
+The checkout accepts exactly this mirror: a source `valor2` string holding one non-negative number in the same grammar as split loads, no source `valor2h`/`valor2m`, and Copy strings equal to it in `valor2` and `valor2h` with `valor2m` exactly `null`. It compares strings without numeric coercion. A different `valor2h`, a non-null or absent `valor2m`, numeric values, empty strings and a source that already has alternatives still fail closed. The detail offers no alternatives for such a row, so the preview requests no alternative choice. The editor keeps Copy's `valor2h`/`valor2m` in the payload, so post-write verification of a changed load accepts `valor2h` equal to the source load with `valor2m=null`. This is one observed source; no write was sent.
+
 ## Exercise value and load units (2026-09-24)
 
 Authenticated read-only checks of 23/24 September WOD, GAP and Mobility details and the official renderer established these observed rules:
