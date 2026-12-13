@@ -1462,3 +1462,13 @@ Pending: every provider step on #142, followed by the issue's verification of si
 - Root `pnpm typecheck`, `pnpm test` (19 files, 532 tests) and `pnpm build` passed. Hosted `pnpm typecheck` and `pnpm build` passed, and the CI command `pnpm exec vitest run --no-file-parallelism --testTimeout=30000` passed 19 files and 235 tests inside `unshare -rn`, because an unrelated local service holds port 9999.
 
 Live, read-only check (2026-11-26, by the maintainer, separate from the offline evidence above): a build of this branch at `3dbaa51` ran against the real account. `prepare_activity_publication` ran for two current gym workouts, a WOD and a Metcon, for gym-local date 2026-11-26 with variant RX. Both reached `draft`, with audience `followers` and WOD TV results `true`, which matches the account's settings screen. No action reference was issued and no write was sent.
+
+## Unsplit Copy load mirror (#163, 2026-12-13)
+
+The maintainer's read-only check of a 2026-12-10 gym workout failed preparation with `INVALID_ACTIVITY_SOURCE`: one `%RM` row had detail `valor2="40"` without alternatives, and Copy had `valor2="40"`, `valor2h="40"`, `valor2m=null`. The checkout now accepts exactly that string mirror at preparation and in post-write verification of a changed load; see [API research](api-research.md#unsplit-copy-load-mirror-read-only-diagnosis-2026-12-13-issue-163). Verified offline only, with no request to AimHarder:
+
+- Through MCP, `tests/prepare-activity-publication.test.ts` reproduces the row shape (`formaReg=4`, `tipoud=4`). Before the change it failed with `INVALID_ACTIVITY_SOURCE`; after it, the preview reaches `draft` without asking for a source alternative. With a confirmed 32 kg load, execution sends `valor2="32"`, `tipoud=0`, `valor2h="40"`, `valor2m=null` and the matching readback is `matched`; a readback with `valor2h="41"`, `valor2m="40"` or a numeric `valor2h` is `conflicting`.
+- `tests/copy-load.test.ts` covers the fail-closed variants: a different Copy `valor2h` or `valor2`, a non-null or absent `valor2m`, numeric values, empty strings, a non-numeric value and a source that already has `valor2h` or `valor2m`, both at preparation and after the write. Removing each guard in turn turned its cases red; restoring it turned them green.
+- Root `pnpm typecheck`, `pnpm test` (20 files, 554 tests) and `pnpm build` passed. Hosted `pnpm typecheck` passed, and `pnpm exec vitest run --no-file-parallelism --testTimeout=30000` passed 19 files and 235 tests inside `unshare -rn` with loopback up.
+
+A live read-only `prepare_activity_publication` of the same workout is pending, by the maintainer. No write was sent; the first confirmed publication validates the write path.

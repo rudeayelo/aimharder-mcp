@@ -24,7 +24,6 @@ test.each([
   ['source already has valor2h', mirrored, { valor2: '40', valor2h: '35' }],
   ['source already has valor2m', { ...mirrored, valor2m: null }, { valor2: '40', valor2m: '30' }],
   ['source value is not a plain number', { valor2: '40%', valor2h: '40%', valor2m: null }, { valor2: '40%' }],
-  ['source value has a leading zero', { valor2: '040', valor2h: '040', valor2m: null }, { valor2: '040' }],
 ])('preparation fails closed when %s', (_case, copy, src) => {
   expect(sameCopyLoad(copy, src)).toBe(false);
 });

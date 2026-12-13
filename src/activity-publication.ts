@@ -85,12 +85,13 @@ type SourceLoad = { valor2?: unknown; valor2h?: unknown; valor2m?: unknown };
 const loadNumber = String.raw`(?:0|[1-9]\d*)(?:\.\d+)?`;
 const splitLoad = new RegExp(`^(${loadNumber})/(${loadNumber})$`);
 const unsplitLoad = new RegExp(`^${loadNumber}$`);
+const hasSourceAlternatives = (source: SourceLoad) => (source.valor2h ?? null) !== null || (source.valor2m ?? null) !== null;
 function splitSourceLoad(source: SourceLoad) {
   if (typeof source.valor2 !== 'string') return null;
   const split = splitLoad.exec(source.valor2);
   if (!split) return null;
   const [, first, second] = split;
-  if ((source.valor2h ?? null) !== null || (source.valor2m ?? null) !== null) {
+  if (hasSourceAlternatives(source)) {
     if (source.valor2h !== first || source.valor2m !== second) return null;
   }
   return { first, second };
@@ -98,24 +99,23 @@ function splitSourceLoad(source: SourceLoad) {
 // Copy mirrors a single unsplit source load into valor2h and leaves valor2m null.
 function unsplitSourceLoad(source: SourceLoad) {
   if (typeof source.valor2 !== 'string' || !unsplitLoad.test(source.valor2)) return null;
-  if ((source.valor2h ?? null) !== null || (source.valor2m ?? null) !== null) return null;
-  return source.valor2;
+  return hasSourceAlternatives(source) ? null : source.valor2;
 }
-function mirroredUnsplitAlternatives(copy: SourceLoad, source: SourceLoad) {
+function isUnsplitMirror(copy: SourceLoad, source: SourceLoad) {
   const load = unsplitSourceLoad(source);
   return load !== null && copy.valor2h === load && copy.valor2m === null;
 }
 export function sameCopyLoadAlternatives(copy: SourceLoad, source: SourceLoad) {
   if (JSON.stringify(copy.valor2h ?? null) === JSON.stringify(source.valor2h ?? null)
     && JSON.stringify(copy.valor2m ?? null) === JSON.stringify(source.valor2m ?? null)) return true;
-  if (mirroredUnsplitAlternatives(copy, source)) return true;
+  if (isUnsplitMirror(copy, source)) return true;
   const split = splitSourceLoad(source);
   return !!split && copy.valor2h === split.first && copy.valor2m === split.second;
 }
 export function sameCopyLoad(copy: SourceLoad, source: SourceLoad) {
   const fields = ['valor2', 'valor2h', 'valor2m'] as const;
   if (fields.every(field => JSON.stringify(copy[field] ?? null) === JSON.stringify(source[field] ?? null))) return true;
-  if (copy.valor2 === source.valor2 && mirroredUnsplitAlternatives(copy, source)) return true;
+  if (copy.valor2 === source.valor2 && isUnsplitMirror(copy, source)) return true;
   const split = splitSourceLoad(source);
   return !!split && copy.valor2 === split.first && copy.valor2h === split.first && copy.valor2m === split.second;
 }
