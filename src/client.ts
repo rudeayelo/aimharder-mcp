@@ -736,7 +736,7 @@ export class AimHarderClient {
       const earliest = shiftDate(query.date, -2), latest = shiftDate(query.date, 2);
       const workouts: NonNullable<ReturnType<typeof parseWorkout>>[] = [];
       let unsupported = false;
-      const search = await this.#traverseGymFeed(gym.id, publisher, async (posts, pageOldest) => {
+      const search = await this.#traverseGymFeed(gym.id, publisher, async (posts, pageTail) => {
         for (const post of posts) {
           const when = feedWhenDate(post.when);
           if (when && (when < earliest || when > latest)) continue;
@@ -750,7 +750,7 @@ export class AimHarderClient {
           if (!workout) unsupported = true;
           else if (workout.date === query.date && (workout.exercises.length || workout.blocks.some(block => block.notes?.trim()) || workout.variants.some(variant => variant.exercises.length || variant.blocks.some(block => block.notes?.trim())))) workouts.push(workout);
         }
-        return pageOldest !== null && pageOldest < earliest;
+        return pageTail !== null && pageTail < earliest;
       }, 'date-margin');
       const eligible = workouts.flatMap(workout => [workout.exercises, ...workout.variants.map(variant => variant.exercises)]).flat().filter(percentageExercise);
       const shouldEnrich = query.date >= gymLocalToday(gym.timeZone);

@@ -53,12 +53,13 @@ WODs of 17, 24 and 26 November 2026 returned `missing` from `prepare_activity_pu
 
 - First page (`timeLineFormat=0`): envelope keys `timeLineFormat: '0'`, `timeLineContent: '7'`, `elements`, `firstLoaded`, `lastLoaded`, `curDate`.
 - Older pages: `GET /api/activity?timeLineFormat=2&timeLineContent=7&userID=<publisher>&loadAfter=<previous lastLoaded>`. Envelope keys `timeLineFormat: '2'`, `timeLineContent: '7'`, `elements`, `lastLoaded`, `curDate`, without `firstLoaded`. Element keys are the same as on the first page. The response is `text/html` with a JSON body, like the first page.
-- Each of the three pages read held 32 entries. `lastLoaded` equals the ID of the page's last element and works as a cursor. No ID repeated across the pages. Element IDs are not ordered, so they cannot be used to stop.
+- Each of the three pages read held 32 entries. `lastLoaded` equals the ID of the page's last element and works as a cursor. No ID repeated across those three pages. Element IDs are not ordered, so they cannot be used to stop.
 - Three pages reached 17 November from 13 December: page 1 covered 11–3 December, page 2 covered 2 December–25 November (with the 26 November WOD), page 3 covered 24–17 November (with the 24 and 17 November WODs).
 - For all 18 WOD entries on those pages, the date part of `when` (`YYYYMMDDhhmmss`) equalled the detail `recordDate`; scheduled posts carry `…210000`. The feed is ordered by `when` descending except for two manually posted entries on page 3 with small same-day inversions. `when` is therefore usable as a stop hint with a margin, not as a strict order or a workout date.
+- A later read-only check the same day read four pages of 32 entries each. Page 4, requested with page 3's `lastLoaded`, repeated one entry from page 3. That entry and the cursor entry had the same `when` (`20261116210000`). Pages 1→2 and 2→3 had no repeat, because only the cursor entry carried the boundary `when` there. The upstream appears to page by `when` and to re-serve entries that share the boundary `when`. No entry was observed missing. A repeat across pages is therefore normal upstream behaviour, not a malformed response.
 - The end of the gym feed was not reached. An artificial cursor (`loadAfter=1`) returned `elements: []` without `lastLoaded`. The account feed (`timeLineContent=2`) ends with `lastLoaded: -1`; see [personal activity](#personal-activity-and-calendar-2026-09-22).
 
-The client follows this contract with a bounded traversal; see the [feed pagination amendment](adr/2026-09-22-published-workout-applicability.md#feed-pagination-amendment-2026-12-13-issue-166). Other gyms, page sizes, the live end-of-feed response and pinned announcements on older pages remain unobserved.
+The client follows this contract with a bounded traversal; see the [feed pagination amendment](adr/2026-09-22-published-workout-applicability.md#feed-pagination-amendment-2026-12-13-issue-166). Other gyms, page sizes, the live end-of-feed response, repeats of more than one entry at a boundary, and pinned announcements on older pages remain unobserved.
 
 ## Complex prescription fields (2026-10-21)
 

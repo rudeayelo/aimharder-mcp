@@ -145,13 +145,37 @@ test.each([
   ['an extra envelope key on an older page', 1, { envelope: { nextPage: 3 } }],
   ['a repeated cursor', 1, { lastLoaded: 5104 }],
   ['a cursor that is not a safe integer', 1, { lastLoaded: '8204' }],
-  ['an element ID repeated from an earlier page', 1, { elements: [entry(8201, '20261202210000'), entry(5103, '20261201210000')] }],
+  ['an element ID repeated within one page', 1, { elements: [entry(8201, '20261202210000'), entry(8202, '20261128210000', 'Metcon'), entry(8201, '20261202210000')] }],
 ] as const)('an older-page traversal fails closed on %s', async (_name, index, change) => {
   pages[index] = { ...pages[index]!, ...change };
   const result = await workouts();
   expect(result.isError).toBe(true);
   expect(JSON.stringify(result)).toContain('INVALID_WORKOUT_RESPONSE');
   expect(feedUrls).toHaveLength(index + 1);
+});
+
+test('an entry re-served at a page boundary is skipped: read once, and the WOD after it on the next page is still found', async () => {
+  // Live 2026-12-13: page 4 repeated a page-3 entry that shared the cursor entry's `when`.
+  const [first, second] = threePages();
+  pages = [first!, second!,
+    { elements: [entry(6301, '20261124210000'), entry(6311, '20261119210000'), entry(6312, '20261119210000')], lastLoaded: 6312 },
+    { elements: [entry(6311, '20261119210000'), entry(6302, '20261117210000'), entry(6305, '20261114120000', null)], lastLoaded: 6305 },
+    { elements: [entry(4401, '20261113210000')], lastLoaded: -1 }];
+  const result = await workouts();
+  expect(feedUrls.map(feedQuery)).toEqual([firstPage, olderPage(5104), olderPage(8204), olderPage(6312)]);
+  expect(result.isError).not.toBe(true);
+  expect(detailReads()).toEqual([6311, 6312, 6302]);
+  expect(result.structuredContent).toMatchObject({ status: 'available', ambiguous: false, workouts: [{ provenance: { sourceId: 6302 } }],
+    coverage: { pagesRead: 4, searchedBackTo: '2026-11-14', endOfFeed: false, stopReason: 'date-margin' } });
+});
+
+test('a pinned entry with an old `when` at the top of page 1 neither stops the search nor sets the date reached', async () => {
+  const [first, ...rest] = threePages();
+  pages = [{ ...first!, elements: [{ id: 5000, day: 'Synthetic day', when: '20261001120000', highlight: 1, desc: 'Synthetic pinned announcement' }, ...first!.elements] }, ...rest];
+  const result = await workouts();
+  expect(feedUrls.map(feedQuery)).toEqual([firstPage, olderPage(5104), olderPage(8204)]);
+  expect(result.structuredContent).toMatchObject({ status: 'available', workouts: [{ provenance: { sourceId: 6302 } }],
+    coverage: { pagesRead: 3, searchedBackTo: '2026-11-14', stopReason: 'date-margin' } });
 });
 
 test('detail reads stay inside the ±2-day `when` window on every page; entries without a usable `when` are still read', async () => {

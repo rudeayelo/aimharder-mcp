@@ -38,14 +38,14 @@ type FeedEnd = 'end-of-feed' | 'no-cursor' | 'page-cap';
 type FeedStop = 'date-margin' | 'source-found';
 export interface FeedSearch<Stop extends FeedStop = FeedStop> {
   pagesRead: number;
-  /** Date part of the oldest parseable `when` reached. Feed order only, never a workout date. */
+  /** Oldest page-tail `when` date reached (see `pageTailDate`). Feed order only, never a workout date. */
   searchedBackTo: string | null;
   endOfFeed: boolean;
   stopReason: Stop | FeedEnd;
 }
 export const feedSearchCoverageShape = {
   pagesRead: z.number().int().min(1).max(feedPageCap).describe(`Gym feed pages read, at most ${feedPageCap}.`),
-  searchedBackTo: dateSchema.nullable().describe('Date part of the oldest feed publication timestamp (`when`) reached. It reflects feed order only and is not a workout date; null when no entry had a usable timestamp.'),
+  searchedBackTo: dateSchema.nullable().describe('Date part of the publication timestamp (`when`) at the tail of the oldest feed page read: its last entry, or the last entry with a usable timestamp. Pinned entries elsewhere on a page do not affect it. It reflects feed order only and is not a workout date; null when no page had a usable timestamp.'),
   endOfFeed: z.boolean().describe('Whether the end of the gym feed was reached. False means older publications may exist.'),
   stopReason: z.enum(['date-margin', 'end-of-feed', 'no-cursor', 'page-cap']).describe('date-margin: the feed passed two days before the requested date; end-of-feed: no older entries; no-cursor: the feed supplied no cursor for older pages; page-cap: the page limit was reached.'),
 };
@@ -63,11 +63,25 @@ export function shiftDate(date: string, days: number) {
 }
 
 /**
+ * The page's feed-order position: the `when` date of its last element, or of the last element with a usable `when`.
+ * The page minimum would let a pinned entry with an old timestamp stop the search early.
+ */
+function pageTailDate(posts: FeedPost[]): string | null {
+  for (let index = posts.length - 1; index >= 0; index--) {
+    const date = feedWhenDate(posts[index]!.when);
+    if (date) return date;
+  }
+  return null;
+}
+
+/**
  * Read the gym feed one page at a time, oldest last, until `visit` asks to stop, the feed ends, it supplies no
- * cursor, or the page cap is reached. Unknown envelopes, reused cursors and repeated element IDs fail closed.
+ * cursor, or the page cap is reached. Unknown envelopes, reused cursors and IDs repeated within a page fail closed.
+ * An entry already seen on an earlier page is dropped before `visit`: the upstream re-serves entries that share the
+ * cursor entry's `when` at a page boundary.
  */
 export async function traverseFeed<Stop extends FeedStop>(readPage: (loadAfter: number | undefined) => Promise<unknown>,
-  visit: (posts: FeedPost[], pageOldest: string | null) => Promise<boolean>, stopReason: Stop): Promise<FeedSearch<Stop>> {
+  visit: (posts: FeedPost[], pageTail: string | null) => Promise<boolean>, stopReason: Stop): Promise<FeedSearch<Stop>> {
   const seen = new Set<number>();
   const usedCursors = new Set<number>();
   let loadAfter: number | undefined;
@@ -76,15 +90,12 @@ export async function traverseFeed<Stop extends FeedStop>(readPage: (loadAfter: 
     const parsed = (page === 1 ? firstPageSchema : olderPageSchema).safeParse(await readPage(loadAfter));
     if (!parsed.success) throw new AimHarderError('INVALID_WORKOUT_RESPONSE');
     const { elements, lastLoaded } = parsed.data;
-    let pageOldest: string | null = null;
-    for (const post of elements) {
-      if (seen.has(post.id)) throw new AimHarderError('INVALID_WORKOUT_RESPONSE');
-      seen.add(post.id);
-      const date = feedWhenDate(post.when);
-      if (date && (pageOldest === null || date < pageOldest)) pageOldest = date;
-    }
-    if (pageOldest && (searchedBackTo === null || pageOldest < searchedBackTo)) searchedBackTo = pageOldest;
-    const stopped = await visit(elements, pageOldest);
+    if (new Set(elements.map(post => post.id)).size !== elements.length) throw new AimHarderError('INVALID_WORKOUT_RESPONSE');
+    const fresh = elements.filter(post => !seen.has(post.id));
+    for (const post of fresh) seen.add(post.id);
+    const pageTail = pageTailDate(elements);
+    if (pageTail && (searchedBackTo === null || pageTail < searchedBackTo)) searchedBackTo = pageTail;
+    const stopped = await visit(fresh, pageTail);
     const result = (reason: Stop | FeedEnd) => ({ pagesRead: page, searchedBackTo, endOfFeed: reason === 'end-of-feed', stopReason: reason });
     if (lastLoaded === -1 || (!elements.length && lastLoaded === undefined)) return result('end-of-feed');
     if (stopped) return result(stopReason);

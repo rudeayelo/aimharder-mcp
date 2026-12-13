@@ -92,18 +92,18 @@ When source format permits, `valueUnit` labels `valor1` as seconds (`s`), repeti
 
 For a requested date today or later in the reported gym zone, each `%RM` exercise in every returned publication and source-labeled variant receives `personalLoad`. Its `alternatives` preserve the original percentage, source field and label, exact source exercise ID, latest dated 1RM basis, verified physical unit and precise `1RM × percentage / 100` result. This formula is a product rule, not a verified AimHarder rule; no conversion or plate rounding occurs. A separately supplied `valor2h`/`valor2m` pair produces male/female source-labeled alternatives without profile selection. An equal preformatted pair such as `85/85` produces one load; an unequal or malformed unstructured pair remains uncalculated. Missing identity, 1RM, physical unit, supported percentage, or an ordinary failed/bounded personal detail read produces an unavailable reason while retaining the prescription. Authentication, access, account-identity and gym-verification failures stop the tool with a safe error. At most 24 distinct personal exercise IDs are read per workout query; repeated IDs reuse the result. `enrichment` reports complete or incomplete coverage of eligible exercises in the **returned** workouts. Past dates have `not-applicable` enrichment and no present-day `personalLoad`.
 
-The tool reads the gym publication feed one page at a time, newest first, up to six pages (about seven weeks at the observed density). It stops after the page whose oldest publication timestamp (`when`) is more than two days before the requested date, at the end of the feed, when the feed supplies no cursor for older pages, or at the page limit. It reads workout detail only for entries of the requested class published within two days of the requested date; entries without a usable timestamp are still read. The publication timestamp only bounds the search: the workout date always comes from the detail `recordDate`.
+The tool reads the gym publication feed one page at a time, newest first, up to six pages (about seven weeks at the observed density). It stops after a page whose tail (the publication timestamp, `when`, of its last entry, or of the last entry that has one) is more than two days before the requested date, at the end of the feed, when the feed supplies no cursor for older pages, or at the page limit. It reads workout detail only for entries of the requested class published within two days of the requested date; entries without a usable timestamp are still read. The publication timestamp only bounds the search: the workout date always comes from the detail `recordDate`.
 
 Coverage is always `incomplete`. It reports:
 
 | Field | Meaning |
 | --- | --- |
 | `pagesRead` | Feed pages read, 1 to 6. |
-| `searchedBackTo` | Date of the oldest publication timestamp reached. This is feed order, not a workout date; `null` when no entry had a usable timestamp. |
+| `searchedBackTo` | Date of the oldest page tail reached. A pinned entry elsewhere on a page does not affect it. This is feed order, not a workout date; `null` when no page had a usable timestamp. |
 | `endOfFeed` | `true` when the end of the gym feed was reached. |
 | `stopReason` | `date-margin`, `end-of-feed`, `no-cursor` or `page-cap`. |
 
-The first notice repeats this, for example `Searched 3 gym feed pages back to 2026-11-14 in feed publication order (not a workout date); it stopped once the feed passed two days before the requested date.` `unavailable` does **not** prove no publication exists. `unsupported` means source content could not be interpreted; retrieval failures and unknown feed envelopes are errors.
+The first notice repeats this, for example `Searched 3 gym feed pages back to 2026-11-14 in feed publication order (not a workout date); it stopped once the feed passed two days before the requested date.` `unavailable` does **not** prove no publication exists. `unsupported` means source content could not be interpreted; retrieval failures and unknown feed envelopes are errors. An entry the feed repeats at a page boundary is read once.
 
 ## `prepare_activity_publication`
 
