@@ -335,7 +335,10 @@ test('Copy unsplit-load mirror prepares, records an actual load and verifies the
   const draft = await prepare(client, { blockResults: [] });
   expect(draft.structuredContent).toMatchObject({ status: 'draft',
     prescription: { exercises: [{ prescription: { valor2: '40', loadUnit: '%RM' } }] } });
-  expect(draft.structuredContent).not.toHaveProperty('actualLoads.0.sourceAlternative');
+  const { exerciseSuggestions } = draft.structuredContent as { exerciseSuggestions: Array<{ alternatives: unknown[] }> };
+  expect(exerciseSuggestions).toHaveLength(1);
+  expect(exerciseSuggestions[0]!.alternatives).toHaveLength(1);
+  expect(exerciseSuggestions[0]).toMatchObject({ exerciseIndex: 0, alternatives: [{ sourceAlternative: 'single' }] });
 
   const prepared = await prepare(client, { actualLoads: [{ exerciseIndex: 0, actualKilograms: '32', confirmedActual: true }] });
   expect(prepared.structuredContent).toMatchObject({ status: 'ready' });
@@ -351,12 +354,17 @@ test('Copy unsplit-load mirror prepares, records an actual load and verifies the
   expect((await execute(client, reference)).structuredContent).toMatchObject({ status: 'confirmed', observedEntry: 'matched' });
   expect(JSON.parse(String(form!.get('ejerRate')))[0]).toMatchObject({ valor2: '32', tipoud: 0, valor2h: '40', valor2m: null });
 
-  for (const mismatch of [{ valor2h: '41' }, { valor2m: '40' }, { valor2h: 40 }]) {
+  const stringUnit = await prepare(client, { actualLoads: [{ exerciseIndex: 0, actualKilograms: '32', confirmedActual: true }] });
+  recorded({ tipoud: '0' });
+  expect((await execute(client, (stringUnit.structuredContent as { actionReference: string }).actionReference,
+    { acknowledgePossibleDuplicate: true })).structuredContent).toMatchObject({ observedEntry: 'matched' });
+  for (const mismatch of [{ valor2h: '41' }, { valor2m: '40' }, { valor2h: 40 },
+    { tipoud: null }, { tipoud: '' }, { tipoud: false }]) {
     const again = await prepare(client, { actualLoads: [{ exerciseIndex: 0, actualKilograms: '32', confirmedActual: true }] });
     recorded(mismatch);
     const result = await execute(client, (again.structuredContent as { actionReference: string }).actionReference,
       { acknowledgePossibleDuplicate: true });
-    expect(result.structuredContent).toMatchObject({ observedEntry: 'conflicting' });
+    expect(result.structuredContent, JSON.stringify(mismatch)).toMatchObject({ observedEntry: 'conflicting' });
   }
 });
 
