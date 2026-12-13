@@ -32,27 +32,32 @@ const pageShape = { timeLineContent: z.literal('7'), elements: z.array(postSchem
 const firstPageSchema = z.object({ timeLineFormat: z.literal('0'), ...pageShape }).strict();
 const olderPageSchema = z.object({ timeLineFormat: z.literal('2'), ...pageShape }).strict();
 
-/** Total feed pages read per query: the first page plus up to five older pages (about seven weeks observed). */
+/**
+ * Feed pages read per traversal: the first page plus up to five older pages (about seven weeks observed).
+ * The cap applies to each traversal, not to a whole tool call. Some operations run more than one: execution
+ * reverifies the source before dispatch and reads it again for post-write provenance; restart recovery rebuilds the
+ * source and then reads it for provenance; and a query restarted once after session recovery traverses again.
+ */
 const feedPageCap = 6;
 type FeedEnd = 'end-of-feed' | 'no-cursor' | 'page-cap';
 type FeedStop = 'date-margin' | 'source-found';
 export interface FeedSearch<Stop extends FeedStop = FeedStop> {
   pagesRead: number;
-  /** Oldest page-tail `when` date reached (see `pageTailDate`). Feed order only, never a workout date. */
+  /** Earliest usable page-tail `when` date across the pages read (see `pageTailDate`). Feed order only, never a workout date. */
   searchedBackTo: string | null;
   endOfFeed: boolean;
   stopReason: Stop | FeedEnd;
 }
 export const feedSearchCoverageShape = {
   pagesRead: z.number().int().min(1).max(feedPageCap).describe(`Gym feed pages read, at most ${feedPageCap}.`),
-  searchedBackTo: dateSchema.nullable().describe('Date part of the publication timestamp (`when`) at the tail of the oldest feed page read: its last entry, or the last entry with a usable timestamp. Pinned entries elsewhere on a page do not affect it. It reflects feed order only and is not a workout date; null when no page had a usable timestamp.'),
+  searchedBackTo: dateSchema.nullable().describe('Earliest usable page-tail date across the feed pages read. A page tail is the date part of the publication timestamp (`when`) of the page\'s last entry, or of its last entry with a usable timestamp; pinned entries elsewhere on a page do not affect it. It reflects feed order only and is not a workout date; null when no page had a usable timestamp.'),
   endOfFeed: z.boolean().describe('Whether the end of the gym feed was reached. False means older publications may exist.'),
   stopReason: z.enum(['date-margin', 'end-of-feed', 'no-cursor', 'page-cap']).describe('date-margin: the feed passed two days before the requested date; end-of-feed: no older entries; no-cursor: the feed supplied no cursor for older pages; page-cap: the page limit was reached.'),
 };
 
-/** Date part of a feed `when` (`YYYYMMDDhhmmss`), or null when it is missing or unusable. */
+/** Date part of a feed `when` (`YYYYMMDDhhmmss`), or null when it is missing or unusable (invalid date or clock time). */
 export function feedWhenDate(when: unknown): string | null {
-  const match = typeof when === 'string' ? /^(\d{4})(\d{2})(\d{2})\d{6}$/.exec(when) : null;
+  const match = typeof when === 'string' ? /^(\d{4})(\d{2})(\d{2})([01]\d|2[0-3])([0-5]\d)([0-5]\d)$/.exec(when) : null;
   const date = match ? `${match[1]}-${match[2]}-${match[3]}` : null;
   return date && dateSchema.safeParse(date).success ? date : null;
 }
@@ -91,6 +96,8 @@ export async function traverseFeed<Stop extends FeedStop>(readPage: (loadAfter: 
     if (!parsed.success) throw new AimHarderError('INVALID_WORKOUT_RESPONSE');
     const { elements, lastLoaded } = parsed.data;
     if (new Set(elements.map(post => post.id)).size !== elements.length) throw new AimHarderError('INVALID_WORKOUT_RESPONSE');
+    // A page that hands back a cursor already sent is rejected before any of its entries are used.
+    if (lastLoaded !== undefined && usedCursors.has(lastLoaded)) throw new AimHarderError('INVALID_WORKOUT_RESPONSE');
     const fresh = elements.filter(post => !seen.has(post.id));
     for (const post of fresh) seen.add(post.id);
     const pageTail = pageTailDate(elements);
@@ -101,7 +108,6 @@ export async function traverseFeed<Stop extends FeedStop>(readPage: (loadAfter: 
     if (stopped) return result(stopReason);
     if (lastLoaded === undefined) return result('no-cursor');
     if (page >= feedPageCap) return result('page-cap');
-    if (usedCursors.has(lastLoaded)) throw new AimHarderError('INVALID_WORKOUT_RESPONSE');
     usedCursors.add(lastLoaded);
     loadAfter = lastLoaded;
   }

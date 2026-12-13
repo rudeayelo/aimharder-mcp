@@ -125,6 +125,36 @@ test('get_published_workouts stops at the page cap when the requested date is ol
   expect((result.structuredContent as { notices: string[] }).notices.join('\n')).toContain('6-page limit');
 });
 
+test('a cap page that echoes its own cursor fails closed instead of reporting a normal cap stop', async () => {
+  pages = Array.from({ length: 8 }, (_, page) => ({
+    elements: [entry(9000 + page * 10, `202612${String(12 - page).padStart(2, '0')}210000`), entry(9001 + page * 10, undefined, null)],
+    lastLoaded: page === 7 ? -1 : 9001 + page * 10,
+  }));
+  pages[5] = { ...pages[5]!, lastLoaded: 9041 };
+  const result = await workouts('2026-09-01');
+  expect(feedUrls).toHaveLength(6);
+  expect(result.isError).toBe(true);
+  expect(JSON.stringify(result)).toContain('INVALID_WORKOUT_RESPONSE');
+});
+
+test('a page that echoes its request cursor fails closed before its entries are used, even when it holds the requested WOD', async () => {
+  pages[2] = { ...pages[2]!, lastLoaded: 8204 };
+  const result = await workouts();
+  expect(feedUrls.map(feedQuery)).toEqual([firstPage, olderPage(5104), olderPage(8204)]);
+  expect(result.isError).toBe(true);
+  expect(JSON.stringify(result)).toContain('INVALID_WORKOUT_RESPONSE');
+  expect(detailReads()).toEqual([]);
+});
+
+test('a page tail with an impossible clock time is unusable: the search continues past it', async () => {
+  const [first, ...rest] = threePages();
+  pages = [{ elements: [...first!.elements, entry(5105, '20261001246000', null)], lastLoaded: 5105 }, ...rest];
+  const result = await workouts();
+  expect(feedUrls.map(feedQuery)).toEqual([firstPage, olderPage(5105), olderPage(8204)]);
+  expect(result.structuredContent).toMatchObject({ status: 'available', workouts: [{ provenance: { sourceId: 6302 } }],
+    coverage: { pagesRead: 3, searchedBackTo: '2026-11-14', stopReason: 'date-margin' } });
+});
+
 test.each([
   ['the -1 sentinel', { elements: [entry(8201, '20261202210000')], lastLoaded: -1 }, true, 'end-of-feed'],
   ['an empty page without a cursor', { elements: [] }, true, 'end-of-feed'],
@@ -182,10 +212,12 @@ test('detail reads stay inside the ±2-day `when` window on every page; entries 
   pages = [{ elements: [
     entry(5101, '20261120210000'), entry(5102, '20261119210000'), entry(5103, '20261117210000', 'Metcon'),
     entry(5104, '20261115090000'), entry(5105, '20261114210000'), entry(5106, undefined), entry(5107, 'not-a-timestamp'),
+    entry(5108, '20261201999999'),
   ], lastLoaded: -1 }];
   const result = await workouts();
   expect(result.structuredContent).toMatchObject({ coverage: { pagesRead: 1, endOfFeed: true, stopReason: 'end-of-feed' } });
-  expect(detailReads()).toEqual([5102, 5104, 5106, 5107]);
+  // 5108's date is outside the window, but its clock time is impossible, so the timestamp is unusable and the entry is read.
+  expect(detailReads()).toEqual([5102, 5104, 5106, 5107, 5108]);
 });
 
 const prepare = (client: Client, extra: Record<string, unknown> = {}) => client.callTool({ name: 'prepare_activity_publication',
@@ -198,6 +230,15 @@ test('prepare_activity_publication reaches a draft for a page-3 source and stops
     activityDate: '2026-11-17' });
   expect(feedUrls.map(feedQuery)).toEqual([firstPage, olderPage(5104), olderPage(8204)]);
   expect(maxInFlight).toBe(1);
+});
+
+test('prepare_activity_publication fails closed on a page that echoes its request cursor, without reading the source on it', async () => {
+  pages[2] = { ...pages[2]!, lastLoaded: 8204 };
+  const result = await prepare(await connect());
+  expect(feedUrls.map(feedQuery)).toEqual([firstPage, olderPage(5104), olderPage(8204)]);
+  expect(result.isError).toBe(true);
+  expect(JSON.stringify(result)).toContain('INVALID_WORKOUT_RESPONSE');
+  expect(requests.filter(r => r.url.pathname === '/api/activity/workout' || r.url.pathname.startsWith('/api/activity/samewod/'))).toEqual([]);
 });
 
 test('a source outside the traversal is missing with the pages read, the date reached and why it stopped', async () => {

@@ -45,7 +45,7 @@ The official gym homepage supplies a publisher ID for `GET /api/activity?timeLin
 
 The feed envelope includes `timeLineFormat`, `timeLineContent`, `elements`, `curDate` and optional `firstLoaded`/`lastLoaded`. Older-page frontend requests use format 2 and `loadAfter`, but exhaustive pagination and date coverage were not established. The tool searched the current page only until the [2026-12-13 older-page observation](#older-publication-feed-pages-read-only-2026-12-13-issue-166). Three pinned announcements had `when` dates in 2056; those dates do not make them applicable workouts.
 
-Workout entries provide `wodClass`, `day`, `ejerRate` and `TIPOWODs`. The renderer identifies `wodClass` as class type and displays detail `recordDate` as intended workout date. For the observed 22 September WOD, intended date was 22 September while `publishDate` was 21 September. That WOD had three blocks and nine exercise entries; one publication matched five class sessions without a unique session ID. Source titles/notes/exercises/prescriptions were independently compared over MCP. Multiple publications remain alternatives; no correction/supersession rule or universal publication hour was verified. An `unavailable` result covers the searched feed page only.
+Workout entries provide `wodClass`, `day`, `ejerRate` and `TIPOWODs`. The renderer identifies `wodClass` as class type and displays detail `recordDate` as intended workout date. For the observed 22 September WOD, intended date was 22 September while `publishDate` was 21 September. That WOD had three blocks and nine exercise entries; one publication matched five class sessions without a unique session ID. Source titles/notes/exercises/prescriptions were independently compared over MCP. Multiple publications remain alternatives; no correction/supersession rule or universal publication hour was verified. Historical, superseded by #166: an `unavailable` result then covered the first feed page only. It now covers the bounded multi-page search described in [older publication-feed pages](#older-publication-feed-pages-read-only-2026-12-13-issue-166).
 
 ## Older publication-feed pages (read-only, 2026-12-13, issue #166)
 
@@ -244,7 +244,7 @@ Three source-labeled variant occurrences supplied separate `valor2h` and `valor2
 
 ## Remaining research boundaries
 
-Only one account/location has live evidence. Gym feed pages beyond the three read on 2026-12-13 and the gym feed's end, complete booking/history horizons, other account roles/domains/locales, 2FA, rate limits and physical training-session grouping are not established. The assumed `Europe/Madrid` fallback is explicitly a product choice. The single confirmed standard write cycle does not authorize or validate further write branches; each real action still requires its own explicit confirmation.
+Only one account/location has live evidence. Gym feed pages beyond the four read on 2026-12-13 and the gym feed's end, complete booking/history horizons, other account roles/domains/locales, 2FA, rate limits and physical training-session grouping are not established. The assumed `Europe/Madrid` fallback is explicitly a product choice. The single confirmed standard write cycle does not authorize or validate further write branches; each real action still requires its own explicit confirmation.
 
 ## Empty kilogram Copy input (2026-10-01)
 
