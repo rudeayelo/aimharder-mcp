@@ -1503,4 +1503,19 @@ The maintainer built PR #167 head `aa24ce9` locally and ran a read-only check, w
 - `get_published_workouts`, WOD on 2026-11-17: `INVALID_WORKOUT_RESPONSE`. The cause was the page-boundary repeat described in [API research](api-research.md#older-publication-feed-pages-read-only-2026-12-13-issue-166). The repeat is skipped since the second round of this change.
 - `prepare_activity_publication` for the 26 November source (variant RX), and for the 24 November and 17 November sources (no variant): `draft`, with audience followers and WOD TV results on.
 
-Pending: the maintainer's live read-only check of the corrected build, including `get_published_workouts` for 2026-11-17. The live end-of-feed response and other gyms remain unobserved.
+### Live read-only check of the corrected build (2026-12-13)
+
+The maintainer built PR #167 head `c23a67c` locally and ran a read-only check:
+
+- `get_published_workouts` (class WOD):
+  - 2026-11-26 and 2026-11-24: `available`, `pagesRead` 3, `searchedBackTo` 2026-11-16, `stopReason` `date-margin`.
+  - 2026-11-17: `available`, `pagesRead` 4, `searchedBackTo` 2026-11-06, `stopReason` `date-margin`. The page-boundary repeat between pages 3 and 4 was skipped.
+  - 2026-12-11: `available`, `pagesRead` 1.
+- `prepare_activity_publication`:
+  - 26 November source (variant RX) with an AMRAP rounds result: `ready`.
+  - 24 November source (no variants) with an AMRAP rounds result: `ready`.
+  - 17 November source without a result: `draft`.
+  - Audience followers, with WOD TV results on.
+- Action references were issued in memory only. Nothing was executed and nothing was written.
+
+The end-of-feed response and other gyms remain unverified.

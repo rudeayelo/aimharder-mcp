@@ -84,7 +84,7 @@ Consequences: one instruction-bearing EMOM field that the projection discarded b
 
 ## Feed pagination amendment (2026-12-13, issue #166)
 
-Status: accepted for [issue #166](https://github.com/rudeayelo/aimharder-mcp/issues/166). A live read-only check of the first implementation found the page-boundary repeat described below. The repeat rule and the page-tail stop were corrected the same day; the corrected build is fixture-verified, and its live check is pending with the maintainer. See [validation](../validation.md#older-gym-workouts-through-feed-pagination-166-2026-12-13).
+Status: accepted for [issue #166](https://github.com/rudeayelo/aimharder-mcp/issues/166). A live read-only check of the first implementation found the page-boundary repeat described below. The repeat rule and the page-tail stop were corrected the same day. A live read-only check of the corrected build (PR #167 head `c23a67c`) found WODs back to 17 November and prepared their sources, without a write. The end-of-feed response and other gyms remain unverified. See [validation](../validation.md#older-gym-workouts-through-feed-pagination-166-2026-12-13).
 
 The first-page limit hid WODs published more than about a week earlier, so the account holder could not publish results for them. A read-only inspection of one gym on 2026-12-13 observed the older-page contract; see [API research](../api-research.md#older-publication-feed-pages-read-only-2026-12-13-issue-166).
 
