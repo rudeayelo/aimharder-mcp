@@ -33,14 +33,15 @@ const firstPageSchema = z.object({ timeLineFormat: z.literal('0'), ...pageShape 
 const olderPageSchema = z.object({ timeLineFormat: z.literal('2'), ...pageShape }).strict();
 
 /** Total feed pages read per query: the first page plus up to five older pages (about seven weeks observed). */
-export const feedPageCap = 6;
-export type FeedStopReason = 'date-margin' | 'source-found' | 'end-of-feed' | 'no-cursor' | 'page-cap';
-export interface FeedSearch {
+const feedPageCap = 6;
+type FeedEnd = 'end-of-feed' | 'no-cursor' | 'page-cap';
+type FeedStop = 'date-margin' | 'source-found';
+export interface FeedSearch<Stop extends FeedStop = FeedStop> {
   pagesRead: number;
   /** Date part of the oldest parseable `when` reached. Feed order only, never a workout date. */
   searchedBackTo: string | null;
   endOfFeed: boolean;
-  stopReason: FeedStopReason;
+  stopReason: Stop | FeedEnd;
 }
 export const feedSearchCoverageShape = {
   pagesRead: z.number().int().min(1).max(feedPageCap).describe(`Gym feed pages read, at most ${feedPageCap}.`),
@@ -65,8 +66,8 @@ export function shiftDate(date: string, days: number) {
  * Read the gym feed one page at a time, oldest last, until `visit` asks to stop, the feed ends, it supplies no
  * cursor, or the page cap is reached. Unknown envelopes, reused cursors and repeated element IDs fail closed.
  */
-export async function traverseFeed(readPage: (loadAfter: number | undefined) => Promise<unknown>,
-  visit: (posts: FeedPost[]) => Promise<boolean>, stopReason: 'date-margin' | 'source-found'): Promise<FeedSearch> {
+export async function traverseFeed<Stop extends FeedStop>(readPage: (loadAfter: number | undefined) => Promise<unknown>,
+  visit: (posts: FeedPost[], pageOldest: string | null) => Promise<boolean>, stopReason: Stop): Promise<FeedSearch<Stop>> {
   const seen = new Set<number>();
   const usedCursors = new Set<number>();
   let loadAfter: number | undefined;
@@ -75,14 +76,16 @@ export async function traverseFeed(readPage: (loadAfter: number | undefined) => 
     const parsed = (page === 1 ? firstPageSchema : olderPageSchema).safeParse(await readPage(loadAfter));
     if (!parsed.success) throw new AimHarderError('INVALID_WORKOUT_RESPONSE');
     const { elements, lastLoaded } = parsed.data;
+    let pageOldest: string | null = null;
     for (const post of elements) {
       if (seen.has(post.id)) throw new AimHarderError('INVALID_WORKOUT_RESPONSE');
       seen.add(post.id);
       const date = feedWhenDate(post.when);
-      if (date && (searchedBackTo === null || date < searchedBackTo)) searchedBackTo = date;
+      if (date && (pageOldest === null || date < pageOldest)) pageOldest = date;
     }
-    const stopped = await visit(elements);
-    const result = (reason: FeedStopReason) => ({ pagesRead: page, searchedBackTo, endOfFeed: reason === 'end-of-feed', stopReason: reason });
+    if (pageOldest && (searchedBackTo === null || pageOldest < searchedBackTo)) searchedBackTo = pageOldest;
+    const stopped = await visit(elements, pageOldest);
+    const result = (reason: Stop | FeedEnd) => ({ pagesRead: page, searchedBackTo, endOfFeed: reason === 'end-of-feed', stopReason: reason });
     if (lastLoaded === -1 || (!elements.length && lastLoaded === undefined)) return result('end-of-feed');
     if (stopped) return result(stopReason);
     if (lastLoaded === undefined) return result('no-cursor');
@@ -92,7 +95,7 @@ export async function traverseFeed(readPage: (loadAfter: number | undefined) => 
     loadAfter = lastLoaded;
   }
 }
-const stopDescriptions: Record<FeedStopReason, string> = {
+const stopDescriptions: Record<FeedStop | FeedEnd, string> = {
   'date-margin': 'it stopped once the feed passed two days before the requested date',
   'source-found': 'it stopped at the requested source',
   'end-of-feed': 'the end of the feed was reached',

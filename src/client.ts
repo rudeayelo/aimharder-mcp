@@ -6,7 +6,7 @@ import { gymIdSchema, type Configuration } from './config.js';
 import { AimHarderError } from './errors.js';
 import { calendarDates, classQuerySchema, parseClassDay, type ClassQuery, type ClassSession } from './classes.js';
 
-import { blockPrescriptionGuidance, complexPrescriptionGuidance, describeFeedSearch, exerciseSequenceGuidance, feedWhenDate, parseWorkout, shiftDate, traverseFeed, workoutQuerySchema, workoutSchema, type FeedPost, type FeedSearch, type WorkoutQuery } from './workouts.js';
+import { blockPrescriptionGuidance, complexPrescriptionGuidance, describeFeedSearch, exerciseSequenceGuidance, feedWhenDate, parseWorkout, shiftDate, traverseFeed, workoutQuerySchema, workoutSchema, type FeedPost, type WorkoutQuery } from './workouts.js';
 import { exercise1RMQuerySchema, parseExercise1RM, parseExerciseProgression, parseHistorical1RM, type Exercise1RMQuery } from './exercise-records.js';
 import { exerciseSearchQuerySchema, parseExerciseSearch, type ExerciseSearchQuery } from './exercise-search.js';
 import { calculatePersonalLoad, gymLocalToday, percentageExercise, type PersonalRM, type Workout } from './calculated-loads.js';
@@ -736,11 +736,9 @@ export class AimHarderClient {
       const earliest = shiftDate(query.date, -2), latest = shiftDate(query.date, 2);
       const workouts: NonNullable<ReturnType<typeof parseWorkout>>[] = [];
       let unsupported = false;
-      const search = await this.#traverseGymFeed(gym.id, publisher, async posts => {
-        let pageOldest: string | null = null;
+      const search = await this.#traverseGymFeed(gym.id, publisher, async (posts, pageOldest) => {
         for (const post of posts) {
           const when = feedWhenDate(post.when);
-          if (when && (pageOldest === null || when < pageOldest)) pageOldest = when;
           if (when && (when < earliest || when > latest)) continue;
           if (post.ejerRate === undefined) {
             if (post.wodClass || post.TIPOWODs) unsupported = true;
@@ -807,8 +805,7 @@ export class AimHarderClient {
         enrichment: { status: enrichmentStatus, eligibleExercises: shouldEnrich ? eligible.length : 0,
           availableExercises, unavailableExercises: shouldEnrich ? eligible.length - availableExercises : 0, basis: 'latest-dated-1rm-times-percent' as const },
         coverage: { status: 'incomplete' as const, scope: 'upstream-feed-view' as const, interpretation: unsupported ? 'unsupported' as const : 'verified' as const,
-          pagesRead: search.pagesRead, searchedBackTo: search.searchedBackTo, endOfFeed: search.endOfFeed,
-          stopReason: search.stopReason === 'source-found' ? 'date-margin' as const : search.stopReason },
+          pagesRead: search.pagesRead, searchedBackTo: search.searchedBackTo, endOfFeed: search.endOfFeed, stopReason: search.stopReason },
         notices: [
           `${describeFeedSearch(search)} Absence does not prove unpublished content or exhaustive date coverage; older pages and future publications may differ.`,
           'Date comes from workout recordDate, class type from feed wodClass. Publication timestamps and pinned announcements do not establish applicability; feed timestamps only limit the search to entries within two days of the requested date, and entries without one are still read.',
@@ -888,7 +885,7 @@ export class AimHarderClient {
   }
 
   /** One bounded, strictly sequential publication-feed traversal shared by every workout-source reader. */
-  #traverseGymFeed(gymId: string, publisher: number, visit: (posts: FeedPost[]) => Promise<boolean>, stopReason: 'date-margin' | 'source-found'): Promise<FeedSearch> {
+  #traverseGymFeed<Stop extends 'date-margin' | 'source-found'>(gymId: string, publisher: number, visit: Parameters<typeof traverseFeed<Stop>>[1], stopReason: Stop) {
     return traverseFeed(loadAfter => this.#request({ kind: 'feed', gymId, publisher, loadAfter }), visit, stopReason);
   }
 
