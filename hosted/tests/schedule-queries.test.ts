@@ -149,7 +149,10 @@ function published(request:QueryRequest):Response {
  const url=new URL(request.url);
  if(url.origin!=='https://shared-gym.aimharder.es') return failOutbound();
  if(url.pathname==='/')return new Response('timeLineContent: 7, userID: 300');
- if(url.pathname==='/api/activity'){expect(url.searchParams.get('userID')).toBe('300');return Response.json(feed());}
+ if(url.pathname==='/api/activity'){expect(url.searchParams.get('userID')).toBe('300');
+  // The first page continues at 7990; that older page is the end of the feed.
+  if(url.searchParams.has('loadAfter')){expect(url.searchParams.get('loadAfter')).toBe('7990');return Response.json({timeLineContent:'7',timeLineFormat:'2',elements:[],lastLoaded:-1,curDate:'20991031'});}
+  return Response.json(feed());}
  if(url.pathname==='/api/activity/workout'){expect(['8001','8002']).toContain(url.searchParams.get('SEID'));return Response.json(workout());}
  if(url.pathname==='/api/exercise/101/42')return Response.json(personalRM(101));
  if(url.pathname==='/api/exercise/102/42')return Response.json(personalRM(102,42,'50','lbs'));
@@ -183,7 +186,11 @@ test('available instructions survive unsupported alternatives and ordinary RM re
 });
 
 test('past prescriptions avoid present RM enrichment and absent content is only unavailable in the feed view',async()=>{
- synthetic=request=>new URL(request.url).pathname==='/api/activity/workout'?Response.json(workout({recordDate:'23 de Septiembre de 2026'})):published(request);
+ synthetic=request=>{const url=new URL(request.url);
+  if(url.pathname==='/api/activity/workout')return Response.json(workout({recordDate:'23 de Septiembre de 2026'}));
+  // Feed `when` bounds which entries are read, so the past publication carries a matching timestamp.
+  if(url.pathname==='/api/activity'&&!url.searchParams.has('loadAfter'))return Response.json(feed([publication(),publication(8002)].map(row=>({...row,when:'20260923210000'}))));
+  return published(request);};
  const past=await call(a(),'get_published_workouts',{date:'2026-09-23',className:'WOD'});
  expect(past.isError).not.toBe(true);
  expect(past.structuredContent).toMatchObject({status:'available',enrichment:{status:'not-applicable'}});

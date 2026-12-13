@@ -6,7 +6,7 @@ import { gymIdSchema, type Configuration } from './config.js';
 import { AimHarderError } from './errors.js';
 import { calendarDates, classQuerySchema, parseClassDay, type ClassQuery, type ClassSession } from './classes.js';
 
-import { blockPrescriptionGuidance, complexPrescriptionGuidance, exerciseSequenceGuidance, parseFeed, parseWorkout, workoutQuerySchema, workoutSchema, type WorkoutQuery } from './workouts.js';
+import { blockPrescriptionGuidance, complexPrescriptionGuidance, describeFeedSearch, exerciseSequenceGuidance, feedWhenDate, parseWorkout, shiftDate, traverseFeed, workoutQuerySchema, workoutSchema, type FeedPost, type WorkoutQuery } from './workouts.js';
 import { exercise1RMQuerySchema, parseExercise1RM, parseExerciseProgression, parseHistorical1RM, type Exercise1RMQuery } from './exercise-records.js';
 import { exerciseSearchQuerySchema, parseExerciseSearch, type ExerciseSearchQuery } from './exercise-search.js';
 import { calculatePersonalLoad, gymLocalToday, percentageExercise, type PersonalRM, type Workout } from './calculated-loads.js';
@@ -730,25 +730,28 @@ export class AimHarderClient {
     const query = parsed.data;
     return this.#query(query.gymId, async (_gyms, { gym }, recover) => {
       if (!gym.timeZone) throw new AimHarderError('GYM_TIME_ZONE_REQUIRED');
-      const html = await this.#request({ kind: 'gym-page', gymId: gym.id });
-      if (typeof html !== 'string') throw new AimHarderError('INVALID_WORKOUT_RESPONSE');
-      const publishers = [...html.matchAll(/timeLineContent:\s*7,\s*userID:\s*(\d+)/g)].map(match => Number(match[1]));
-      const publisher = publishers[0];
-      if (!publisher || !Number.isSafeInteger(publisher) || publishers.some(id => id !== publisher)) throw new AimHarderError('INVALID_WORKOUT_RESPONSE');
-      const feed = parseFeed(await this.#request({ kind: 'feed', gymId: gym.id, publisher }));
-      const workouts = [];
+      const timeZone = gym.timeZone;
+      const publisher = await this.#gymPublisher(gym.id);
+      // Feed `when` only bounds the search and the detail reads; recordDate alone decides the workout date.
+      const earliest = shiftDate(query.date, -2), latest = shiftDate(query.date, 2);
+      const workouts: NonNullable<ReturnType<typeof parseWorkout>>[] = [];
       let unsupported = false;
-      for (const post of feed) {
-        if (post.ejerRate === undefined) {
-          if (post.wodClass || post.TIPOWODs) unsupported = true;
-          continue;
+      const search = await this.#traverseGymFeed(gym.id, publisher, async (posts, pageTail) => {
+        for (const post of posts) {
+          const when = feedWhenDate(post.when);
+          if (when && (when < earliest || when > latest)) continue;
+          if (post.ejerRate === undefined) {
+            if (post.wodClass || post.TIPOWODs) unsupported = true;
+            continue;
+          }
+          if (!post.wodClass) { unsupported = true; continue; }
+          if (post.wodClass !== query.className) continue;
+          const workout = parseWorkout(await this.#request({ kind: 'workout', gymId: gym.id, sourceId: post.id }), post, gym.id, timeZone);
+          if (!workout) unsupported = true;
+          else if (workout.date === query.date && (workout.exercises.length || workout.blocks.some(block => block.notes?.trim()) || workout.variants.some(variant => variant.exercises.length || variant.blocks.some(block => block.notes?.trim())))) workouts.push(workout);
         }
-        if (!post.wodClass) { unsupported = true; continue; }
-        if (post.wodClass !== query.className) continue;
-        const workout = parseWorkout(await this.#request({ kind: 'workout', gymId: gym.id, sourceId: post.id }), post, gym.id, gym.timeZone);
-        if (!workout) unsupported = true;
-        else if (workout.date === query.date && (workout.exercises.length || workout.blocks.some(block => block.notes?.trim()) || workout.variants.some(variant => variant.exercises.length || variant.blocks.some(block => block.notes?.trim())))) workouts.push(workout);
-      }
+        return pageTail !== null && pageTail < earliest;
+      }, 'date-margin');
       const eligible = workouts.flatMap(workout => [workout.exercises, ...workout.variants.map(variant => variant.exercises)]).flat().filter(percentageExercise);
       const shouldEnrich = query.date >= gymLocalToday(gym.timeZone);
       let enrichedWorkouts = workouts;
@@ -801,10 +804,11 @@ export class AimHarderClient {
         ambiguous: workouts.length > 1, workouts: enrichedWorkouts,
         enrichment: { status: enrichmentStatus, eligibleExercises: shouldEnrich ? eligible.length : 0,
           availableExercises, unavailableExercises: shouldEnrich ? eligible.length - availableExercises : 0, basis: 'latest-dated-1rm-times-percent' as const },
-        coverage: { status: 'incomplete' as const, scope: 'upstream-feed-view' as const, interpretation: unsupported ? 'unsupported' as const : 'verified' as const },
+        coverage: { status: 'incomplete' as const, scope: 'upstream-feed-view' as const, interpretation: unsupported ? 'unsupported' as const : 'verified' as const,
+          pagesRead: search.pagesRead, searchedBackTo: search.searchedBackTo, endOfFeed: search.endOfFeed, stopReason: search.stopReason },
         notices: [
-          'Only the current gym feed page was searched. Absence does not prove unpublished content or exhaustive date coverage; older pages and future publications may differ.',
-          'Date comes from workout recordDate, class type from feed wodClass. Publication timestamps and pinned announcements do not establish applicability.',
+          `${describeFeedSearch(search)} Absence does not prove unpublished content or exhaustive date coverage; older pages and future publications may differ.`,
+          'Date comes from workout recordDate, class type from feed wodClass. Publication timestamps and pinned announcements do not establish applicability; feed timestamps only limit the search to entries within two days of the requested date, and entries without one are still read.',
           'Workouts are class-type prescriptions without a unique class-session link. No universal daily-sharing or publication-hour rule is inferred.',
           'Distinct publications remain alternatives. No correction relationship is verified; recency never supersedes another workout.',
           'Workout titles are independently filtered feed labels, not an array parallel to detail blocks. Use exercise blockIndex with the complete blocks array; do not zip titles and blocks.',
@@ -826,9 +830,9 @@ export class AimHarderClient {
     return this.#query(query.gymId, async (_gyms, { gym, boxId }) => {
       if (gym.timeZoneStatus !== 'user-confirmed' || !gym.timeZone) throw new AimHarderError('CONFIRMED_GYM_TIME_ZONE_REQUIRED');
       if (boxId === undefined) throw new AimHarderError('INVALID_ACTIVITY_SOURCE');
-      const source = await this.#readPublicationSource(gym, boxId, query.sourceActivityId);
+      const { source, search } = await this.#readPublicationSource(gym, boxId, query.sourceActivityId);
       if (!source) return { status: 'missing' as const, gym, sourceActivityId: query.sourceActivityId,
-        notices: ['The source was not in the selected gym’s current bounded publication view. An older unavailable source cannot be prepared.'] };
+        notices: [`The source was not found in the selected gym’s publication feed. ${describeFeedSearch(search)} An older unavailable source cannot be prepared.`] };
       const basePreview = publicationPreview(source.workout, source.copy, query,
         { ...gym, timeZone: gym.timeZone, timeZoneStatus: 'user-confirmed' }, source.audience);
       if (!basePreview) return { status: 'unsupported' as const, gym,
@@ -854,20 +858,35 @@ export class AimHarderClient {
     const audience = parsePublicationAudience(await this.#request({ kind: 'settings-context' }).catch((error: unknown) => {
       throw error instanceof AimHarderError && error.code === 'INVALID_RESPONSE' ? new AimHarderError('INVALID_ACTIVITY_PREFERENCES') : error;
     }));
-    const html = await this.#request({ kind: 'gym-page', gymId: gym.id });
-    if (typeof html !== 'string') throw new AimHarderError('INVALID_WORKOUT_RESPONSE');
-    const publishers = [...html.matchAll(/timeLineContent:\s*7,\s*userID:\s*(\d+)/g)].map(match => Number(match[1]));
-    const publisher = publishers[0];
-    if (!publisher || !Number.isSafeInteger(publisher) || publishers.some(id => id !== publisher)) throw new AimHarderError('INVALID_WORKOUT_RESPONSE');
-    const feed = parseFeed(await this.#request({ kind: 'feed', gymId: gym.id, publisher }));
-    const source = feed.find(post => post.id === sourceId);
-    if (!source) return null;
+    const publisher = await this.#gymPublisher(gym.id);
+    // No date-based stop: the source's own date is unknown until its detail is read.
+    let source: FeedPost | undefined;
+    const search = await this.#traverseGymFeed(gym.id, publisher, async posts => {
+      source = posts.find(post => post.id === sourceId);
+      return source !== undefined;
+    }, 'source-found');
+    if (!source) return { source: null, search };
     if (!source.wodClass || source.ejerRate === undefined) throw new AimHarderError('INVALID_ACTIVITY_SOURCE');
     const workout = parseWorkout(await this.#request({ kind: 'workout', gymId: gym.id, sourceId }), source, gym.id, gym.timeZone!);
     if (!workout) throw new AimHarderError('INVALID_ACTIVITY_SOURCE');
     const verifiedWorkout = workoutSchema.parse(workout);
     const copy = verifyCopySource(await this.#request({ kind: 'copy-source', gymId: gym.id, sourceId }), publisher, boxId, verifiedWorkout);
-    return { workout: verifiedWorkout, copy, audience };
+    return { source: { workout: verifiedWorkout, copy, audience }, search };
+  }
+
+  /** The selected gym's official publisher, discovered from its homepage; conflicting or missing values fail. */
+  async #gymPublisher(gymId: string) {
+    const html = await this.#request({ kind: 'gym-page', gymId });
+    if (typeof html !== 'string') throw new AimHarderError('INVALID_WORKOUT_RESPONSE');
+    const publishers = [...html.matchAll(/timeLineContent:\s*7,\s*userID:\s*(\d+)/g)].map(match => Number(match[1]));
+    const publisher = publishers[0];
+    if (!publisher || !Number.isSafeInteger(publisher) || publishers.some(id => id !== publisher)) throw new AimHarderError('INVALID_WORKOUT_RESPONSE');
+    return publisher;
+  }
+
+  /** One bounded, strictly sequential publication-feed traversal shared by every workout-source reader. */
+  #traverseGymFeed<Stop extends 'date-margin' | 'source-found'>(gymId: string, publisher: number, visit: Parameters<typeof traverseFeed<Stop>>[1], stopReason: Stop) {
+    return traverseFeed(loadAfter => this.#request({ kind: 'feed', gymId, publisher, loadAfter }), visit, stopReason);
   }
 
   async #withPublicationSuggestions(preview: PublicationPreview, gymId: string) {
@@ -896,9 +915,9 @@ export class AimHarderClient {
       if (boxId !== stored.boxId || gym.timeZoneStatus !== 'user-confirmed' || gym.timeZone !== preview.gym.timeZone)
         return { status: 'stale' as const, preview, notices: ['Account, gym, membership, or confirmed zone changed. No activity write was sent.'] };
       let source: { workout: Workout; copy: CopySource; audience: PublicationAudience } | null;
-      try { source = await this.#readPublicationSource(gym, boxId, stored.query.sourceActivityId); }
+      try { source = (await this.#readPublicationSource(gym, boxId, stored.query.sourceActivityId)).source; }
       catch { return { status: 'stale' as const, preview, notices: ['The source or account audience could not be reverified. No activity write was sent.'] }; }
-      if (!source) return { status: 'stale' as const, preview, notices: ['The gym source left the supported current view. No activity write was sent.'] };
+      if (!source) return { status: 'stale' as const, preview, notices: ['The gym source was no longer found within the bounded publication feed search. No activity write was sent.'] };
       const freshBase = publicationPreview(source.workout, source.copy, stored.query,
         { ...gym, timeZone: gym.timeZone!, timeZoneStatus: 'user-confirmed' }, source.audience);
       const fresh = freshBase ? await this.#withPublicationSuggestions(freshBase, gym.id) : null;
@@ -931,7 +950,7 @@ export class AimHarderClient {
       if(this.#accountId!==facts.identity||boxId!==facts.boxId||gym.timeZone!==facts.timeZone||gym.timeZoneStatus!=='user-confirmed'||createHash('sha256').update(gym.name).digest('hex')!==facts.gymNameDigest)throw new AimHarderError('IDENTITY_MISMATCH');
       let preview:PublicationPreview|null=null;
       try {
-        const source=await this.#readPublicationSource(gym,boxId,facts.query.sourceActivityId);
+        const {source}=await this.#readPublicationSource(gym,boxId,facts.query.sourceActivityId);
         if(source)preview=publicationPreview(source.workout,source.copy,facts.query,{...gym,timeZone:facts.timeZone,timeZoneStatus:'user-confirmed'},facts.audience);
         if(!source||!preview||preview.activityDate!==facts.activityDate||publicationSourceIntentDigest(preview,source.copy)!==facts.sourceIntentDigest||createHash('sha256').update(JSON.stringify(preview.source)).digest('hex')!==facts.sourceDigest||createHash('sha256').update(JSON.stringify([...buildActivityForm(source.copy,preview)])).digest('hex')!==facts.formDigest)preview=null;
       } catch { /* Own read-back remains useful when source reconstruction fails. */ }
@@ -972,7 +991,7 @@ export class AimHarderClient {
         { status: 'unavailable', originalPrescription: null };
       if (status === 'confirmed') {
         try {
-          const sourceAfter = await this.#readPublicationSource(gym, boxId!, preview.source.sourceActivityId);
+          const { source: sourceAfter } = await this.#readPublicationSource(gym, boxId!, preview.source.sourceActivityId);
           const sourcePreview=sourceAfter?publicationPreview(sourceAfter.workout,sourceAfter.copy,facts.query,preview.gym,preview.audience):null;
           if (sourceAfter && sourcePreview && publicationSourceIntentDigest(sourcePreview,sourceAfter.copy)===facts.sourceIntentDigest
             && createHash('sha256').update(JSON.stringify([...buildActivityForm(sourceAfter.copy, preview)])).digest('hex') === facts.formDigest)
@@ -1121,7 +1140,7 @@ export class AimHarderClient {
     return [...gyms.values()];
   }
 
-  async #request(operation: { kind: 'activity-calendar'; month: string } | { kind: 'activity-detail'; sourceId: number } | { kind: 'activity-delete'; gymId: string; sourceId: number } | 'login' | 'identity' | { kind: 'classes'; gymId: string; boxId: number; date: string } | { kind: 'book-create'; gymId: string; sourceId: number; date: string } | { kind: 'book-cancel'; gymId: string; reservationId: number; late: boolean } | { kind: 'activity-post'; gymId: string; form: FormData } | { kind: 'upcoming'; gymId: string; boxId: number } | { kind: 'gym-page'; gymId: string } | { kind: 'settings-context' } | { kind: 'feed'; gymId: string; publisher: number } | { kind: 'workout'; gymId: string; sourceId: number } | { kind: 'copy-source'; gymId: string; sourceId: number } | { kind: 'exercise-detail'; gymId: string; exerciseId: number; accountId: number } | { kind: 'exercise-search'; gymId: string; name: string }, beforeDispatch?: () => Promise<void>): Promise<unknown> {
+  async #request(operation: { kind: 'activity-calendar'; month: string } | { kind: 'activity-detail'; sourceId: number } | { kind: 'activity-delete'; gymId: string; sourceId: number } | 'login' | 'identity' | { kind: 'classes'; gymId: string; boxId: number; date: string } | { kind: 'book-create'; gymId: string; sourceId: number; date: string } | { kind: 'book-cancel'; gymId: string; reservationId: number; late: boolean } | { kind: 'activity-post'; gymId: string; form: FormData } | { kind: 'upcoming'; gymId: string; boxId: number } | { kind: 'gym-page'; gymId: string } | { kind: 'settings-context' } | { kind: 'feed'; gymId: string; publisher: number; loadAfter: number | undefined } | { kind: 'workout'; gymId: string; sourceId: number } | { kind: 'copy-source'; gymId: string; sourceId: number } | { kind: 'exercise-detail'; gymId: string; exerciseId: number; accountId: number } | { kind: 'exercise-search'; gymId: string; name: string }, beforeDispatch?: () => Promise<void>): Promise<unknown> {
     let url: string;
     if (typeof operation === 'string') url = operation === 'login' ? loginUrl : identityUrl;
     else {
@@ -1132,7 +1151,10 @@ export class AimHarderClient {
         case 'activity-delete': url = `${origin}/api/activity/${operation.sourceId}`; break;
         case 'gym-page': url = `${origin}/`; break;
         case 'settings-context': url = 'https://aimharder.es/api/settings/context'; break;
-        case 'feed': url = `${origin}/api/activity?${new URLSearchParams({ timeLineFormat: '0', timeLineContent: '7', userID: String(operation.publisher) })}`; break;
+        // Older pages: format 2 continuing from the previous page's lastLoaded cursor.
+        case 'feed': url = `${origin}/api/activity?${new URLSearchParams(operation.loadAfter === undefined
+          ? { timeLineFormat: '0', timeLineContent: '7', userID: String(operation.publisher) }
+          : { timeLineFormat: '2', timeLineContent: '7', userID: String(operation.publisher), loadAfter: String(operation.loadAfter) })}`; break;
         case 'workout': url = `${origin}/api/activity/workout?SEID=${operation.sourceId}`; break;
         case 'copy-source': url = `${origin}/api/activity/samewod/${operation.sourceId}`; break;
         case 'activity-post': url = `${origin}/api/activity`; break;

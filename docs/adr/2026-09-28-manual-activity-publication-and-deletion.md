@@ -4,6 +4,8 @@ Status: accepted for feature scope on 2026-09-28 and specified in [issue #42](ht
 
 Source amendment (2026-11-26, [#157](https://github.com/rudeayelo/aimharder-mcp/issues/157)): the publication audience and WOD TV setting are read from `GET /api/settings/context` (`privacy`, `privCast`), because the settings page no longer renders the `USPRIVACIDADDEF` form. The decision below is unchanged: the preference is read for the preview and rechecked before execution, and an unknown value fails closed. Aimfighter accounts, which have a different option set, are unsupported. See [API research](../api-research.md#account-publication-settings-source-2026-11-26-issue-157).
 
+Source view amendment (2026-12-13, [#166](https://github.com/rudeayelo/aimharder-mcp/issues/166)): the supported source view is the bounded, sequential traversal of up to six gym feed pages defined in the [feed pagination amendment](2026-09-22-published-workout-applicability.md#feed-pagination-amendment-2026-12-13-issue-166). Preparation, execution reverification and recovery stop when they find the source. The decision below is unchanged: a source outside that view is unavailable, and an arbitrary source ID is never read without finding it in the selected gym's feed.
+
 Confirmation amendment: partially superseded on 2026-10-30 by the [account write-confirmation preference](2026-10-30-account-write-confirmation-preference.md). Only booking creation and activity publication have independent confirmation preferences, both enabled by default. Cancellation and deletion confirmations remain mandatory. Other decisions and historical receipts below remain unchanged.
 
 ## Decision

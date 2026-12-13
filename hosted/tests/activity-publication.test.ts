@@ -148,13 +148,25 @@ const settings=(privacy=1)=>({data:{privacy,privCast:0,isAimfighter:false},info:
 let publicationComment:string|null=null;
 let prescribedLoad='80';let sourceBlockTime:number|undefined;let ownActualLoad:string|undefined;
 let sourceNotes='Complete for time';
-let published=false;let publicationWrites=0;let audience=1;let sourceChanged=false;
+let published=false;let publicationWrites=0;let audience=1;let sourceChanged=false;let sourceOnPage3=false;
+const sourceEntry={id:sourceId,wodClass:'WOD',ejerRate:[],TIPOWODs:[{title:'Sample WOD'}]};
+// Anonymized older pages (#166): format 2 continues from the previous page's lastLoaded cursor.
+function gymFeed(url:URL){
+ if(!sourceOnPage3)return Response.json({timeLineContent:'7',timeLineFormat:'0',elements:[sourceEntry],curDate:'20260928'});
+ const other=(id:number,when:string)=>({id,when,wodClass:'WOD',ejerRate:[],TIPOWODs:[{title:'Other WOD'}]});
+ switch(url.searchParams.get('loadAfter')){
+  case null:return Response.json({timeLineContent:'7',timeLineFormat:'0',elements:[other(5101,'20261012210000'),other(5102,'20261008210000')],firstLoaded:5101,lastLoaded:5102,curDate:'20261013'});
+  case '5102':return Response.json({timeLineContent:'7',timeLineFormat:'2',elements:[other(8201,'20261005210000'),other(8202,'20261001210000')],lastLoaded:8202,curDate:'20261013'});
+  case '8202':return Response.json({timeLineContent:'7',timeLineFormat:'2',elements:[other(6301,'20260930210000'),{...sourceEntry,when:'20260928210000'},other(6303,'20260924210000')],lastLoaded:6303,curDate:'20261013'});
+  default:return failOutbound();
+ }
+}
 function publicationSource(request:QueryRequest){
  const url=new URL(request.url);
  if(url.pathname.startsWith('/api/exercise/'))return Response.json({id:101,name:'Sample lift',chartUserId:request.headers.get('cookie')==='amhrdrauth=synthetic-a'?42:73,chartData1RM:[],chartData3RM:[],chartData5RM:[],chartData10RM:[],chartDataWOD:[],history:[]});
  if(url.pathname==='/api/settings/context')return Response.json(settings(audience));
  if(url.pathname==='/')return new Response('timeLineContent: 7, userID: 300');
- if(url.pathname==='/api/activity'&&url.search)return Response.json({timeLineContent:'7',timeLineFormat:'0',elements:[{id:sourceId,wodClass:'WOD',ejerRate:[],TIPOWODs:[{title:'Sample WOD'}]}],curDate:'20260928'});
+ if(url.pathname==='/api/activity'&&url.search)return gymFeed(url);
  if(url.pathname==='/api/activity/workout'&&url.host==='shared-gym.aimharder.es')return Response.json(detail(sourceChanged?{TIPOWODs:[{...sourceBlock,notes:'Changed prescription'}]}:{}));
  if(url.pathname===`/api/activity/samewod/${sourceId}`)return Response.json({box:[{boxID:200,userId:300,date:'2026-09-28T00:00:00',rates:[{...sourceExercise,valor2:prescribedLoad}],TIPOWODs:[{...sourceBlock,notes:sourceNotes,...(sourceBlockTime===undefined?{}:{time:sourceBlockTime})}]}]});
  if(url.pathname==='/api/activity'){publicationWrites++;published=true;return Response.json({errors:[],errorWODsID:[],errorWODsType:[],errorEjerID:[],id:'9001'});}
@@ -166,7 +178,7 @@ const publication={sourceActivityId:sourceId,blockResults:[{blockIndex:0,kind:'t
 async function setPolicy(role:string,enabled:boolean){return worker.dispatchFetch(origin+'/portal/activity-access',{method:'POST',headers:{origin,cookie:a(),'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({role,feature:'publication',enabled:enabled?'1':'0'}).toString(),redirect:'manual'});}
 async function preparePublication(cookie=a(),extra:Record<string,unknown>={}){return call(cookie,'prepare_activity_publication',{...publication,...extra});}
 async function executePublication(actionReference:string,cookie=a(),extra:Record<string,unknown>={}){return call(cookie,'execute_activity_publication',{actionReference,confirmed:true,...extra});}
-function resetPublication(){prescribedLoad='80';sourceBlockTime=undefined;ownActualLoad=undefined;publicationComment=null;sourceNotes='Complete for time';published=false;publicationWrites=0;audience=1;sourceChanged=false;synthetic=publicationSource;}
+function resetPublication(){prescribedLoad='80';sourceBlockTime=undefined;ownActualLoad=undefined;publicationComment=null;sourceNotes='Complete for time';published=false;publicationWrites=0;audience=1;sourceChanged=false;sourceOnPage3=false;synthetic=publicationSource;}
 test('admin publishes the exact own preview once and blocked user cannot prepare or reuse a foreign reference',async()=>{
  resetPublication();
  expect((await preparePublication(b())).isError).toBe(true);
@@ -200,6 +212,21 @@ test('persistent restart loses unused permission but recovers a completed public
  expect((await executePublication(unused.structuredContent!.actionReference as string)).isError).toBe(true);
  expect((await executePublication(used.structuredContent!.actionReference as string)).structuredContent).toMatchObject({status:'confirmed',observedEntry:'matched'});
  expect(publicationWrites).toBe(1);expect((await executePublication(used.structuredContent!.actionReference as string)).isError).toBe(true);
+});
+test('a source on the third feed page is prepared, published and recovered after restart through the same bounded traversal',async()=>{
+ resetPublication();sourceOnPage3=true;
+ const feedCursors=()=>requests.filter(r=>r.url.pathname==='/api/activity'&&r.url.search).map(r=>r.url.searchParams.get('loadAfter'));
+ const prepared=await preparePublication();expect(prepared.structuredContent).toMatchObject({status:'ready',source:{sourceActivityId:sourceId}});
+ expect(feedCursors()).toEqual([null,'5102','8202']);
+ const reference=prepared.structuredContent!.actionReference as string;
+ requests.length=0;
+ expect((await executePublication(reference)).structuredContent).toMatchObject({status:'confirmed',observedEntry:'matched',sourceProvenance:{status:'verified'}});
+ expect(feedCursors()).toEqual([null,'5102','8202',null,'5102','8202']);
+ await worker.dispose();await start();requests.length=0;
+ // Recovery rebuilds the comparison from the page-3 source; a missing source would end in ACTION_OUTCOME_UNCERTAIN.
+ expect((await executePublication(reference)).structuredContent).toMatchObject({status:'confirmed',observedEntry:'matched'});
+ expect(feedCursors().slice(0,3)).toEqual([null,'5102','8202']);
+ expect(publicationWrites).toBe(1);
 });
 test('changed source or audience consumes the reference with a stale zero-write result',async()=>{
  for(const change of ['source','audience']){resetPublication();const prepared=await preparePublication();if(change==='source')sourceChanged=true;else audience=2;
