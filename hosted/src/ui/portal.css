@@ -56,7 +56,8 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
 /* Access pages are one centred column; settings pages start at the left edge, under a full-width tab bar. */
 .shell-main--access { max-width: calc(var(--shell-column-access) + 2 * var(--space-4)); }
 .shell-main--guide { max-width: calc(var(--shell-column-guide) + 2 * var(--space-4)); }
-.shell-main--settings > :not(.tabs) { max-width: var(--shell-column-settings); }
+/* A layer covers the whole screen, also on a settings page. */
+.shell-main--settings > :not(.tabs, .layer) { max-width: var(--shell-column-settings); }
 .shell-footer {
   display: flex; flex-direction: column; gap: var(--space-4);
   padding: var(--space-10) var(--space-4);
@@ -72,6 +73,8 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
 .stack { display: flex; flex-direction: column; gap: var(--space-6); }
 .stack--tight { gap: var(--space-3); }
 .cluster { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+/* One or more actions at the end of the column, as the Account and form pages place Save and Sign out. */
+.cluster--end { justify-content: flex-end; }
 
 /* Logo */
 /* At large text sizes the lockup wraps between its two parts rather than widening the page. */
@@ -252,7 +255,10 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3);
   padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
 }
-.action-row form { margin-left: auto; }
+.action-row form, .action-row > .button { margin-left: auto; }
+/* Words in the title stay whole: with large text the action wraps below instead. */
+.action-row > .row-text { overflow-wrap: break-word; min-width: min-content; }
+.row-value { font: var(--text-body-m); letter-spacing: var(--text-body-m-tracking); color: var(--color-text-secondary); overflow-wrap: anywhere; }
 .group { display: flex; flex-direction: column; gap: var(--space-3); }
 .group-header { display: flex; align-items: center; gap: var(--space-2); font: var(--text-label-m); letter-spacing: var(--text-label-m-tracking); color: var(--color-text-secondary); }
 .group-header .icon { color: var(--color-icon-secondary); }
@@ -308,12 +314,16 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 /* Full-screen layer: confirmation, destructive, celebration. Each is its own page. */
 .layer {
   position: fixed; inset: 0; z-index: 1; overflow-y: auto;
-  display: flex; align-items: center; justify-content: center; padding: var(--space-6) var(--space-4);
+  display: flex; justify-content: center; padding: var(--space-6) var(--space-4);
   background: var(--layer-surface); backdrop-filter: blur(var(--layer-blur));
 }
-.layer-content { display: flex; flex-direction: column; gap: var(--space-6); width: 100%; max-width: var(--layer-column); text-align: center; }
+/* Centred with auto margins, so a layer taller than the screen (large text) scrolls from its top. */
+.layer-content { display: flex; flex-direction: column; gap: var(--space-6); width: 100%; max-width: var(--layer-column); margin-block: auto; text-align: center; }
 .layer-content .page-title { font: var(--text-heading-m); letter-spacing: var(--text-heading-m-tracking); }
 .layer-actions { display: flex; flex-direction: column; gap: var(--space-3); }
+/* A confirmation that needs a checkbox (F8) carries it in its form, centred above the button. */
+.layer-actions form { display: flex; flex-direction: column; gap: var(--space-3); }
+.layer-actions .choice { align-self: center; text-align: left; }
 .layer-image { width: calc(8 * var(--space-6) + var(--space-2)); height: auto; margin-inline: auto; }
 
 /* FAQ */

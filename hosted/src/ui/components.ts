@@ -140,14 +140,21 @@ export function listRow(options: { title: string; description?: string | undefin
   return `<a class="list-row" href="${escape(options.href)}">${options.leadingHtml ?? ''}<span class="row-text"><span class="row-title">${escape(options.title)}</span>${options.description ? `<span class="row-description">${escape(options.description)}</span>` : ''}</span>${icon('chevron-right')}</a>`;
 }
 
-/** A row with a mark, a title, a line and one compact action (a form or a link the caller built). */
-export function actionRow(options: { title: string; line?: string | undefined; leadingHtml?: string | undefined; actionHtml: string }): string {
-  return `<div class="action-row">${options.leadingHtml ?? ''}<span class="row-text"><span class="row-title">${escape(options.title)}</span>${options.line ? `<span class="row-description">${escape(options.line)}</span>` : ''}</span>${options.actionHtml}</div>`;
+/**
+ * A row with a mark, a title, a line, a value at the end and one compact
+ * action (a form or a link the caller built). Value and action are optional:
+ * an Account sign-in method shows «Not linked» with or without «Link Google».
+ */
+export function actionRow(options: { title: string; line?: string | undefined; leadingHtml?: string | undefined; value?: string | undefined; actionHtml?: string | undefined }): string {
+  return `<div class="action-row">${options.leadingHtml ?? ''}<span class="row-text"><span class="row-title">${escape(options.title)}</span>${options.line ? `<span class="row-description">${escape(options.line)}</span>` : ''}</span>${options.value ? `<span class="row-value">${escape(options.value)}</span>` : ''}${options.actionHtml ?? ''}</div>`;
 }
 
-/** A titled group of settings (the Inset group). */
-export function settingsGroup(options: { title: string; description?: string | undefined; icon?: IconName | undefined; content: string; id?: string | undefined }): string {
-  return `<section class="group"${options.id ? ` aria-labelledby="${escape(options.id)}"` : ''}><div><h2 class="group-header"${options.id ? ` id="${escape(options.id)}"` : ''}>${options.icon ? icon(options.icon) : ''}${escape(options.title)}</h2>${options.description ? `<p class="group-description">${escape(options.description)}</p>` : ''}</div><div class="group-body">${options.content}</div></section>`;
+/**
+ * A titled group of settings (the Inset group). `plain` leaves the content
+ * outside the inset box, as in Account › Delete account.
+ */
+export function settingsGroup(options: { title: string; description?: string | undefined; icon?: IconName | undefined; content: string; id?: string | undefined; plain?: boolean | undefined }): string {
+  return `<section class="group"${options.id ? ` aria-labelledby="${escape(options.id)}"` : ''}><div><h2 class="group-header"${options.id ? ` id="${escape(options.id)}"` : ''}>${options.icon ? icon(options.icon) : ''}${escape(options.title)}</h2>${options.description ? `<p class="group-description">${escape(options.description)}</p>` : ''}</div>${options.plain ? options.content : `<div class="group-body">${options.content}</div>`}</section>`;
 }
 
 export function detailRows(rows: { label: string; value: string }[]): string {

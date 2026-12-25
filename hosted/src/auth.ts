@@ -160,6 +160,18 @@ export function createAuth(env: HostedEnvironment) {
           await addOAuthServerContext({ portalInvitation: ctx.headers?.get('x-portal-invitation') ?? null,
             linkSession: session?.session.id ?? null });
         }
+        if (ctx.path === '/unlink-account') {
+          // Only Google can be unlinked, only while a portal password remains,
+          // and only from a session at most five minutes old. Nothing removes a
+          // password, so two concurrent requests can never remove the last method.
+          if (!currentSession || Date.now() - new Date(currentSession.session.createdAt).getTime() > 5 * 60_000)
+            throw new APIError('FORBIDDEN', { code: 'SESSION_NOT_FRESH', message: 'Sign in again within five minutes before unlinking Google.' });
+          const methods = (await env.AUTH_DB.prepare('SELECT id,providerId,password IS NOT NULL AS hasPassword FROM account WHERE userId=?')
+            .bind(currentSession.user.id).all<{ id: string; providerId: string; hasPassword: number }>()).results;
+          const target = methods.find(method => method.id === ctx.body?.accountId);
+          if (target?.providerId !== 'google' || !methods.some(method => method.providerId === 'credential' && method.hasPassword))
+            throw new APIError('FORBIDDEN', { code: 'UNLINK_NOT_ALLOWED', message: 'Only Google can be unlinked, and only while a portal password remains.' });
+        }
         if (['/sign-up/email', '/send-verification-email', '/request-password-reset'].includes(ctx.path) && !mailConfigured(env)) {
           env.TELEMETRY?.httpOutcome({outcome:'denied',code:'EMAIL_UNAVAILABLE'});
           throw new APIError('SERVICE_UNAVAILABLE', { code: 'EMAIL_UNAVAILABLE', message: 'Email delivery is unavailable. Please try later.' });

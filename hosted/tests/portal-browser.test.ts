@@ -129,7 +129,7 @@ function lowContrast(page: Page) {
 const pages = ['/sign-in', '/faq', '/__something-went-wrong', '/gallery'];
 
 test('text meets WCAG AA contrast on every page and component, in Light and Dark', async () => {
-  for (const theme of ['light', 'dark'] as const) for (const path of [...pages, '/aimharder', '/account']) {
+  for (const theme of ['light', 'dark'] as const) for (const path of [...pages, '/aimharder', '/account', '/account/change-password', '/account/delete']) {
     const { page, context } = await open(path, { theme, signedIn: true });
     await page.evaluate(() => { for (const details of document.querySelectorAll('details')) details.open = true; });
     expect(await lowContrast(page), `${theme} ${path}`).toEqual([]);
@@ -138,8 +138,8 @@ test('text meets WCAG AA contrast on every page and component, in Light and Dark
 }, 120_000);
 
 test('every focusable element shows a focus indicator, different from its resting style, when reached by keyboard', async () => {
-  for (const path of ['/sign-in', '/gallery']) {
-    const { page, context } = await open(path, { signedIn: path === '/gallery' });
+  for (const path of ['/sign-in', '/gallery', '/account']) {
+    const { page, context } = await open(path, { signedIn: path !== '/sign-in' });
     const seen: string[] = [];
     for (let step = 0; step < 300; step++) {
       await page.keyboard.press('Tab');
@@ -161,7 +161,7 @@ test('every focusable element shows a focus indicator, different from its restin
       seen.push(focused.key);
       expect(focused.indicator, `${path} ${focused.key}`).toBe(true);
     }
-    expect(seen.length, path).toBeGreaterThan(path === '/sign-in' ? 8 : 40);
+    expect(seen.length, path).toBeGreaterThan(path === '/gallery' ? 40 : 8);
     if (path === '/sign-in') {
       expect(seen.slice(0, 4).map(key => key.split('[')[0])).toEqual(['a#.logo', 'input#field-email.field-input', 'input#field-password.field-input', 'button#.button button--primary button--block']);
       if (shots) { await page.locator('#field-password').focus(); await page.keyboard.press('Tab'); await page.screenshot({ path: `${shots}/focus-sign-in-button.png` }); }
@@ -171,8 +171,8 @@ test('every focusable element shows a focus indicator, different from its restin
 }, 120_000);
 
 test('200% text on a 320px phone keeps every page readable: no sideways scrolling, no clipped controls', async () => {
-  for (const path of pages) {
-    const { page, context } = await open(path, { width: 320, textScale: 2, locale: 'es' });
+  for (const path of [...pages, '/account', '/account/change-password']) {
+    const { page, context } = await open(path, { width: 320, textScale: 2, locale: 'es', signedIn: path.startsWith('/account') });
     expect(await page.evaluate(() => getComputedStyle(document.body).fontSize), path).toBe('32px');
     const problems = await page.evaluate(() => {
       const found: string[] = [];

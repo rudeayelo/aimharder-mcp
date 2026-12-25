@@ -74,6 +74,8 @@ test('each kind of page has its complete CSP, and pages where a password is type
     ['/verification-result', false, self, false],
     ['/faq', false, self, false],
     ['/account', true, google, false],
+    ['/account/change-password', true, self, false],
+    ['/account/delete', true, google, false],
     ['/aimharder', true, self, false],
     ['/connections', true, self, false],
     ['/connect-clients', true, self, true],
@@ -118,7 +120,8 @@ test('language follows the saved choice, then the browser, then English, and ret
   expect(cookieOf(signIn, 'portal_lang')).toBeUndefined();
   const signedIn = signIn.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
   const account = await (await get('/account', { cookie: `${signedIn}; ${spanish}` })).text();
-  expect(account).toContain('<h1 class="page-title">Acceso a la cuenta</h1>');
+  expect(account).toContain('<h1 class="visually-hidden">Cuenta</h1>');
+  expect(account).toContain('Métodos de acceso');
   expect(account).toContain('aria-current="page">Cuenta</a>');
 });
 

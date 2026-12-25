@@ -178,7 +178,7 @@ test('a Google-created participant explicitly adds a password after fresh Google
   const recovered = await post('/api/auth/sign-in/email', { email, password: 'synthetic-recovered-password' });
   expect((await identity(cookies(recovered)))?.user.id).toBe(before!.user.id);
   const account = await worker.dispatchFetch(origin + '/account', { headers: { cookie: cookies(recovered) } });
-  expect(await account.text()).toContain('Google is linked');
+  expect(await account.text()).toContain('href="/account/unlink-google"');
 });
 
 test('concurrent password addition chooses one credential and cannot replace the winning password', async () => {
@@ -221,7 +221,7 @@ test('public Google forms preserve same-origin controls and show explicit accoun
   const cookie = cookies(callback);
   const account = await worker.dispatchFetch(origin + '/account', { headers: { cookie } });
   const html = await account.text();
-  expect(html).toContain('Google is linked');
+  expect(html).toContain('Your only sign-in method');
   expect(html).toContain('Add portal password');
   expect((await form('/portal/add-password', { password }, cookie, 'https://attacker.invalid')).status).toBe(403);
   expect((await form('/portal/add-password', { password }, cookie)).status).toBe(200);
