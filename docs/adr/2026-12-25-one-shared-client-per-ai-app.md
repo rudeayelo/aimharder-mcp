@@ -18,7 +18,7 @@ A public PKCE client ID is configuration, not a secret. Who gets in is decided b
 
 ## Consequences
 
-- The «Ask support» step is gone from both guides, in Settings and in first setup. ChatGPT's OAuth step has the client ID as a copy block between the server URL and the scopes; Hermes's `config.yaml` carries it.
+- The «Ask support» step is gone from both guides, in Settings and in first setup. ChatGPT's OAuth step has the client ID as a copy block after the server URL and no scopes: the scopes ChatGPT has active by default are the ones the shared client grants, so the guide does not ask for them. Hermes's `config.yaml` carries the client ID and its `scope`.
 - Accepted limit: two installations of the same app for the same person (two Hermes homes, two ChatGPT workspaces) appear as one app and are revoked together. This replaces the earlier rule of a separate registration for each independently revocable installation.
 - Registrations made before this decision (opaque `aimharder-<kind>-<uuid>` IDs, per-connector ChatGPT callbacks) keep working until the operator disables them; the portal still recognizes their callback shapes. A person who used one connects again with the shared ID.
 - The operator runbook is [hosted MCP authorization](../hosted-mcp-authorization.md#trusted-operator-client-provisioning). Registering the clients in an environment and an actual ChatGPT and Hermes journey with the shared IDs remain to be done; this decision is verified locally only.

@@ -81,15 +81,15 @@ test('a participant chooses an app, follows its guide, allows two apps and revok
   const chatgptGuide = decode(await (await get('/connect-clients/chatgpt')).text());
   const copied = (html: string) => [...html.matchAll(/<p class="field-label">([^<]*)<\/p><div class="copy-block-box"><code>([^<]*)<\/code>/g)].map(([, label, value]) => [label, value]);
   // In the order ChatGPT's form asks for them.
-  expect(copied(chatgptGuide)).toEqual([['Server URL', `${origin}/mcp`], ['Client ID', chatgpt.id], ['Scopes', scope]]);
-  expect(chatgptGuide).toContain('Enter this client ID, with no client secret, and these scopes.');
+  expect(copied(chatgptGuide)).toEqual([['Server URL', `${origin}/mcp`], ['Client ID', chatgpt.id]]);
+  expect(chatgptGuide).toContain('Enter this client ID, with no client secret.');
   expect(chatgptGuide).toContain('href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer"');
   const hermesGuide = decode(await (await get('/connect-clients/hermes')).text());
   expect(hermesGuide).toContain(`url: "${origin}/mcp"`);
   expect(hermesGuide).toContain(`client_id: "${hermes.id}"`);
   expect(hermesGuide).toContain('redirect_port: 8765');
   const spanish = decode(await (await get('/connect-clients/chatgpt', `${cookie}; portal_lang=es`)).text());
-  expect(copied(spanish)).toEqual([['URL del servidor', `${origin}/mcp`], ['ID de cliente', chatgpt.id], ['Permisos', scope]]);
+  expect(copied(spanish)).toEqual([['URL del servidor', `${origin}/mcp`], ['ID de cliente', chatgpt.id]]);
   const spanishHermes = decode(await (await get('/connect-clients/hermes', `${cookie}; portal_lang=es`)).text());
   expect(spanishHermes).toContain(`client_id: "${hermes.id}"`);
   // The steps say nothing of support (the page's footer still gives its address).
