@@ -76,7 +76,7 @@ test('each kind of page has its complete CSP, and pages where a password is type
     ['/account', true, google, false],
     ['/account/change-password', true, self, false],
     ['/account/delete', true, google, false],
-    ['/aimharder', true, self, false],
+    // The AimHarder connection pages need an account store: tests/aimharder-connection-pages.test.ts.
     ['/connections', true, self, false],
     ['/connect-clients', true, self, true],
     ['/admin/invitations', true, self, false],

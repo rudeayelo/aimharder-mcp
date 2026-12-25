@@ -162,6 +162,8 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
 
 /* Form fields: flat text fields, tactile selects. */
 .form { display: flex; flex-direction: column; gap: var(--space-6); }
+/* A form made of settings groups keeps the page's spacing between them. */
+.form--sections { gap: var(--space-8); }
 .field { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .field-label { font: var(--text-label-s); letter-spacing: var(--text-label-s-tracking); color: var(--color-text-primary); }
 .field-input {
@@ -190,6 +192,9 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
   color: var(--color-action-secondary-text); font: var(--text-label-m); letter-spacing: var(--text-label-m-tracking); cursor: pointer;
 }
 .select select:hover { background: var(--color-action-secondary-bg-hover); }
+/* Nothing chosen yet: the placeholder option reads as secondary text; the list keeps primary text. */
+.select select:has(option[value=""]:checked) { color: var(--color-text-secondary); }
+.select option { color: var(--color-text-primary); }
 .select select:focus-visible { box-shadow: var(--shadow-button-tactile-focus); }
 .select select[aria-invalid=true] { border-color: var(--color-border-error); box-shadow: inset 0 0 0 var(--border-width-default) var(--color-border-error), var(--shadow-button-tactile-raised); }
 .select select[aria-invalid=true]:focus-visible { box-shadow: inset 0 0 0 var(--border-width-default) var(--color-border-error), var(--shadow-button-tactile-focus); }
@@ -275,7 +280,7 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 /* The separator between rows starts at the text, as in the frames, and runs to the group's edge. */
 .group-body > * + * { position: relative; }
 .group-body > * + *::before { content: ""; position: absolute; top: 0; left: var(--space-4); right: 0; border-top: var(--border-width-default) solid var(--color-border-subtle); }
-.group-body > .choice, .group-body > .form, .group-body > .prose { padding: var(--space-3) var(--space-4); }
+.group-body > .choice, .group-body > .form, .group-body > .prose, .group-body > .field { padding: var(--space-3) var(--space-4); }
 .detail-row {
   display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-3); min-height: var(--size-touch-target);
   padding: var(--space-3) var(--space-4);

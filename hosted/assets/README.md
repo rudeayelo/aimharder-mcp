@@ -10,6 +10,13 @@ Files here are published by Workers Static Assets under `/assets/`. The build (`
 | `email/logo-light-2x.png`, `email/logo-light-3x.png` | Email header logo: the lockup on its light plate (181 × 48 at 1x), the default image | Figma «Logo plate» 305:2206 exported at 2x and 3x; the plate's radius/md (10 px) corners cut transparent, as the Round 9 header draws them |
 | `email/logo-dark-2x.png`, `email/logo-dark-3x.png` | Email header logo in our Dark, transparent, same box | Figma «R9 · Email header · 390 · Dark · Dark logo» 311:800 exported at 2x and 3x, cropped to the plate box, and the `surface/raised` Dark background removed against the two logo colors |
 
+Page scripts are listed by the pages that load them (`scripts` in `src/ui/shell.ts`) and need `script-src 'self'` in that page's CSP:
+
+| Path | What it does | Loaded by |
+| --- | --- | --- |
+| `copy.js` | The copy button next to a value | The AI app connection guide |
+| `pending.js` | On a form marked `data-pending`, the pressed button shows Loading and a second press does not post again | The AimHarder settings form |
+
 The Latin subset (U+0000–00FF and common punctuation) covers English and Spanish. The license files are published with the fonts.
 
 The email logos bake in the wordmark, so a rebrand exports them again ([branded HTML emails](../../docs/adr/2026-12-25-branded-html-emails.md)).
