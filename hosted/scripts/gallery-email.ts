@@ -21,7 +21,9 @@ export function emailPreview(request: Request, env: HostedEnvironment): Response
   const match = /^\/gallery\/email\/(invitation|verification|recovery)\/(en|es)(\.txt)?$/.exec(new URL(request.url).pathname);
   if (!match) return null;
   const kind = match[1] as EmailKind;
-  const rendered = renderEmail(kind, match[2] as Locale, sampleLink(kind, env.BASE_URL), env.BASE_URL);
+  // The portal's own recovery shows the page link; the button keeps the library's.
+  const shown = kind === 'recovery' ? `${new URL('/reset-password', env.BASE_URL).href}?token=synthetic-reset-token` : undefined;
+  const rendered = renderEmail(kind, match[2] as Locale, sampleLink(kind, env.BASE_URL), env.BASE_URL, shown);
   return match[3]
     ? new Response(rendered.text, { headers: { 'content-type': 'text/plain; charset=utf-8' } })
     : new Response(rendered.html, { headers: { 'content-type': 'text/html; charset=utf-8' } });

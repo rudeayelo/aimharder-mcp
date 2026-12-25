@@ -72,11 +72,11 @@ function styles(dark: Record<Role, string>): string {
 }
 
 /**
- * Renders one email. `url` is the action link exactly as it is sent; it is
- * shown whole in the fallback and in the plain text, breaking anywhere so a
- * long token wraps inside the email's width.
+ * Renders one email. `url` is the button's link exactly as it is sent;
+ * `shownUrl` (default `url`) is the link shown whole in the fallback and the
+ * plain text, breaking anywhere so a long token wraps inside the email's width.
  */
-export function renderEmail(kind: EmailKind, locale: Locale, url: string, baseURL: string): RenderedEmail {
+export function renderEmail(kind: EmailKind, locale: Locale, url: string, baseURL: string, shownUrl = url): RenderedEmail {
   const t = email(locale);
   const m = t[kind];
   const { Light: light, Dark: dark } = colors();
@@ -85,6 +85,7 @@ export function renderEmail(kind: EmailKind, locale: Locale, url: string, baseUR
   const paragraph = (className: string, color: string, content: string, margin = '0') =>
     `<p class="${className}" style="margin:${margin};${font(14, 20)};color:${color}">${content}</p>`;
   const href = escape(url);
+  const shown = escape(shownUrl);
   const html = `<!DOCTYPE html><html lang="${locale}"><head><meta charset="utf-8">`
     + `<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">`
     + `<meta name="supported-color-schemes" content="light dark"><title>${escape(subject)}</title><style>${styles(dark)}</style></head>`
@@ -107,7 +108,7 @@ export function renderEmail(kind: EmailKind, locale: Locale, url: string, baseUR
     + `</td></tr></table>`
     + paragraph('muted', light.muted, escape(t.hint), '20px 0 4px')
     + `<p style="margin:0;font-family:${mono};font-size:14px;line-height:20px;word-break:break-all;overflow-wrap:anywhere">`
-    + `<a class="link" href="${href}" style="color:${light.link};text-decoration:none;word-break:break-all;overflow-wrap:anywhere">${href}</a></p>`
+    + `<a class="link" href="${shown}" style="color:${light.link};text-decoration:none;word-break:break-all;overflow-wrap:anywhere">${shown}</a></p>`
     + `</td></tr>`
     // Footer: sender, support, why this person got it, disclosure; 8 apart.
     + `<tr><td class="footer" style="padding:24px 32px;background-color:${light.footer};border-top:1px solid ${light.border}">`
@@ -116,6 +117,6 @@ export function renderEmail(kind: EmailKind, locale: Locale, url: string, baseUR
     + paragraph('muted', light.muted, escape(m.reason), '8px 0 0')
     + paragraph('muted', light.muted, escape(common(locale).disclosure), '8px 0 0')
     + `</td></tr></table></td></tr></table></body></html>`;
-  const plain = [subject, m.textIntro, url, m.textLifetime, m.textReason, t.textFooter(brand)].join('\n\n');
+  const plain = [subject, m.textIntro, shownUrl, m.textLifetime, m.textReason, t.textFooter(brand)].join('\n\n');
   return { subject, html, text: `${plain}\n` };
 }

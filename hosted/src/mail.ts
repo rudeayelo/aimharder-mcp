@@ -6,6 +6,8 @@ export type PortalMail = {
   kind: EmailKind;
   to: string;
   url: string;
+  /** The link shown in the fallback and the plain text, when it differs from the button's. */
+  shownUrl?: string;
   /** The portal language of whoever asked for it: the administrator for an invitation, the person for verification and recovery. */
   locale: Locale;
 };
@@ -19,7 +21,7 @@ export function mailConfigured(env: HostedEnvironment): boolean {
 export async function sendPortalMail(env: HostedEnvironment, message: PortalMail): Promise<void> {
   if (!mailConfigured(env)) throw new Error('Email delivery unavailable');
   try {
-    const { subject, html, text } = renderEmail(message.kind, message.locale, message.url, env.BASE_URL);
+    const { subject, html, text } = renderEmail(message.kind, message.locale, message.url, env.BASE_URL, message.shownUrl);
     const body = JSON.stringify({ from: env.MAIL_FROM!, to: [message.to], subject, html, text });
     if (new TextEncoder().encode(body).byteLength > maxMailRequestBytes) throw new Error('Email delivery unavailable');
     const response = await fetch('https://api.resend.com/emails', {

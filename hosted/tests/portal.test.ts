@@ -133,9 +133,7 @@ test('recovery preserves the admitted identity, revokes old sessions and cannot 
   const oldCookie = cookies(oldSignIn);
   const identity = await oldSignIn.json() as { user: { id: string } };
   expect((await post('/api/auth/request-password-reset', { email: 'member@example.invalid', redirectTo: origin + '/reset-password' })).status).toBe(200);
-  const resetCallback = await worker.dispatchFetch(messageUrl('member@example.invalid', `Reset your ${brand.name} password`), { redirect: 'manual' });
-  expect(resetCallback.status).toBe(302);
-  const resetUrl = new URL(resetCallback.headers.get('location')!);
+  const resetUrl = new URL(messageUrl('member@example.invalid', `Reset your ${brand.name} password`));
   const resetPage = await worker.dispatchFetch(resetUrl);
   expect(await resetPage.text()).toContain('Reset portal password');
   const resetToken = resetUrl.searchParams.get('token')!;
@@ -223,17 +221,17 @@ function form(path: string, fields: Record<string, string>, headers: Record<stri
 }
 
 test('each email is sent as HTML and plain text in the portal language of whoever asked for it, with nothing that runs, tracks or loads from elsewhere', async () => {
-  // An administrator whose portal is in Spanish invites; the invitee's browser is in English;
-  // the invitee later asks for a password reset from a portal set to Spanish.
+  // An administrator whose portal is in Spanish invites; the invitee signs up from a Spanish
+  // browser with no saved language; the invitee later asks for a password reset from a portal set to Spanish.
   expect((await form('/portal/invitations', { email: 'languages@example.invalid' }, { cookie: `${adminCookie}; portal_lang=es` })).status).toBe(303);
   const invitation = messages.findLast(item => item.to === 'languages@example.invalid')!;
   expect(invitation.subject).toBe(`Tu invitación a ${brand.name}`);
   const token = new URL(invitation.text.match(/http\S+/)![0]!).searchParams.get('token')!;
   expect(token).toHaveLength(72);
   expect((await form('/portal/sign-up', { invitation: token, email: 'languages@example.invalid', name: 'Synthetic Languages', password },
-    { 'accept-language': 'en-GB,en;q=0.9,es;q=0.5' })).status).toBe(200);
+    { 'accept-language': 'es-ES,es;q=0.9,en;q=0.5' })).status).toBe(200);
   const verification = messages.findLast(item => item.to === 'languages@example.invalid')!;
-  expect(verification.subject).toBe(`Verify your email for ${brand.name}`);
+  expect(verification.subject).toBe(`Verifica tu correo para ${brand.name}`);
   expect((await worker.dispatchFetch(verification.text.match(/http\S+/)![0]!, { redirect: 'manual' })).status).toBe(302);
   expect((await form('/portal/recovery', { email: 'languages@example.invalid' }, { cookie: 'portal_lang=es' })).status).toBe(200);
   const recovery = messages.findLast(item => item.to === 'languages@example.invalid')!;
@@ -241,7 +239,7 @@ test('each email is sent as HTML and plain text in the portal language of whoeve
 
   for (const [message, locale, title, lifetime] of [
     [invitation, 'es', 'Tienes una invitación', 'El enlace funciona durante 7 días.'],
-    [verification, 'en', 'Verify your email', 'The link works for 1 hour.'],
+    [verification, 'es', 'Verifica tu correo', 'El enlace funciona durante 1 hora.'],
     [recovery, 'es', 'Restablece la contraseña del portal', 'El enlace funciona durante 1 hora.'],
   ] as const) {
     const link = message.text.match(/http\S+/)![0]!;
@@ -251,12 +249,16 @@ test('each email is sent as HTML and plain text in the portal language of whoeve
     expect(message.text).toContain(`${brand.name} · ${brand.domain}`);
     expect(message.text).toContain(brand.supportEmail);
     expect(Math.max(...message.text.split('\n').filter(line => line !== link).map(line => line.length)), message.subject).toBeLessThanOrEqual(54);
-    // HTML: the same link in the button and the fallback, escaped; two logo images from BASE_URL.
+    // HTML: the plain-text link in the fallback, escaped; the button has the same link, except recovery,
+    // whose button keeps the library's link to the same page; two logo images from BASE_URL.
     const escaped = link.replaceAll('&', '&amp;');
+    const button = /class="button-label" href="([^"]+)"/.exec(message.html)![1]!;
     expect(message.html).toContain(`<html lang="${locale}">`);
     expect(message.html).toContain(`>${title}</h1>`);
-    expect(message.html.split(`href="${escaped}"`)).toHaveLength(3);
+    expect(message.html).toContain(`<a class="link" href="${escaped}" `);
     expect(message.html).toContain(`>${escaped}</a>`);
+    if (message === recovery) expect(button).toMatch(new RegExp(`^${origin}/api/auth/reset-password/[^"?]+\\?callbackURL=`));
+    else expect(button).toBe(escaped);
     expect(message.html).toContain(`href="mailto:${brand.supportEmail}"`);
     const images = [...message.html.matchAll(/<img\b[^>]*>/g)].map(match => match[0]);
     expect(images).toHaveLength(2);
@@ -267,10 +269,48 @@ test('each email is sent as HTML and plain text in the portal language of whoeve
     // Nothing that runs, tracks or loads from elsewhere: every address is the link, BASE_URL or mailto.
     expect(message.html).not.toMatch(/<script|@import|@font-face|url\(/i);
     for (const [, address = ''] of message.html.matchAll(/(?:href|src)="([^"]+)"/g))
-      expect(address === escaped || address.startsWith(`${origin}/assets/email/`) || address.startsWith('mailto:'), address).toBe(true);
+      expect(address === escaped || address === button || address.startsWith(`${origin}/assets/email/`) || address.startsWith('mailto:'), address).toBe(true);
     for (const [, set = ''] of message.html.matchAll(/srcset="([^"]+)"/g))
       for (const candidate of set.split(', ')) expect(candidate.startsWith(`${origin}/assets/email/`), candidate).toBe(true);
   }
+});
+
+test('the recovery email shows the portal page link, which completes a reset once and fails used or expired', async () => {
+  const email = 'short-recovery@example.invalid';
+  const invite = await issueInvitation(email);
+  expect((await signup(email, invite.token)).status).toBe(200);
+  expect((await worker.dispatchFetch(messageUrl(email, `Verify your email for ${brand.name}`), { redirect: 'manual' })).status).toBe(302);
+  const subject = `Reset your ${brand.name} password`;
+  const recover = async () => {
+    expect((await form('/portal/recovery', { email })).status).toBe(200);
+    return messages.findLast(item => item.to === email && item.subject === subject)!;
+  };
+  const resetWith = async (link: string, newPassword: string) => {
+    const page = await worker.dispatchFetch(link);
+    expect(page.status).toBe(200);
+    return form('/portal/reset-password', { token: new URL(link).searchParams.get('token')!, password: newPassword });
+  };
+  // Portal recovery: the fallback and the plain text show /reset-password?token=…; the button keeps the library's link.
+  const message = await recover();
+  const link = message.text.match(/http\S+/)![0]!;
+  expect(link).toMatch(new RegExp(`^${origin}/reset-password\\?token=[^&\\s]+$`));
+  expect(message.html).toContain(`<a class="link" href="${link}"`);
+  expect(message.html).toMatch(new RegExp(`class="button-label" href="${origin}/api/auth/reset-password/[^"?]+\\?callbackURL=`));
+  const done = await resetWith(link, 'synthetic-short-link-password');
+  expect(done.status).toBe(200);
+  expect(await done.text()).toContain('Password updated');
+  expect((await post('/api/auth/sign-in/email', { email, password: 'synthetic-short-link-password' })).status).toBe(200);
+  // The same link again, and a fresh link once expired, fail without changing the password.
+  expect((await resetWith(link, 'synthetic-reused-password')).status).toBeGreaterThanOrEqual(400);
+  const expired = (await recover()).text.match(/http\S+/)![0]!;
+  await (await worker.getD1Database('AUTH_DB')).prepare('UPDATE verification SET expiresAt=? WHERE identifier=?')
+    .bind(Date.now() - 1, `reset-password:${new URL(expired).searchParams.get('token')}`).run();
+  expect((await resetWith(expired, 'synthetic-expired-password')).status).toBeGreaterThanOrEqual(400);
+  expect((await post('/api/auth/sign-in/email', { email, password: 'synthetic-short-link-password' })).status).toBe(200);
+  // Any other callback keeps the library's link everywhere.
+  expect((await post('/api/auth/request-password-reset', { email, redirectTo: `${origin}/sign-in` })).status).toBe(200);
+  const other = messages.findLast(item => item.to === email && item.subject === subject)!;
+  expect(other.text.match(/http\S+/)![0]!).toMatch(new RegExp(`^${origin}/api/auth/reset-password/[^?]+\\?callbackURL=${encodeURIComponent(`${origin}/sign-in`)}$`));
 });
 
 test('the longest real link, a verification for a 254-character address, still fits the 16 KiB provider request', async () => {

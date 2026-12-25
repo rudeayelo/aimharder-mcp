@@ -81,8 +81,15 @@ export function createAuth(env: HostedEnvironment) {
     emailAndPassword: {
       enabled: true, requireEmailVerification: true, autoSignIn: false,
       revokeSessionsOnPasswordReset: true,
-      sendResetPassword: async ({ user, url }, request) => {
-        if (await canRecover(env, user.id)) await deliver({ kind: 'recovery', to: user.email, url, locale: localeOf(request) });
+      sendResetPassword: async ({ user, url, token }, request) => {
+        if (!await canRecover(env, user.id)) return;
+        // The button keeps the library's link. For the portal's own recovery the reader
+        // sees and copies the page it leads to (/reset-password?token=…); any other
+        // callback shows the library's link as it is.
+        const page = new URL('/reset-password', env.BASE_URL);
+        const shownUrl = new URL(url).searchParams.get('callbackURL') === page.href
+          ? `${page.href}?${new URLSearchParams({ token })}` : url;
+        await deliver({ kind: 'recovery', to: user.email, url, shownUrl, locale: localeOf(request) });
       },
     },
     emailVerification: {
