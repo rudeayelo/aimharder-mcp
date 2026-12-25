@@ -6,13 +6,13 @@
  */
 import type { createAuth, HostedEnvironment } from './auth.js';
 import { participant } from './admission.js';
-import { issueInvitation, listInvitations, revokeInvitation, type InvitationRow, type IssueOutcome } from './invitations.js';
-import { changeParticipantStatus, listParticipants, type ParticipantRow, type StatusChange, type StatusOutcome } from './participants.js';
+import { invitationStatus, issueInvitation, listInvitations, revokeInvitation, type InvitationRow, type IssueOutcome } from './invitations.js';
+import { changeParticipantStatus, listParticipants, participantStatus, type ParticipantRow, type StatusChange } from './participants.js';
 import { readActivityPolicy, saveActivityPolicy, type ActivityFeature, type ActivityPolicy, type Role } from './activity-policy.js';
 import { administration } from './messages/administration.js';
 import { common } from './messages/common.js';
 import { escape, hiddenFields } from './ui/html.js';
-import { actionRow, administrationPaths, administrationTabBar, backLink, button, form, layer, listRow, message, settingsGroup, switchRow, textField, type AdministrationTab } from './ui/components.js';
+import { actionRow, administrationPaths, administrationTabBar, backLink, button, form, layer, link, listRow, message, settingsGroup, switchRow, textField, type AdministrationTab } from './ui/components.js';
 import { page, somethingWentWrong } from './ui/shell.js';
 import { preferencesOf } from './ui/preferences.js';
 import type { Locale } from './ui/i18n.js';
@@ -73,6 +73,20 @@ function notLoaded(request: Request, tab: AdministrationTab): Response {
   return administrationPage(request, { tab, status: 500, body: message({ tone: 'error', title: t.pageNotLoaded, body: t.pageNotLoadedBody }) });
 }
 
+/**
+ * After a form whose result is known, the section under it could not be read:
+ * the result stays on the page, and the link opens the section again with GET
+ * (reloading would send the form again).
+ */
+function sectionNotLoaded(t: Text, tab: AdministrationTab): string {
+  return message({ tone: 'error', title: t.sectionNotLoaded[tab], bodyHtml: `<p>${escape(t.sectionNotLoadedBody)}</p>${link(t.openPageAgain, administrationPaths[tab])}` });
+}
+
+/** Whether the actor is still an active verified administrator now. */
+async function stillAdministrator(env: HostedEnvironment, actor: Actor): Promise<boolean> {
+  return (await participant(env, actor.userId))?.role === 'admin';
+}
+
 /** The administrator making this request, or the answer for anybody else. Signed-out readers go to Sign in. */
 async function administrator(request: Request, env: HostedEnvironment, auth: ReturnType<typeof createAuth>): Promise<Actor | Response> {
   const session = await auth.api.getSession({ headers: request.headers });
@@ -88,8 +102,13 @@ type InvitationForm = { value?: string | undefined; fieldError?: string | undefi
 async function invitationsPage(request: Request, env: HostedEnvironment, options: { status?: number; form?: InvitationForm; listMessageHtml?: string; revoke?: string | null } = {}): Promise<Response> {
   const { locale } = preferencesOf(request);
   const t = administration(locale);
+  const send = form('/portal/invitations', `${options.form?.messageHtml ?? ''}${textField({ label: t.email, name: 'email', type: 'email', required: true, autocomplete: 'off', placeholder: t.emailPlaceholder, value: options.form?.value, error: options.form?.fieldError })}<div class="actions-end">${button({ label: t.sendInvitation })}</div>`);
   let invitations: InvitationRow[];
-  try { invitations = await listInvitations(env, pageLimit + 1); } catch { return notLoaded(request, 'invitations'); }
+  try { invitations = await listInvitations(env, pageLimit + 1); }
+  catch {
+    if (request.method === 'GET') return notLoaded(request, 'invitations');
+    return administrationPage(request, { tab: 'invitations', status: options.status ?? 500, body: `${send}${options.listMessageHtml ?? ''}${sectionNotLoaded(t, 'invitations')}` });
+  }
   const more = invitations.length > pageLimit;
   invitations = invitations.slice(0, pageLimit);
   const row = (item: InvitationRow) => actionRow({
@@ -104,7 +123,6 @@ async function invitationsPage(request: Request, env: HostedEnvironment, options
   const confirming = target?.status === 'pending' ? target : undefined;
   const stale = target?.status === 'accepted' || target?.status === 'revoked';
   const listMessage = options.listMessageHtml ?? (stale ? message({ tone: 'info', title: t.cannotRevoke, body: t.cannotRevokeBody }) : '');
-  const send = form('/portal/invitations', `${options.form?.messageHtml ?? ''}${textField({ label: t.email, name: 'email', type: 'email', required: true, autocomplete: 'off', placeholder: t.emailPlaceholder, value: options.form?.value, error: options.form?.fieldError })}<div class="actions-end">${button({ label: t.sendInvitation })}</div>`);
   const groups = invitations.length
     ? `${pending.length ? settingsGroup({ title: t.pending, content: pending.map(row).join('') }) : ''}${past.length ? settingsGroup({ title: t.past, content: past.map(row).join('') }) : ''}${more ? `<p class="text-small text-secondary">${escape(t.invitationsLimit)}</p>` : ''}`
     : `<p class="text-secondary">${escape(t.noInvitations)}</p>`;
@@ -127,17 +145,24 @@ function issued(outcome: IssueOutcome, submitted: string, t: Text): { status: nu
     case 'invalid': return { status: 400, form: { value, fieldError: t.invalidEmail } };
     case 'already-joined': return { status: 409, form: { value, fieldError: t.alreadyParticipant } };
     case 'unavailable': return { status: 503, form: { value, messageHtml: message({ tone: 'error', title: t.emailUnavailable, body: t.emailUnavailableBody }) } };
-    case 'not-delivered': return { status: 503, form: { value, messageHtml: message({ tone: 'error', title: t.notDelivered, body: t.notDeliveredBody(outcome.email) }) } };
+    // It says the invitation was revoked only when this request revoked it.
+    case 'not-delivered': return { status: 503, form: { value, messageHtml: outcome.revoked
+      ? message({ tone: 'error', title: t.notDelivered, body: t.notDeliveredBody(outcome.email) })
+      : message({ tone: 'error', title: t.deliveryNotConfirmed, body: t.deliveryNotConfirmedBody(outcome.email) }) } };
   }
 }
 
 // Participants (H4, H5, H6)
 
-async function participantsPage(request: Request, env: HostedEnvironment, actor: Actor, options: { status?: number; outcome?: Exclude<StatusOutcome, 'changed'>; confirm?: { change: StatusChange; target: string } } = {}): Promise<Response> {
+async function participantsPage(request: Request, env: HostedEnvironment, actor: Actor, options: { status?: number; listMessageHtml?: string; confirm?: { change: StatusChange; target: string } } = {}): Promise<Response> {
   const { locale } = preferencesOf(request);
   const t = administration(locale);
   let participants: ParticipantRow[];
-  try { participants = await listParticipants(env, pageLimit + 1); } catch { return notLoaded(request, 'participants'); }
+  try { participants = await listParticipants(env, pageLimit + 1); }
+  catch {
+    if (request.method === 'GET') return notLoaded(request, 'participants');
+    return administrationPage(request, { tab: 'participants', status: options.status ?? 500, body: `${options.listMessageHtml ?? ''}${sectionNotLoaded(t, 'participants')}` });
+  }
   const more = participants.length > pageLimit;
   participants = participants.slice(0, pageLimit);
   const row = (item: ParticipantRow) => {
@@ -153,13 +178,13 @@ async function participantsPage(request: Request, env: HostedEnvironment, actor:
   const expected = options.confirm?.change === 'suspend' ? 'active' : 'suspended';
   const confirming = target && target.userId !== actor.userId && target.status === expected ? target : undefined;
   // A confirmation that no longer applies says what is true now instead.
-  const outcome = options.outcome ?? (options.confirm && target && !confirming ? (target.userId === actor.userId ? 'self' : 'unchanged') : undefined);
-  const listMessage = outcome === 'self' ? message({ tone: 'info', title: t.nothingChanged, body: t.notYourself })
-    : outcome === 'unchanged' ? message({ tone: 'info', title: t.nothingChanged, body: t.nothingChangedBody }) : '';
+  const stale = Boolean(options.confirm && target && !confirming);
+  const listMessage = options.listMessageHtml
+    ?? (stale ? message({ tone: 'info', title: t.nothingChanged, body: target!.userId === actor.userId ? t.notYourself : t.nothingChangedBody }) : '');
   const active = participants.filter(item => item.status === 'active');
   const suspended = participants.filter(item => item.status === 'suspended');
   return administrationPage(request, {
-    tab: 'participants', status: options.status ?? (options.confirm && !target ? 404 : outcome ? 409 : 200),
+    tab: 'participants', status: options.status ?? (options.confirm && !target ? 404 : stale ? 409 : 200),
     body: `${listMessage}${active.length ? settingsGroup({ title: t.active, content: active.map(row).join('') }) : ''}${suspended.length ? settingsGroup({ title: t.suspended, content: suspended.map(row).join('') }) : ''}${more ? `<p class="text-small text-secondary">${escape(t.participantsLimit)}</p>` : ''}`,
     layerHtml: confirming && options.confirm ? layer({
       kind: 'confirmation',
@@ -245,24 +270,38 @@ export async function handleAdministration(request: Request, env: HostedEnvironm
   }
   if (invitation !== undefined) {
     if (await revokeInvitation(env, invitation)) return new Response(null, { status: 303, headers: { location: '/admin/invitations', 'cache-control': 'no-store' } });
-    return invitationsPage(request, env, { status: 409, listMessageHtml: message({ tone: 'info', title: t.cannotRevoke, body: t.cannotRevokeBody }) });
+    // Nothing changed: the list is shown only to a current administrator, with the reason the invitation's state supports.
+    if (!await stillAdministrator(env, actor)) return noAccess(request);
+    const now = await invitationStatus(env, invitation);
+    return invitationsPage(request, env, { status: 409, listMessageHtml: message({ tone: 'info', title: t.cannotRevoke, body: now === null ? t.invitationGone : t.cannotRevokeBody }) });
   }
   if (target !== undefined) {
     const outcome = await changeParticipantStatus(env, actor.userId, target, change as StatusChange);
     if (outcome === 'changed') return new Response(null, { status: 303, headers: { location: '/admin/participants', 'cache-control': 'no-store' } });
     if (outcome === 'invalid') return somethingWentWrong(request, 'settings', 400);
-    return participantsPage(request, env, actor, { status: 409, outcome });
+    // Nothing changed: the list is shown only to a current administrator, and
+    // «another administrator did it» only when the participant's state says so.
+    if (!await stillAdministrator(env, actor)) return noAccess(request);
+    let body = t.notYourself;
+    if (outcome === 'unchanged') {
+      const now = await participantStatus(env, decodeURIComponent(target));
+      body = now === null ? t.participantGone : now === (change === 'suspend' ? 'suspended' : 'active') ? t.nothingChangedBody : t.changeNotMade;
+    }
+    return participantsPage(request, env, actor, { status: 409, listMessageHtml: message({ tone: 'info', title: t.nothingChanged, body }) });
   }
   const submitted = submittedPolicy(fields);
   if (!submitted) {
+    const notSaved = message({ tone: 'error', title: t.permissionsNotSaved, body: t.permissionsIncomplete });
     let stored: ActivityPolicy;
-    try { stored = await readActivityPolicy(env); } catch { return notLoaded(request, 'permissions'); }
-    return permissionsPage(request, stored, { status: 400, messageHtml: message({ tone: 'error', title: t.permissionsNotSaved, body: t.permissionsIncomplete }) });
+    try { stored = await readActivityPolicy(env); }
+    catch { return administrationPage(request, { tab: 'permissions', status: 400, body: `<p class="text-secondary">${escape(t.permissionsLine)}</p>${notSaved}${sectionNotLoaded(t, 'permissions')}` }); }
+    return permissionsPage(request, stored, { status: 400, messageHtml: notSaved });
   }
-  try { await saveActivityPolicy(env, submitted); }
+  let committed: ActivityPolicy | null;
+  try { committed = await saveActivityPolicy(env, actor.userId, submitted); }
   catch { return permissionsPage(request, submitted, { status: 503, messageHtml: message({ tone: 'error', title: t.permissionsNotSaved, body: t.permissionsNotSavedBody }) }); }
-  // The page shows what was stored, read back after the write.
-  let stored: ActivityPolicy;
-  try { stored = await readActivityPolicy(env); } catch { return notLoaded(request, 'permissions'); }
-  return permissionsPage(request, stored, { messageHtml: message({ tone: 'success', title: t.permissionsSaved }) });
+  // The write checked the role in the same transaction: an administrator suspended meanwhile saved nothing.
+  if (!committed) return noAccess(request);
+  // The page shows the values this write committed, not a later read another save could change.
+  return permissionsPage(request, committed, { messageHtml: message({ tone: 'success', title: t.permissionsSaved }) });
 }

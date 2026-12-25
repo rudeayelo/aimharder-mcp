@@ -4,7 +4,7 @@
  * response headers every portal page shares, including its CSP.
  */
 import { brand } from '../brand.js';
-import type { PageArea } from '../pages.js';
+import { settingsReturnPath, type PageArea } from '../pages.js';
 import { common } from '../messages/common.js';
 import { escape, hiddenFields } from './html.js';
 import { icon, message, layer, link, pageHead, pageTitle, backLink, tabBar, type LayerOptions, type SettingsTab } from './components.js';
@@ -140,7 +140,7 @@ export function somethingWentWrong(request: Request, area: PageArea, status: num
   const t = common(preferencesOf(request).locale);
   const settings = area === 'settings';
   return page(request, {
-    title: settings ? t.settings : t.signIn, status, layout: settings ? 'settings' : 'access', returnTo: settings ? '/aimharder' : '/sign-in',
+    title: settings ? t.settings : t.signIn, status, layout: settings ? 'settings' : 'access', returnTo: settings ? settingsReturnPath(request) : '/sign-in',
     body: message({ tone: 'error', title: t.somethingWentWrong, bodyHtml: `<p>${escape(settings ? t.notCompletedSettings : t.notCompletedAccess)}</p>${link(settings ? t.backToSettings : t.backToSignIn, settings ? '/aimharder' : '/sign-in')}` }),
   });
 }

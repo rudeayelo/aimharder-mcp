@@ -12,6 +12,10 @@ export const administration = messages({
     onlyAdministrators: 'Only administrators can open this page.',
     pageNotLoaded: "This page didn't load",
     pageNotLoadedBody: 'Something went wrong on our side. Reload the page in a few minutes.',
+    /** After a form whose result is known: the section below it could not be read. */
+    sectionNotLoaded: { invitations: "The invitations didn't load", participants: "The participants didn't load", permissions: "The current permissions didn't load" },
+    sectionNotLoadedBody: 'Something went wrong on our side.',
+    openPageAgain: 'Open the page again',
     cancel: 'Cancel',
     month: (index: number) => ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][index]!,
 
@@ -39,6 +43,9 @@ export const administration = messages({
     revokeBody: (email: string) => `The link sent to ${email} will stop working. You can send a new invitation at any time.`,
     cannotRevoke: "This invitation can't be revoked",
     cannotRevokeBody: 'It was accepted or revoked in the meantime. Its current status is below.',
+    invitationGone: 'It no longer exists.',
+    deliveryNotConfirmed: 'Delivery not confirmed',
+    deliveryNotConfirmedBody: (email: string) => `We couldn't confirm the email to ${email}, and the invitation was accepted or revoked in the meantime. Its current status is below.`,
 
     active: 'Active',
     suspended: 'Suspended',
@@ -52,6 +59,8 @@ export const administration = messages({
     nothingChanged: 'Nothing changed',
     nothingChangedBody: "This participant's status had already changed. The list shows it as it is now.",
     notYourself: "You can't suspend or reactivate your own access.",
+    participantGone: 'This participant is no longer in the portal.',
+    changeNotMade: "The change wasn't made. Try again.",
     suspendTitle: (name: string) => `Suspend ${name}?`,
     suspendBody: "They'll be signed out and their AI apps will stop working. Their settings are kept.",
     reactivateTitle: (name: string) => `Reactivate ${name}?`,
@@ -78,6 +87,9 @@ export const administration = messages({
     onlyAdministrators: 'Solo los administradores pueden abrir esta página.',
     pageNotLoaded: 'Esta página no se ha cargado',
     pageNotLoadedBody: 'Algo ha fallado por nuestra parte. Vuelve a cargar la página en unos minutos.',
+    sectionNotLoaded: { invitations: 'Las invitaciones no se han cargado', participants: 'Los participantes no se han cargado', permissions: 'Los permisos actuales no se han cargado' },
+    sectionNotLoadedBody: 'Algo ha fallado por nuestra parte.',
+    openPageAgain: 'Abrir la página de nuevo',
     cancel: 'Cancelar',
     month: (index: number) => ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'][index]!,
 
@@ -105,6 +117,9 @@ export const administration = messages({
     revokeBody: (email: string) => `El enlace enviado a ${email} dejará de funcionar. Puedes enviar una invitación nueva cuando quieras.`,
     cannotRevoke: 'Esta invitación no se puede revocar',
     cannotRevokeBody: 'Se ha aceptado o revocado mientras tanto. Abajo ves su estado actual.',
+    invitationGone: 'Ya no existe.',
+    deliveryNotConfirmed: 'Envío sin confirmar',
+    deliveryNotConfirmedBody: (email: string) => `No hemos podido confirmar el correo a ${email}, y la invitación se ha aceptado o revocado mientras tanto. Abajo ves su estado actual.`,
 
     active: 'Activos',
     suspended: 'Suspendidos',
@@ -118,6 +133,8 @@ export const administration = messages({
     nothingChanged: 'No ha cambiado nada',
     nothingChangedBody: 'El estado de esta persona ya había cambiado. La lista lo muestra como está ahora.',
     notYourself: 'No puedes suspender ni reactivar tu propio acceso.',
+    participantGone: 'Esta persona ya no está en el portal.',
+    changeNotMade: 'No se ha hecho el cambio. Vuelve a intentarlo.',
     suspendTitle: (name: string) => `¿Suspender a ${name}?`,
     suspendBody: 'Se cerrará su sesión y sus apps de IA dejarán de funcionar. Sus ajustes se conservan.',
     reactivateTitle: (name: string) => `¿Reactivar a ${name}?`,

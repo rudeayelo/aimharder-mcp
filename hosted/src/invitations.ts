@@ -18,11 +18,23 @@ export async function listInvitations(env: HostedEnvironment, limit = 100): Prom
   return results;
 }
 
-/** What happened to an invitation request. `not-delivered`: it was created, the email failed, and it was revoked. */
+/** One invitation's status, or null when it no longer exists. */
+export async function invitationStatus(env: HostedEnvironment, id: string): Promise<InvitationStatus | null> {
+  const row = await env.AUTH_DB.prepare(
+    `SELECT CASE WHEN acceptedAt IS NOT NULL THEN 'accepted' WHEN revokedAt IS NOT NULL THEN 'revoked' WHEN expiresAt<=? THEN 'expired' ELSE 'pending' END AS status FROM portal_invitation WHERE id=?`
+  ).bind(Date.now(), id).first<{ status: InvitationStatus }>();
+  return row?.status ?? null;
+}
+
+/**
+ * What happened to an invitation request. `not-delivered`: it was created and
+ * the email failed; `revoked` says whether this request then revoked it (it
+ * stays false when it was accepted or revoked in the meantime).
+ */
 export type IssueOutcome =
   | { kind: 'sent'; id: string; email: string }
   | { kind: 'unavailable' } | { kind: 'invalid' } | { kind: 'already-joined' }
-  | { kind: 'not-delivered'; email: string };
+  | { kind: 'not-delivered'; email: string; revoked: boolean };
 
 /** `locale`: the portal language of the administrator who sends it, which the email is written in. */
 export async function issueInvitation(env: HostedEnvironment, input: unknown, locale: Locale): Promise<IssueOutcome> {
@@ -40,8 +52,8 @@ export async function issueInvitation(env: HostedEnvironment, input: unknown, lo
   url.searchParams.set('token', token);
   try { await sendPortalMail(env, { kind: 'invitation', to: email, url: url.href, locale }); }
   catch {
-    await env.AUTH_DB.prepare('UPDATE portal_invitation SET revokedAt=? WHERE id=? AND acceptedAt IS NULL').bind(Date.now(), id).run();
-    return { kind: 'not-delivered', email };
+    const revoked = await env.AUTH_DB.prepare('UPDATE portal_invitation SET revokedAt=? WHERE id=? AND acceptedAt IS NULL').bind(Date.now(), id).run();
+    return { kind: 'not-delivered', email, revoked: Boolean(revoked.meta.changes) };
   }
   return { kind: 'sent', id, email };
 }

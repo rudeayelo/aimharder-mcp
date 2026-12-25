@@ -13,6 +13,10 @@ const origin = 'http://localhost:8787';
 const password = 'synthetic-password-strong';
 const sent: { to: string; subject: string; text: string }[] = [];
 let mailFails = false;
+/** Runs while the provider handles an email; its response, if any, is the provider's answer. */
+let duringMail: (() => Promise<Response | undefined>) | undefined;
+/** Runs at the fixture's body barrier: after the router's role check, before it reads the form. */
+let atBarrier: (() => Promise<void>) | undefined;
 let worker: Miniflare;
 let database: D1Database;
 let owner = '';
@@ -25,8 +29,11 @@ const options = (bindings: Record<string, string>) => convertV4MiniflareOptions(
   d1Databases: ['AUTH_DB', 'RECOVERY_DB'],
   bindings: { RECOVERY_AUTHORITY_ID: 'synthetic-authority', AUTH_SECRET: 'synthetic-administration-secret-at-least-32-characters', BASE_URL: origin, ...bindings },
   outboundService: async request => {
+    if (request.url === 'https://barrier.invalid/') { await atBarrier?.(); return new Response(null, { status: 204 }); }
     if (request.url !== 'https://api.resend.com/emails') throw new Error('Unexpected external request');
     const body = await request.json() as { to: string[]; subject: string; text: string };
+    const answer = await duringMail?.();
+    if (answer) return answer;
     if (mailFails) return new Response('synthetic-provider-error', { status: 503 });
     sent.push({ ...body, to: body.to[0]! });
     return Response.json({ id: 'synthetic-message' });
@@ -40,11 +47,14 @@ async function migrate(target: Miniflare) {
 }
 const cookiesOf = (response: { headers: { getSetCookie(): string[] } }) => response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
 const get = (path: string, cookie = '', extra: Record<string, string> = {}) => worker.dispatchFetch(origin + path, { redirect: 'manual', headers: { cookie, ...extra } });
-/** A browser form post: urlencoded fields, possibly repeated, from this origin. */
-function form(path: string, fields: [string, string][] | Record<string, string>, cookie = '') {
+/** A browser form post: urlencoded fields, possibly repeated, from this origin. `barrier` runs after the role check, before the form is read. */
+function form(path: string, fields: [string, string][] | Record<string, string>, cookie = '', barrier?: () => Promise<void>) {
+  atBarrier = barrier;
   return worker.dispatchFetch(origin + path, { method: 'POST', redirect: 'manual', body: new URLSearchParams(fields).toString(),
-    headers: { origin, cookie, 'content-type': 'application/x-www-form-urlencoded' } });
+    headers: { origin, cookie, 'content-type': 'application/x-www-form-urlencoded', ...(barrier ? { 'x-test-body-barrier': '1' } : {}) } });
 }
+/** The page Language and Theme return to, from the footer's language link. */
+const returnPath = (html: string) => decodeURIComponent(/href="\/lang\/\w+\?next=([^"]*)"/.exec(html)![1]!);
 const json = (path: string, body: unknown, cookie: string) => worker.dispatchFetch(origin + path, { method: 'POST', redirect: 'manual', body: JSON.stringify(body),
   headers: { origin, cookie, 'content-type': 'application/json' } });
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ');
@@ -268,6 +278,100 @@ test('participants: own row has no action and is refused anyway; suspend and rea
   // The JSON API keeps its answers.
   const api = await json(`/api/portal/participants/${target}/reactivate`, {}, owner);
   expect([api.status, await api.json()]).toEqual([409, { message: 'Participant state did not change.' }]);
+});
+
+test('an administrator suspended while a form is on its way saves nothing and sees no list', async () => {
+  const third = await join('third-admin@example.invalid', 'Pablo Sanz');
+  const thirdId = await userId('third-admin@example.invalid');
+  await database.prepare("UPDATE portal_participant SET role='admin' WHERE userId=?").bind(thirdId).run();
+  const suspendThird = async () => { expect((await form(`/portal/participants/${thirdId}/suspend`, {}, second)).status).toBe(303); };
+  const all = 'user-publication user-deletion admin-publication admin-deletion';
+
+  // The role was checked when the form arrived; the suspension commits before the write.
+  const before = await policy();
+  const saved = await form('/portal/permissions', [['switches', all], ['user-publication', 'on'], ['user-deletion', 'on'], ['admin-publication', 'on'], ['admin-deletion', 'on']], third, suspendThird);
+  expect(saved.status).toBe(403);
+  expect(text(await saved.text())).toContain('Only administrators can open this page.');
+  expect(await policy()).toEqual(before);
+
+  expect((await form(`/portal/participants/${thirdId}/reactivate`, {}, owner)).status).toBe(303);
+  const thirdAgain = await signIn('third-admin@example.invalid');
+  const target = await userId('member@example.invalid');
+  const suspend = await form(`/portal/participants/${target}/suspend`, {}, thirdAgain, suspendThird);
+  expect(suspend.status).toBe(403);
+  const html = await suspend.text();
+  expect(text(html)).toContain('Only administrators can open this page.');
+  expect(html).not.toContain('member@example.invalid');
+  expect((await database.prepare('SELECT status FROM portal_participant WHERE userId=?').bind(target).first())?.status).toBe('active');
+  expect(third).not.toBe('');
+});
+
+test('a result that changed nothing gives only the reason the current state supports', async () => {
+  const gone = await form('/portal/participants/synthetic-departed-participant/suspend', {}, owner);
+  expect(gone.status).toBe(409);
+  expect(text(await gone.text())).toContain('Nothing changed This participant is no longer in the portal.');
+  const missing = await form('/portal/invitations/synthetic-deleted-invitation/revoke', {}, owner);
+  expect(missing.status).toBe(409);
+  expect(text(await missing.text())).toContain("This invitation can't be revoked It no longer exists.");
+
+  // The email failed, but the invitation was accepted meanwhile: it is not claimed as revoked.
+  duringMail = async () => {
+    await database.prepare("UPDATE portal_invitation SET acceptedAt=? WHERE email='raced@example.invalid'").bind(Date.now()).run();
+    return new Response('synthetic-provider-error', { status: 503 });
+  };
+  let raced: Awaited<ReturnType<typeof form>>;
+  try { raced = await form('/portal/invitations', { email: 'raced@example.invalid' }, owner); } finally { duringMail = undefined; }
+  expect(raced.status).toBe(503);
+  const racedText = text(await raced.text());
+  expect(racedText).toContain("Delivery not confirmed We couldn't confirm the email to raced@example.invalid, and the invitation was accepted or revoked in the meantime.");
+  expect(racedText).not.toContain('was revoked');
+  expect((await database.prepare("SELECT revokedAt FROM portal_invitation WHERE email='raced@example.invalid'").first())?.revokedAt).toBeNull();
+});
+
+test('a known result stays on the page when the list under it cannot be read, with a link that does not send the form again', async () => {
+  duringMail = async () => { await database.exec('ALTER TABLE portal_invitation RENAME COLUMN createdAt TO synthetic_created'); return undefined; };
+  let sentPage: Awaited<ReturnType<typeof form>>;
+  try { sentPage = await form('/portal/invitations', { email: 'unlisted@example.invalid' }, owner); }
+  finally { duringMail = undefined; await database.exec('ALTER TABLE portal_invitation RENAME COLUMN synthetic_created TO createdAt'); }
+  expect(sentPage.status).toBe(201);
+  const sentHtml = await sentPage.text();
+  expect(text(sentHtml)).toContain('Invitation sent We sent it to unlisted@example.invalid.');
+  expect(text(sentHtml)).toContain("The invitations didn't load Something went wrong on our side. Open the page again");
+  expect(sentHtml).toContain('<a class="link" href="/admin/invitations">');
+
+  const self = await form(`/portal/participants/${await userId('owner@example.invalid')}/suspend`, {}, owner,
+    () => database.exec('ALTER TABLE portal_aimharder_connection RENAME TO synthetic_unavailable').then(() => undefined));
+  try {
+    expect(self.status).toBe(409);
+    expect(text(await self.text())).toMatch(/Nothing changed You can't suspend or reactivate your own access\..*The participants didn't load/);
+  } finally { await database.exec('ALTER TABLE synthetic_unavailable RENAME TO portal_aimharder_connection'); }
+
+  await database.exec('ALTER TABLE portal_activity_policy RENAME TO synthetic_unavailable');
+  try {
+    const incomplete = await form('/portal/permissions', [['user-publication', 'on']], owner);
+    expect(incomplete.status).toBe(400);
+    const incompleteHtml = await incomplete.text();
+    expect(text(incompleteHtml)).toMatch(/Permissions not saved The form arrived incomplete.*The current permissions didn't load/);
+    expect(incompleteHtml).toContain('<a class="link" href="/admin/permissions">');
+  } finally { await database.exec('ALTER TABLE synthetic_unavailable RENAME TO portal_activity_policy'); }
+});
+
+test('after a failed administration form, Language and Theme return to its own administration page', async () => {
+  const crossSite = await worker.dispatchFetch(origin + '/portal/permissions', { method: 'POST', redirect: 'manual', body: 'switches=x',
+    headers: { origin: 'https://attacker.example', cookie: owner, 'content-type': 'application/x-www-form-urlencoded' } });
+  expect(crossSite.status).toBe(403);
+  expect(returnPath(await crossSite.text())).toBe('/admin/permissions');
+  // An exception in the Worker answers «Something went wrong» with the same return.
+  await database.exec('ALTER TABLE portal_mcp_revocation RENAME TO synthetic_unavailable');
+  try {
+    const failed = await form(`/portal/participants/${await userId('member@example.invalid')}/suspend`, {}, owner);
+    expect(failed.status).toBe(500);
+    const failedHtml = await failed.text();
+    expect(text(failedHtml)).toContain('Something went wrong');
+    expect(returnPath(failedHtml)).toBe('/admin/participants');
+  } finally { await database.exec('ALTER TABLE synthetic_unavailable RENAME TO portal_mcp_revocation'); }
+  const revoke = await worker.dispatchFetch(origin + '/portal/invitations/x/revoke', { method: 'POST', redirect: 'manual', headers: { origin: 'https://attacker.example', cookie: owner } });
+  expect(returnPath(await revoke.text())).toBe('/admin/invitations');
 });
 
 test('permissions: one save writes all four switches at once, shows what was stored, and rejects an incomplete or repeated form as a whole', async () => {

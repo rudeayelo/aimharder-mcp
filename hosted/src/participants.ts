@@ -13,6 +13,12 @@ export async function listParticipants(env: HostedEnvironment, limit = 100): Pro
   return results;
 }
 
+/** One participant's status, or null when they are no longer in the portal. */
+export async function participantStatus(env: HostedEnvironment, userId: string): Promise<ParticipantRow['status'] | null> {
+  const row = await env.AUTH_DB.prepare('SELECT status FROM portal_participant WHERE userId=?').bind(userId).first<{ status: ParticipantRow['status'] }>();
+  return row?.status ?? null;
+}
+
 export type StatusChange = 'suspend' | 'reactivate';
 /** `changed`; `unchanged` when the participant was not in the expected status (or the actor no longer qualifies); `self`; `invalid` target. */
 export type StatusOutcome = 'changed' | 'unchanged' | 'self' | 'invalid';

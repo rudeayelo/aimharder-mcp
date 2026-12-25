@@ -39,6 +39,23 @@ export const portalPages: Readonly<Record<string, PageArea>> = {
 /** Browser forms that belong to signing in; every other `/portal/*` form is a Settings form. */
 const accessForms = new Set(['/portal/sign-in', '/portal/sign-up', '/portal/recovery', '/portal/reset-password', '/portal/send-verification', '/portal/google', '/portal/oauth/consent']);
 
+/** Administration forms and the page each one answers for. */
+const administrationForms: [RegExp, string][] = [
+  [/^\/portal\/invitations(?:\/|$)/, '/admin/invitations'],
+  [/^\/portal\/participants\//, '/admin/participants'],
+  [/^\/portal\/permissions$/, '/admin/permissions'],
+];
+
+/**
+ * Where Language and Theme return to from a failed Settings page or form: an
+ * administration form goes back to its own administration page, anything else
+ * to the AimHarder connection.
+ */
+export function settingsReturnPath(request: Request): string {
+  const path = new URL(request.url).pathname;
+  return (request.method === 'POST' && administrationForms.find(([form]) => form.test(path))?.[1]) || '/aimharder';
+}
+
 /** The area of a portal page or browser form, or null for API, MCP, OAuth and other endpoints. */
 export function pageArea(request: Request): PageArea | null {
   const path = new URL(request.url).pathname;
