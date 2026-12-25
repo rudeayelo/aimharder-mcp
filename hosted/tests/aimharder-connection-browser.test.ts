@@ -141,11 +141,13 @@ test('every connection state meets WCAG AA contrast in Light and Dark, and savin
   expect(upstream.calls.filter(call => call === 'GET /api/whoami').length).toBeGreaterThan(0);
 }, 240_000);
 
-test('every focusable element of every connection state shows a focus indicator when reached by keyboard', async () => {
+test('every focusable element of every connection state shows a focus indicator when reached by keyboard, and the disconnect layer keeps the keyboard inside it', async () => {
   for (const state of states) {
     const { page, done } = await open(state);
     const seen = await focusWalk(page);
-    expect(seen.length, state.name).toBeGreaterThan(5);
+    // The disconnect confirmation keeps the keyboard in its layer: the page beneath is inert.
+    if (state.name === 'f4-disconnect') expect(seen.map(focused => focused.key.split('[')[1]), state.name).toEqual(['Disconnect]', '/aimharder]']);
+    else expect(seen.length, state.name).toBeGreaterThan(5);
     for (const focused of seen) expect(focused.indicator, `${state.name} ${focused.key}`).toBe(true);
     if (shots && ['e7-connected', 'd4a-rejected', 'f4-disconnect'].includes(state.name)) {
       await page.locator('form button[type="submit"], .button--destructive').first().focus();
