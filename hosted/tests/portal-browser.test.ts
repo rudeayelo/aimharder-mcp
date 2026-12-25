@@ -129,7 +129,7 @@ function lowContrast(page: Page) {
 const pages = ['/sign-in', '/faq', '/__something-went-wrong', '/gallery'];
 
 test('text meets WCAG AA contrast on every page and component, in Light and Dark', async () => {
-  for (const theme of ['light', 'dark'] as const) for (const path of [...pages, '/aimharder', '/account']) {
+  for (const theme of ['light', 'dark'] as const) for (const path of [...pages, '/aimharder', '/account', '/account/change-password', '/account/delete']) {
     const { page, context } = await open(path, { theme, signedIn: true });
     await page.evaluate(() => { for (const details of document.querySelectorAll('details')) details.open = true; });
     expect(await lowContrast(page), `${theme} ${path}`).toEqual([]);
@@ -138,8 +138,8 @@ test('text meets WCAG AA contrast on every page and component, in Light and Dark
 }, 120_000);
 
 test('every focusable element shows a focus indicator, different from its resting style, when reached by keyboard', async () => {
-  for (const path of ['/sign-in', '/gallery']) {
-    const { page, context } = await open(path, { signedIn: path === '/gallery' });
+  for (const path of ['/sign-in', '/gallery', '/account']) {
+    const { page, context } = await open(path, { signedIn: path !== '/sign-in' });
     const seen: string[] = [];
     for (let step = 0; step < 300; step++) {
       await page.keyboard.press('Tab');
@@ -161,7 +161,7 @@ test('every focusable element shows a focus indicator, different from its restin
       seen.push(focused.key);
       expect(focused.indicator, `${path} ${focused.key}`).toBe(true);
     }
-    expect(seen.length, path).toBeGreaterThan(path === '/sign-in' ? 8 : 40);
+    expect(seen.length, path).toBeGreaterThan(path === '/gallery' ? 40 : 8);
     if (path === '/sign-in') {
       expect(seen.slice(0, 4).map(key => key.split('[')[0])).toEqual(['a#.logo', 'input#field-email.field-input', 'input#field-password.field-input', 'button#.button button--primary button--block']);
       if (shots) { await page.locator('#field-password').focus(); await page.keyboard.press('Tab'); await page.screenshot({ path: `${shots}/focus-sign-in-button.png` }); }
@@ -170,9 +170,81 @@ test('every focusable element shows a focus indicator, different from its restin
   }
 }, 120_000);
 
+test('a Settings section shows Back to Settings and its title on a phone and the tab bar on a wide screen; a page inside a section keeps its own Back and title', async () => {
+  for (const [path, inside] of [['/account', false], ['/connections', false], ['/account/change-password', true]] as const) for (const width of [375, 1440]) {
+    const { page, context } = await open(path, { signedIn: true, width });
+    const wide = width > 600;
+    const shown = await page.evaluate(() => {
+      const visible = (element: Element) => { const box = element.getBoundingClientRect(); return box.width > 1 && box.height > 1; };
+      return {
+        title: visible(document.querySelector('h1')!),
+        tabs: [...document.querySelectorAll('.tabs')].some(visible),
+        back: [...document.querySelectorAll('.back')].filter(visible).map(element => element.getAttribute('href')),
+      };
+    });
+    expect(shown, `${path} ${width}`).toEqual({ title: inside || !wide, tabs: wide, back: inside ? ['/account'] : wide ? [] : ['/'] });
+    // One h1, which assistive technology reads in both sizes.
+    expect(await page.getByRole('heading', { level: 1 }).count(), `${path} ${width}`).toBe(1);
+    await context.close();
+  }
+}, 120_000);
+
+test('rows and titles keep the frames\' measures: row names, row heights, separators and the text under a title', async () => {
+  const { page, context } = await open('/gallery', { width: 375 });
+  const measured = await page.evaluate(() => {
+    const box = (element: Element) => element.getBoundingClientRect();
+    const weight = (selector: string) => getComputedStyle(document.querySelector(selector)!).fontWeight;
+    const navigating = [...document.querySelectorAll('.list-row')].find(row => !row.querySelector('.row-description'))!;
+    const action = [...document.querySelectorAll('.action-row')].find(row => row.querySelector('.row-title--regular') && row.querySelector('.button'))!;
+    const separated = document.querySelector('.group-body > * + *')!;
+    const head = document.querySelector('.page-head')!;
+    const layerText = [...document.querySelectorAll('.layer-text')].find(text => text.querySelector('p'))!;
+    return {
+      singleLineName: weight('.action-row .row-title--regular'), secondLineName: weight('.action-row .row-title:not(.row-title--regular)'),
+      detailName: weight('.detail-row dt'), navigatingName: weight('.list-row .row-title'),
+      navigatingRow: Math.round(box(navigating).height), actionRow: Math.round(box(action).height),
+      actionEnd: Math.round(box(action).right - box(action.querySelector('.button')!).right),
+      separatorStart: Math.round(parseFloat(getComputedStyle(separated, '::before').left)),
+      underTitle: Math.round(box(head.querySelector('.page-description')!).top - box(head.querySelector('.page-title')!).bottom),
+      underLayerTitle: Math.round(box(layerText.querySelector('p')!).top - box(layerText.querySelector('.page-title')!).bottom),
+    };
+  });
+  expect(measured).toEqual({ singleLineName: '400', secondLineName: '500', detailName: '400', navigatingName: '500',
+    navigatingRow: 64, actionRow: 64, actionEnd: 16, separatorStart: 16, underTitle: 8, underLayerTitle: 12 });
+  await context.close();
+}, 60_000);
+
+test('a confirmation layer keeps the keyboard inside it: the page beneath is inert and focus starts in the layer', async () => {
+  const database = await worker.getD1Database('AUTH_DB');
+  const cookie = session.map(item => `${item.name}=${item.value}`).join('; ');
+  const userId = (await (await worker.dispatchFetch(`${origin}/api/auth/get-session`, { headers: { cookie } })).json() as { user: { id: string } }).user.id;
+  // Unlinking Google needs it next to the password.
+  await database.prepare("INSERT INTO account (id,accountId,providerId,userId,createdAt,updatedAt) VALUES ('browser-google','browser-google-subject','google',?,?,?)").bind(userId, Date.now(), Date.now()).run();
+  try {
+    for (const [path, controls] of [['/account/delete', ['checkbox', 'Delete account', 'Cancel']], ['/account/unlink-google', ['Unlink Google', 'Cancel']]] as const) {
+      const { page, context } = await open(path, { signedIn: true, width: 375 });
+      expect(await page.evaluate(() => Boolean(document.activeElement?.closest('.layer'))), path).toBe(true);
+      const reached: string[] = [];
+      for (let step = 0; step < 8; step++) {
+        await page.keyboard.press('Tab');
+        const focused = await page.evaluate(() => {
+          const element = document.activeElement;
+          if (!element || element === document.body) return null;
+          return { inLayer: Boolean(element.closest('.layer')), name: element instanceof HTMLInputElement ? element.type : element.textContent!.trim() };
+        });
+        if (!focused) continue;
+        expect(focused.inLayer, `${path} reached ${focused.name}`).toBe(true);
+        reached.push(focused.name);
+      }
+      expect([...new Set(reached)], path).toEqual(controls);
+      await context.close();
+    }
+  } finally { await database.prepare("DELETE FROM account WHERE id='browser-google'").run(); }
+}, 120_000);
+
 test('200% text on a 320px phone keeps every page readable: no sideways scrolling, no clipped controls', async () => {
-  for (const path of pages) {
-    const { page, context } = await open(path, { width: 320, textScale: 2, locale: 'es' });
+  for (const path of [...pages, '/account', '/account/change-password']) {
+    const { page, context } = await open(path, { width: 320, textScale: 2, locale: 'es', signedIn: path.startsWith('/account') });
     expect(await page.evaluate(() => getComputedStyle(document.body).fontSize), path).toBe('32px');
     const problems = await page.evaluate(() => {
       const found: string[] = [];

@@ -140,7 +140,7 @@ test('deleting a linked portal identity immediately denies cached sessions and M
  await worker.dispatchFetch(origin+'/__fixture/linked-google');
  const bearer=await token(a()); const otherBearer=await token(b());
  const accountPage=await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()}});
- expect(await accountPage.text()).toContain('Delete portal account');
+ expect(await accountPage.text()).toContain('href="/account/delete"');
  const deleted=await post('/api/portal/account/delete',{confirmed:true},a());
  expect(deleted.status).toBe(204);
  expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()}})).status).toBe(401);
@@ -151,7 +151,9 @@ test('deleting a linked portal identity immediately denies cached sessions and M
 });
 
 test('deletion rejects missing confirmation and foreign origins without changing access',async()=>{
- expect((await post('/api/portal/account/delete',{confirmed:false},a())).status).toBe(400);
+ const refused=await post('/api/portal/account/delete',{confirmed:false},a());expect(refused.status).toBe(400);
+ // The API keeps its explanatory answer, not the browser dialog.
+ const explanation=await refused.text();expect(explanation).toContain('Confirm deletion from Account.');expect(explanation).not.toContain('Delete your account?');
  expect((await post('/api/portal/account/delete',{confirmed:true},a(),'https://foreign.invalid')).status).toBe(403);
  expect((await call(a(),'get_account_context')).structuredContent).toMatchObject({selectedGym:{name:'A gym'}});
 });
@@ -188,10 +190,39 @@ test('a deletion cleanup interruption preserves independent denial for cached se
  // Synthetic failure in the real D1 cleanup transaction, no auth/client mock.
  const db=await worker.getD1Database('AUTH_DB');await db.exec("CREATE TRIGGER synthetic_delete_fault BEFORE DELETE ON user BEGIN SELECT RAISE(ABORT,'synthetic cleanup interruption'); END");
  const deletion=await post('/api/portal/account/delete',{confirmed:true},a());expect(deletion.status).toBe(503);
+ expect(await deletion.json()).toEqual({message:'Deletion is recorded and access is blocked. Active-data cleanup needs operator maintenance.'});
  expect((await worker.dispatchFetch(origin+'/api/auth/get-session',{headers:{cookie:a()}})).status).toBe(403);
  expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()}})).status).toBe(401);
  await expect(call(a(),'get_account_context',{},bearer)).rejects.toThrow();
  expect((await post('/api/auth/sign-in/email',{email:'participant@example.invalid',password:'synthetic-portal-password'})).ok).toBe(false);
+});
+
+const deleteForm=(fields:Record<string,string>,cookie:string)=>worker.dispatchFetch(origin+'/portal/account/delete',{method:'POST',redirect:'manual',headers:{origin,cookie,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(fields).toString()});
+
+test('the Account page deletes after its checkbox confirmation and shows the signed-out result',async()=>{
+ const confirmation=await worker.dispatchFetch(origin+'/account/delete',{headers:{cookie:a()}});
+ expect(confirmation.headers.get('cache-control')).toBe('no-store');
+ const html=await confirmation.text();
+ expect(html).toContain('Delete your account?');
+ expect(html).toMatch(/<form method="post" action="\/portal\/account\/delete"><label class="choice"><span class="checkbox"><input type="checkbox" name="confirmed" value="true" required>/);
+ const unconfirmed=await deleteForm({},a());
+ expect(unconfirmed.status).toBe(400);const refusedForm=await unconfirmed.text();expect(refusedForm).toContain('Delete your account?');expect(refusedForm).toContain('aria-describedby="field-confirmed-error"');expect(refusedForm).toContain('Tick this box to delete your account.');
+ expect((await call(a(),'get_account_context')).structuredContent).toMatchObject({selectedGym:{name:'A gym'}});
+ const deleted=await deleteForm({confirmed:'true'},a());
+ expect(deleted.status).toBe(200);
+ const result=await deleted.text();
+ expect(result).toContain('Your account has been deleted');expect(result).not.toContain('class="tabs"');
+ expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()}})).status).toBe(401);
+ expect((await post('/api/auth/sign-in/email',{email:'participant@example.invalid',password:'synthetic-portal-password'})).ok).toBe(false);
+});
+
+test('an interrupted cleanup after the Account form answers 503 with a page that says access is already closed',async()=>{
+ const db=await worker.getD1Database('AUTH_DB');await db.exec("CREATE TRIGGER synthetic_delete_fault BEFORE DELETE ON user BEGIN SELECT RAISE(ABORT,'synthetic cleanup interruption'); END");
+ const deletion=await deleteForm({confirmed:'true'},a());
+ expect(deletion.status).toBe(503);expect(deletion.headers.get('content-type')).toBe('text/html; charset=utf-8');
+ const html=await deletion.text();
+ expect(html).toContain('Your account is being deleted');expect(html).toContain('You no longer have access.');expect(html).not.toContain('class="tabs"');
+ expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()}})).status).toBe(401);
 });
 
 async function backupFixture(){
@@ -347,11 +378,24 @@ test('a delayed authenticated callback cannot borrow a new lease after natural p
 
 test('restoration cannot re-enable password recovery after credential unlink and preserves unchanged Google proof',async()=>{
  await worker.dispatchFetch(origin+'/__fixture/linked-google');const snapshot=await backupFixture();
- expect((await post('/api/auth/unlink-account',{accountId:'fixture-password'},a())).status).toBe(200);
+ // The portal never removes a password (the last-method rule); the earlier state is set up in D1.
+ expect((await post('/api/auth/unlink-account',{accountId:'fixture-password'},a())).status).toBe(403);
+ await (await worker.getD1Database('AUTH_DB')).prepare("DELETE FROM account WHERE id='fixture-password'").run();
  await rollback(snapshot);const before=mail.length;
  expect((await post('/api/auth/request-password-reset',{email:'participant@example.invalid',redirectTo:origin+'/reset-password'})).status).toBe(200);expect(mail).toHaveLength(before);
  expect(Boolean((await googleSignIn()).session)).toBe(true);
  expect((await post('/api/auth/sign-in/email',{email:'participant@example.invalid',password:'synthetic-portal-password'})).ok).toBe(false);
+});
+
+test('after a restoration the recovery marker is no password: Account offers no Unlink, the endpoint refuses it, and Google and email recovery still work',async()=>{
+ await worker.dispatchFetch(origin+'/__fixture/linked-google');await rollback(await backupFixture());
+ const google=await googleSignIn();expect(google.session).toMatchObject({user:{id:'portal-fixture'}});
+ const account=await (await worker.dispatchFetch(origin+'/account',{headers:{cookie:google.cookie}})).text();
+ expect(account).not.toContain('href="/account/unlink-google"');expect(account).toContain('Your only sign-in method');expect(account).toContain('href="/recover"');
+ expect((await worker.dispatchFetch(origin+'/account/unlink-google',{redirect:'manual',headers:{cookie:google.cookie}})).headers.get('location')).toBe('/account');
+ expect((await post('/api/auth/unlink-account',{accountId:'synthetic-google'},google.cookie)).status).toBe(403);
+ expect(Boolean((await googleSignIn()).session)).toBe(true);
+ const before=mail.length;expect((await post('/api/auth/request-password-reset',{email:'participant@example.invalid',redirectTo:origin+'/reset-password'})).status).toBe(200);expect(mail).toHaveLength(before+1);
 });
 
 test('scheduled tombstone purge removes abandoned dirty-restored payload without reopening or replaying',async()=>{
@@ -429,7 +473,7 @@ test('a Google unlink and explicit relink does not permit the earlier associatio
  expect((await googleSignIn('participant@example.invalid','synthetic-google-subject',a())).response.headers.get('location')).toBe(origin+'/account');
  await rollback(snapshot);expect(Boolean((await googleSignIn()).session)).toBe(false);
  const current=await freshB('participant@example.invalid');const html=await worker.dispatchFetch(origin+'/account',{headers:{cookie:current}}).then(r=>r.text());
- expect(html).toContain('Link Google to this account');expect(html).not.toContain('Google is linked.');
+ expect(html).toContain('action="/portal/link-google"');expect(html).not.toContain('href="/account/unlink-google"');
 });
 
 test('one selectively failing deleted identity cannot starve another identity persisted purge',async()=>{

@@ -5,6 +5,7 @@ import { recordDeletion,recordDeletionPending,recordDeletionPurged,recordDeleted
 import { eraseDeletedAccountMemory } from './account-connection.js';
 import { account } from './messages/account.js';
 import { link, message } from './ui/components.js';
+import { deletionConfirmation } from './identity.js';
 import { page } from './ui/shell.js';
 import { preferencesOf } from './ui/preferences.js';
 
@@ -38,6 +39,10 @@ export async function eraseDeletedProjection(env: HostedEnvironment, subject:str
   ]);
   if(verification.pending)throw new Error('Pending verification purge needs independent evidence');
 }
+/** F9 and F10: signed-out pages with a title and one paragraph; Language and Theme lead to Sign in. */
+function signedOutNotice(request:Request,title:string,body:string,status:number):Response{
+  return page(request,{title,status,returnTo:'/sign-in',description:body,body:''});
+}
 export async function handleAccountDeletion(request:Request,env:HostedEnvironment,auth:ReturnType<typeof createAuth>):Promise<Response|null> {
   const path=new URL(request.url).pathname;
   if(!['/api/portal/account/delete','/portal/account/delete'].includes(path))return null;
@@ -48,7 +53,10 @@ export async function handleAccountDeletion(request:Request,env:HostedEnvironmen
   if(!session||!await participant(env,session.user.id))return page(request,{title:t.signInRequired,status:401,returnTo:'/sign-in',body:link(t.signIn,'/sign-in')});
   const json=request.headers.get('content-type')?.includes('application/json');
   const body=json?await request.json().catch(()=>null):Object.fromEntries(await request.formData());
-  if(!(json?z.object({confirmed:z.literal(true)}).strict():z.object({confirmed:z.literal('true')}).strict()).safeParse(body).success)return page(request,{title:t.confirmAccountDeletion,status:400,returnTo:'/account',body:`${message({tone:'error',body:t.confirmFromAccount})}${link(t.accountAccess,'/account')}`});
+  if(!(json?z.object({confirmed:z.literal(true)}).strict():z.object({confirmed:z.literal('true')}).strict()).safeParse(body).success)return path.startsWith('/api/')
+    // The API's explanatory 400, as before #172; the browser form shows the error on its checkbox.
+    ?page(request,{title:t.confirmAccountDeletion,status:400,returnTo:'/account',body:`${message({tone:'error',body:t.confirmFromAccount})}${link(t.account,'/account')}`})
+    :deletionConfirmation(request,env,session,{unconfirmed:true});
   const invitations=(await env.AUTH_DB.prepare('SELECT id FROM portal_invitation WHERE acceptedUserId=? OR email=?').bind(session.user.id,session.user.email).all<{id:string}>()).results.map(row=>row.id);
   await recordDeletion(env,session.user.id,invitations);
   try{
@@ -57,6 +65,11 @@ export async function handleAccountDeletion(request:Request,env:HostedEnvironmen
   await recordDeletionPurged(env,session.user.id,true);
   await eraseDeletedAccountMemory(env,session.user.id);
   await recordDeletedMemoryErased(env,session.user.id);
-  }catch{return Response.json({message:'Deletion is recorded and access is blocked. Active-data cleanup needs operator maintenance.'},{status:503});}
-  return path.startsWith('/api/')?new Response(null,{status:204}):page(request,{title:t.accountDeleted,returnTo:'/sign-in',body:message({tone:'success',body:t.accountDeletedBody})});
+  }catch{
+    // F10: access is already closed; cleanup waits for maintenance. The JSON route keeps its body.
+    if(path.startsWith('/api/'))return Response.json({message:'Deletion is recorded and access is blocked. Active-data cleanup needs operator maintenance.'},{status:503});
+    return signedOutNotice(request,t.accountBeingDeleted,t.accountBeingDeletedBody,503);
+  }
+  // F9.
+  return path.startsWith('/api/')?new Response(null,{status:204}):signedOutNotice(request,t.accountDeleted,t.accountDeletedBody,200);
 }

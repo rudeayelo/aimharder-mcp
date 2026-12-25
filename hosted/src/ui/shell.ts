@@ -7,7 +7,7 @@ import { brand } from '../brand.js';
 import type { PageArea } from '../pages.js';
 import { common } from '../messages/common.js';
 import { escape, hiddenFields } from './html.js';
-import { icon, message, link, pageTitle, backLink, tabBar, type SettingsTab } from './components.js';
+import { icon, message, layer, link, pageHead, pageTitle, backLink, tabBar, type LayerOptions, type SettingsTab } from './components.js';
 import { localeNames, locales, type Locale } from './i18n.js';
 import { preferencesOf, returnPathOf, safeReturnPath, type Preferences, type Theme } from './preferences.js';
 
@@ -24,9 +24,25 @@ export type PageOptions = {
   body: string;
   status?: number | undefined;
   layout?: Layout | undefined;
-  /** Settings pages show the tab bar, first and full width, with this tab current. */
+  /**
+   * Settings pages show the tab bar from the desktop breakpoint up, first and
+   * full width, with this tab current. A section's own page (no `back`, not
+   * `inside`) shows, below the breakpoint, Back to Settings and its title in
+   * place of the tab bar; from the breakpoint up its title is read by
+   * assistive technology only. One h1 serves both sizes.
+   */
   tab?: SettingsTab | undefined;
+  /** A page inside a section (Change password, Sign in again): its own title, visible in both sizes, and no Back to Settings. `back` implies it. */
+  inside?: boolean | undefined;
   heading?: boolean | undefined;
+  /**
+   * A confirmation layer over this page (E4, F8). The page beneath is rendered
+   * inert, so neither Tab nor assistive technology reaches it; the layer
+   * carries the page's h1 and takes the first focus.
+   */
+  layer?: LayerOptions | undefined;
+  /** The text right under the page title (the frames' page-title description). */
+  description?: string | undefined;
   /** Markup above the page title, such as the message that explains why the page is shown again. */
   before?: string | undefined;
   back?: { href: string; place?: string | undefined };
@@ -88,8 +104,18 @@ export function page(request: Request, options: PageOptions): Response {
   const layout = options.layout ?? 'access';
   const title = options.title === brand.name ? escape(brand.name) : `${escape(options.title)} · ${escape(brand.name)}`;
   const scripts = (options.scripts ?? []).map(name => `<script src="${escape(assets[name] ?? '')}" defer></script>`).join('');
-  const intro = `${options.tab ? tabBar(options.tab, preferences.locale) : ''}${options.before ?? ''}${options.back ? backLink(options.back.href, preferences.locale, options.back.place) : ''}${options.heading === false ? '' : pageTitle(options.title)}`;
-  const html = `<!doctype html><html lang="${preferences.locale}"${preferences.theme === 'system' ? '' : ` data-theme="${preferences.theme}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><link rel="stylesheet" href="${escape(assets['portal.css'] ?? '')}">${scripts}</head><body><div class="shell"><header class="shell-header">${logo()}</header><main class="shell-main shell-main--${layout}">${intro}${options.body}</main>${footer(preferences, next, faqNext)}</div></body></html>`;
+  const sectionTop = Boolean(options.tab) && !options.back && !options.inside;
+  const intro = [
+    options.tab ? tabBar(options.tab, preferences.locale) : '',
+    // The Settings index is `/` (#112); the tab bar replaces this Back on wide screens.
+    sectionTop ? backLink('/', preferences.locale, common(preferences.locale).settings, 'back back--narrow') : '',
+    options.before ?? '',
+    options.back ? backLink(options.back.href, preferences.locale, options.back.place) : '',
+    options.heading === false || options.layer ? ''
+      : options.description ? pageHead(options.title, options.description, sectionTop ? 'page-title page-title--section' : undefined)
+      : pageTitle(options.title, sectionTop ? 'page-title page-title--section' : undefined),
+  ].join('');
+  const html = `<!doctype html><html lang="${preferences.locale}"${preferences.theme === 'system' ? '' : ` data-theme="${preferences.theme}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><link rel="stylesheet" href="${escape(assets['portal.css'] ?? '')}">${scripts}</head><body><div class="shell"${options.layer ? ' inert' : ''}><header class="shell-header">${logo()}</header><main class="shell-main shell-main--${layout}">${intro}${options.body}</main>${footer(preferences, next, faqNext)}</div>${options.layer ? layer({ ...options.layer, modal: true }) : ''}</body></html>`;
   return new Response(html, {
     status: options.status ?? 200,
     headers: {

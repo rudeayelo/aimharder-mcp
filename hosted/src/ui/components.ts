@@ -68,13 +68,18 @@ export function link(label: string, href: string, options: { external?: boolean 
 }
 
 /** Back: a secondary compact button that names where it goes for screen readers. */
-export function backLink(href: string, locale: Locale, place?: string): string {
+export function backLink(href: string, locale: Locale, place?: string, className = 'back'): string {
   const t = common(locale);
-  return button({ label: t.back, href, tone: 'secondary', compact: true, leadingIcon: 'chevron-left', className: 'back', ariaLabel: place ? t.backTo(place) : undefined });
+  return button({ label: t.back, href, tone: 'secondary', compact: true, leadingIcon: 'chevron-left', className, ariaLabel: place ? t.backTo(place) : undefined });
 }
 
-export function pageTitle(text: string): string {
-  return `<h1 class="page-title">${escape(text)}</h1>`;
+export function pageTitle(text: string, className = 'page-title'): string {
+  return `<h1 class="${className}">${escape(text)}</h1>`;
+}
+
+/** A page title with the text that sits right under it. */
+export function pageHead(text: string, description: string, className?: string): string {
+  return `<div class="page-head">${pageTitle(text, className)}<p class="page-description">${escape(description)}</p></div>`;
 }
 
 export type FieldOptions = {
@@ -121,8 +126,11 @@ export function switchRow(options: { label: string; name: string; checked: boole
   return `<label class="choice switch"><span class="choice-text"><span>${escape(options.label)}</span>${options.description ? `<span class="choice-description">${escape(options.description)}</span>` : ''}</span><input type="checkbox" role="switch" name="${escape(options.name)}" value="${escape(options.value ?? 'true')}"${options.checked ? ' checked' : ''}${options.disabled ? ' disabled' : ''}></label>`;
 }
 
-export function checkbox(options: { label: string; name: string; value?: string | undefined; checked?: boolean | undefined; required?: boolean | undefined; description?: string | undefined }): string {
-  return `<label class="choice"><span class="checkbox"><input${attributes({ type: 'checkbox', name: options.name, value: options.value ?? 'true', checked: options.checked, required: options.required })}>${icon('check', 'sm')}</span><span class="choice-text"><span>${escape(options.label)}</span>${options.description ? `<span class="choice-description">${escape(options.description)}</span>` : ''}</span></label>`;
+/** A checkbox. `error` marks it invalid and says what is missing, as on a text field. */
+export function checkbox(options: { label: string; name: string; value?: string | undefined; checked?: boolean | undefined; required?: boolean | undefined; description?: string | undefined; error?: string | undefined }): string {
+  const errorId = `${fieldId(options.name)}-error`;
+  const choice = `<label class="choice"><span class="checkbox"><input${attributes({ type: 'checkbox', name: options.name, value: options.value ?? 'true', checked: options.checked, required: options.required, 'aria-invalid': options.error ? 'true' : undefined, 'aria-describedby': options.error ? errorId : undefined })}>${icon('check', 'sm')}</span><span class="choice-text"><span>${escape(options.label)}</span>${options.description ? `<span class="choice-description">${escape(options.description)}</span>` : ''}</span></label>`;
+  return options.error ? `<div class="choice-field">${choice}<p class="field-error" id="${errorId}">${icon('circle-alert', 'sm')}${escape(options.error)}</p></div>` : choice;
 }
 
 export type MessageTone = 'error' | 'success' | 'warning' | 'info';
@@ -140,14 +148,22 @@ export function listRow(options: { title: string; description?: string | undefin
   return `<a class="list-row" href="${escape(options.href)}">${options.leadingHtml ?? ''}<span class="row-text"><span class="row-title">${escape(options.title)}</span>${options.description ? `<span class="row-description">${escape(options.description)}</span>` : ''}</span>${icon('chevron-right')}</a>`;
 }
 
-/** A row with a mark, a title, a line and one compact action (a form or a link the caller built). */
-export function actionRow(options: { title: string; line?: string | undefined; leadingHtml?: string | undefined; actionHtml: string }): string {
-  return `<div class="action-row">${options.leadingHtml ?? ''}<span class="row-text"><span class="row-title">${escape(options.title)}</span>${options.line ? `<span class="row-description">${escape(options.line)}</span>` : ''}</span>${options.actionHtml}</div>`;
+/**
+ * A row with a mark, a title, a line, a value at the end and one compact
+ * action (a form or a link the caller built). Value and action are optional:
+ * an Account sign-in method shows «Not linked» with or without «Link Google».
+ */
+export function actionRow(options: { title: string; line?: string | undefined; leadingHtml?: string | undefined; value?: string | undefined; actionHtml?: string | undefined }): string {
+  // A single line (with a value or an action) names itself in regular text; a row with a second line in the medium label.
+  return `<div class="action-row">${options.leadingHtml ?? ''}<span class="row-text"><span class="row-title${options.line ? '' : ' row-title--regular'}">${escape(options.title)}</span>${options.line ? `<span class="row-description">${escape(options.line)}</span>` : ''}</span>${options.value ? `<span class="row-value">${escape(options.value)}</span>` : ''}${options.actionHtml ?? ''}</div>`;
 }
 
-/** A titled group of settings (the Inset group). */
-export function settingsGroup(options: { title: string; description?: string | undefined; icon?: IconName | undefined; content: string; id?: string | undefined }): string {
-  return `<section class="group"${options.id ? ` aria-labelledby="${escape(options.id)}"` : ''}><div><h2 class="group-header"${options.id ? ` id="${escape(options.id)}"` : ''}>${options.icon ? icon(options.icon) : ''}${escape(options.title)}</h2>${options.description ? `<p class="group-description">${escape(options.description)}</p>` : ''}</div><div class="group-body">${options.content}</div></section>`;
+/**
+ * A titled group of settings (the Inset group). `plain` leaves the content
+ * outside the inset box, as in Account › Delete account.
+ */
+export function settingsGroup(options: { title: string; description?: string | undefined; icon?: IconName | undefined; content: string; id?: string | undefined; plain?: boolean | undefined }): string {
+  return `<section class="group"${options.id ? ` aria-labelledby="${escape(options.id)}"` : ''}><div><h2 class="group-header"${options.id ? ` id="${escape(options.id)}"` : ''}>${options.icon ? icon(options.icon) : ''}${escape(options.title)}</h2>${options.description ? `<p class="group-description">${escape(options.description)}</p>` : ''}</div>${options.plain ? options.content : `<div class="group-body">${options.content}</div>`}</section>`;
 }
 
 export function detailRows(rows: { label: string; value: string }[]): string {
@@ -196,15 +212,19 @@ export function divider(label: string): string {
 
 export type LayerKind = 'confirmation' | 'destructive' | 'celebration';
 
+export type LayerOptions = { kind: LayerKind; title: string; body?: string | undefined; confirm: { label: string; action: string; fieldsHtml?: string | undefined }; cancel?: { label: string; href: string }; imageHtml?: string | undefined };
+
 /**
  * A full-screen layer. Every layer is its own URL: confirm is a form POST,
- * Cancel a link back. `imageHtml` is the celebration poster. The layer carries
- * the page's h1, so its page passes `heading: false` to the shell and renders
- * the page it covers (if any) before it in `body`.
+ * Cancel a link back. `imageHtml` is the celebration poster. A page shows one
+ * by passing these options as the shell's `layer`: the shell renders the page
+ * it covers as usual but inert, and this layer, which carries the page's h1,
+ * after it. `modal` (set by the shell) puts the first focus inside the layer
+ * without script.
  */
-export function layer(options: { kind: LayerKind; title: string; body?: string | undefined; confirm: { label: string; action: string; fieldsHtml?: string | undefined }; cancel?: { label: string; href: string }; imageHtml?: string | undefined }): string {
+export function layer(options: LayerOptions & { modal?: boolean | undefined }): string {
   const tone: ButtonTone = options.kind === 'destructive' ? 'destructive' : 'primary';
-  return `<div class="layer" role="dialog" aria-modal="true" aria-labelledby="layer-title"><div class="layer-content">${options.imageHtml ?? ''}<h1 class="page-title" id="layer-title">${escape(options.title)}</h1>${options.body ? `<p class="text-secondary">${escape(options.body)}</p>` : ''}<div class="layer-actions"><form method="post" action="${escape(options.confirm.action)}">${options.confirm.fieldsHtml ?? ''}${button({ label: options.confirm.label, tone, block: true })}</form>${options.cancel ? button({ label: options.cancel.label, href: options.cancel.href, tone: 'secondary', block: true }) : ''}</div></div></div>`;
+  return `<div class="layer" role="dialog" aria-modal="true" aria-labelledby="layer-title"${options.modal ? ' tabindex="-1" autofocus' : ''}><div class="layer-content">${options.imageHtml ?? ''}<div class="layer-text"><h1 class="page-title" id="layer-title">${escape(options.title)}</h1>${options.body ? `<p class="text-secondary">${escape(options.body)}</p>` : ''}</div><div class="layer-actions"><form method="post" action="${escape(options.confirm.action)}">${options.confirm.fieldsHtml ?? ''}${button({ label: options.confirm.label, tone, block: true })}</form>${options.cancel ? button({ label: options.cancel.label, href: options.cancel.href, tone: 'secondary', block: true }) : ''}</div></div></div>`;
 }
 
 export type FaqItem = { question: string; answer: string; linkHtml?: string | undefined };

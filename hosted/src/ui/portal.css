@@ -72,6 +72,8 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
 .stack { display: flex; flex-direction: column; gap: var(--space-6); }
 .stack--tight { gap: var(--space-3); }
 .cluster { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+/* One or more actions at the end of the column, as the Account and form pages place Save and Sign out. */
+.cluster--end { justify-content: flex-end; }
 
 /* Logo */
 /* At large text sizes the lockup wraps between its two parts rather than widening the page. */
@@ -82,6 +84,9 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
 
 /* Text */
 .page-title { font: var(--text-heading-l); letter-spacing: var(--text-heading-l-tracking); overflow-wrap: anywhere; }
+/* The text right under a page title sits 8 px from it, as in the frames' page title. */
+.page-head { display: flex; flex-direction: column; gap: var(--space-2); }
+.page-description { color: var(--color-text-secondary); }
 .section-title { font: var(--text-heading-s); letter-spacing: var(--text-heading-s-tracking); }
 .text-secondary { color: var(--color-text-secondary); }
 .text-small { font: var(--text-body-s); letter-spacing: var(--text-body-s-tracking); }
@@ -239,20 +244,26 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
 /* Rows and groups */
 .rows { display: flex; flex-direction: column; gap: var(--space-2); }
 .list-row {
-  display: flex; align-items: center; gap: var(--space-3); min-height: var(--size-touch-target);
+  /* 64 px with one line, as the frames draw a row that navigates; a second line grows it. */
+  display: flex; align-items: center; gap: var(--space-3); min-height: var(--space-16);
   padding: var(--space-3) var(--space-4); border-radius: var(--radius-md);
   background: var(--color-surface-raised); color: var(--color-text-primary);
 }
 a.list-row:hover { color: var(--color-text-primary); background: var(--color-surface-hover); }
-.row-text { display: flex; flex-direction: column; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.row-text { display: flex; flex-direction: column; gap: var(--space-0-5); flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .row-title { font: var(--text-label-m); letter-spacing: var(--text-label-m-tracking); }
+/* Rows that navigate (a chevron) or have a second line name themselves in the medium label; a single line with a value, a switch or an action uses regular text. */
+.row-title--regular, .detail-row dt { font: var(--text-body-m); letter-spacing: var(--text-body-m-tracking); }
 .row-description { font: var(--text-body-s); color: var(--color-text-secondary); }
 .list-row > .icon:last-child { color: var(--color-icon-secondary); }
 .action-row {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3);
-  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-4);
 }
-.action-row form { margin-left: auto; }
+.action-row form, .action-row > .button { margin-left: auto; }
+/* Words in the title stay whole: with large text the action wraps below instead. */
+.action-row > .row-text { overflow-wrap: break-word; min-width: min-content; }
+.row-value { font: var(--text-body-m); letter-spacing: var(--text-body-m-tracking); color: var(--color-text-secondary); overflow-wrap: anywhere; }
 .group { display: flex; flex-direction: column; gap: var(--space-3); }
 .group-header { display: flex; align-items: center; gap: var(--space-2); font: var(--text-label-m); letter-spacing: var(--text-label-m-tracking); color: var(--color-text-secondary); }
 .group-header .icon { color: var(--color-icon-secondary); }
@@ -261,7 +272,9 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
   display: flex; flex-direction: column;
   background: var(--color-surface-raised); border: var(--border-width-default) solid var(--color-border-default); border-radius: var(--radius-md);
 }
-.group-body > * + * { border-top: var(--border-width-default) solid var(--color-border-subtle); }
+/* The separator between rows starts at the text, as in the frames, and runs to the group's edge. */
+.group-body > * + * { position: relative; }
+.group-body > * + *::before { content: ""; position: absolute; top: 0; left: var(--space-4); right: 0; border-top: var(--border-width-default) solid var(--color-border-subtle); }
 .group-body > .choice, .group-body > .form, .group-body > .prose { padding: var(--space-3) var(--space-4); }
 .detail-row {
   display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-3); min-height: var(--size-touch-target);
@@ -269,8 +282,14 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 }
 .detail-row dd { color: var(--color-text-secondary); text-align: right; overflow-wrap: anywhere; }
 
-/* Tab bar */
-.tabs { display: flex; flex-wrap: wrap; border-bottom: var(--border-width-default) solid var(--color-border-subtle); }
+/* Tab bar: from the desktop breakpoint up. Below it a section's page shows Back to Settings and its title instead. */
+.tabs { display: none; flex-wrap: wrap; border-bottom: var(--border-width-default) solid var(--color-border-subtle); }
+@media (min-width: 48rem) {
+  .tabs { display: flex; }
+  .back--narrow { display: none; }
+  /* The section's title stays the page's h1 for assistive technology; the tab bar shows it. */
+  .page-title--section { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+}
 .tabs a {
   display: inline-flex; align-items: center; min-height: var(--size-control); padding: 0 var(--space-3);
   margin-bottom: calc(-1 * var(--border-width-default)); border-bottom: var(--border-width-strong) solid transparent;
@@ -308,12 +327,22 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 /* Full-screen layer: confirmation, destructive, celebration. Each is its own page. */
 .layer {
   position: fixed; inset: 0; z-index: 1; overflow-y: auto;
-  display: flex; align-items: center; justify-content: center; padding: var(--space-6) var(--space-4);
+  display: flex; justify-content: center; padding: var(--space-6) var(--space-4);
   background: var(--layer-surface); backdrop-filter: blur(var(--layer-blur));
 }
-.layer-content { display: flex; flex-direction: column; gap: var(--space-6); width: 100%; max-width: var(--layer-column); text-align: center; }
+/* The layer takes the first focus so Tab starts inside it; the container itself is not a control. */
+.layer:focus, .layer:focus-visible { outline: none; box-shadow: none; border-radius: 0; }
+/* Centred with auto margins, so a layer taller than the screen (large text) scrolls from its top. */
+.layer-content { display: flex; flex-direction: column; gap: var(--space-6); width: 100%; max-width: var(--layer-column); margin-block: auto; text-align: center; }
 .layer-content .page-title { font: var(--text-heading-m); letter-spacing: var(--text-heading-m-tracking); }
+/* The layer's body sits 12 px under its title, as in the frames; the actions 24 px below. */
+.layer-text { display: flex; flex-direction: column; gap: var(--space-3); }
 .layer-actions { display: flex; flex-direction: column; gap: var(--space-3); }
+/* A confirmation that needs a checkbox (F8) carries it in its form, centred above the button. */
+.layer-actions form { display: flex; flex-direction: column; gap: var(--space-3); }
+.layer-actions .choice, .layer-actions .choice-field { align-self: center; text-align: left; }
+/* A checkbox with its error below it (F8 refused without the box ticked). */
+.choice-field { display: flex; flex-direction: column; gap: var(--space-2); }
 .layer-image { width: calc(8 * var(--space-6) + var(--space-2)); height: auto; margin-inline: auto; }
 
 /* FAQ */

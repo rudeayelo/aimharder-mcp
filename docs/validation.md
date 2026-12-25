@@ -1609,3 +1609,39 @@ Invitation, verification and recovery emails now go out as HTML and plain text, 
 
 - Rendering in real clients (Gmail, Outlook, Apple Mail), including forced dark inversion, waits for a deployment the maintainer approves.
 - The support address shown in every email receives no mail until [#116](https://github.com/rudeayelo/aimharder-mcp/issues/116).
+
+## Account settings (#172, 2026-12-25)
+
+Settings › Account shows the profile and sign-in methods. It changes the portal password ([#155](https://github.com/rudeayelo/aimharder-mcp/issues/155)), adds one to a Google-created account, links and unlinks Google ([#156](https://github.com/rudeayelo/aimharder-mcp/issues/156)), asks for a fresh sign-in when a task needs one, and confirms account deletion. See [account sign-in methods and password change](adr/2026-12-25-account-sign-in-methods-and-password-change.md). Nothing was deployed, and no request reached AimHarder, Google, Resend or a production host. Google's token endpoint and Resend are synthetic.
+
+### Local evidence
+
+- `hosted/tests/account-settings.test.ts` exercises the Worker boundary with real workerd, D1 and Better Auth:
+  - Changing the password: a wrong current password and a too-short new one change nothing. A correct change keeps this browser signed in and signs the other device out. Afterwards the old password fails and the new one works. An AI app authorized before the change still lists the MCP tools with its access token and renews with its refresh token; the check failed when the change was made to revoke the grant. The account page is `no-store`.
+  - Change-password failures: an overlong current password is reported on the current-password field. A D1 trigger makes this browser's replacement session fail after the new password was written. The page then says the change is not confirmed and offers Sign in and recovery, and the new password signs in.
+  - A Google-created account has no change form. With a session older than five minutes, adding a password offers only **Continue with Google**, and the form's POST is refused with 403. Coming back from Google lands on the add-password form and adds nothing by itself. Coming back as another participant's Google account ends on that account's Account page. A short password and a JSON `null` body are refused with 400 (`null` gave 500 before). Success shows the banner and the Unlink action.
+  - Linking with a stale session asks for the portal password. That prompt keeps its own page (`/account/link-google`) for Language and Theme. A wrong password is 401, and the right one returns to Account without linking. Another participant's valid login on the unlink prompt ends on that participant's Account page, never on the confirmation. Unlinking with a stale session asks for the password and then returns to the confirmation with both methods still present. After the confirmed unlink, Google sign-in with the same Google account answers `account_not_linked` with no session, the password still works, and an AI app authorized before still works.
+  - The last-method rule:
+    - Unlinking the credential method directly through `/api/auth/unlink-account` is refused with 403. With the hook removed this step failed (`expected 200 to be 403`).
+    - A burst of a form unlink, an API Google unlink and an API credential unlink leaves the credential method.
+    - A Google-only account cannot unlink Google.
+    - A concurrent password add and unlink ends with a working password.
+    - A stale API or form unlink is refused.
+- `hosted/tests/account-deletion.test.ts`:
+  - The confirmation page requires its checkbox: without it the page comes back with 400 and the error on the checkbox.
+  - After a real restoration, the recovery marker does not count as a password. Account offers no Unlink and links to recovery, the unlink endpoint answers 403, and Google sign-in and email recovery still work.
+  - Confirming shows the signed-out «Account deleted» page.
+  - A cleanup interruption answers the signed-out «Your account is being deleted» page with 503 and no tabs.
+  - The JSON route keeps its explanatory 400 when unconfirmed (not the browser dialog), its 204 and its exact 503 body.
+  - The deletion order and its existing assertions are unchanged. Unlinking the credential method through the API is now refused, so the restore fixture removes that row directly in D1.
+- `hosted/tests/portal-ui.test.ts` asserts the CSP of the change-password page (self only) and the delete page (Google allowed as a form target). `hosted/tests/portal-browser.test.ts` adds the account, change-password and delete pages to the contrast check. It adds the signed-in account page to the focus check, and the account and change-password pages to the 200% text check at 320px in Spanish. It checks Settings headers at 375px and 1440px for Account, AI apps and Change password:
+    - On a phone: Back to Settings and the title, with no tab bar.
+    - On a wide screen: the tab bar, with the title for assistive technology only.
+    - A page inside a section shows only its own Back.
+    - There is one h1 in both sizes. The check failed against the previous stylesheet.
+
+  On the unlink and delete confirmations, focus starts inside the layer and Tab never leaves it. Without `inert`, Tab reached the logo.
+
+  A gallery check at 375px measures what the frames draw: row names are regular on a single line with a value or an action and medium when the row navigates or has a second line, a navigating row and an action row are 64px, the action button ends 16px from the edge, separators start 16px in, and the text under a page title or a layer title sits 8px and 12px below it. It failed against the previous stylesheet.
+- Screenshots of E3, E4, E5, E6, the change-password states and F8–F10 were taken with the system Chromium in English Light and Dark and in Spanish Light, at desktop and mobile widths, plus 200% text. They were compared by eye with the design frames. Doing so found and fixed three defects: the confirmation layer covered only the settings column on desktop, a row title split «Google» at 200% text, and a tall layer was cut off at its top.
+- Known limit, not tested: a sign-in with the old password that is already in flight during a change can finish after it (see the decision).
