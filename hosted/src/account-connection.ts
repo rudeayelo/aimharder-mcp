@@ -10,7 +10,7 @@ import { classQuerySchema } from '../../src/classes.js';
 import { bookingCancellationQuerySchema, lateCancellationExecutionSchema, bookingCreationQuerySchema, bookingExecutionSchema } from '../../src/booking-preparation.js';
 import { publicationQuerySchema, publicationExecutionSchema } from '../../src/activity-publication.js';
 import { ActivityNotAllowed, requireActivityPermission } from './activity-policy.js';
-import { activityNotAllowed } from './chat-texts.js';
+import { activityNotAllowedMessage } from './chat-texts.js';
 import { activityDeletionQuerySchema, activityDeletionExecutionSchema } from '../../src/activity-deletion.js';
 import { AccountActionCoordinator } from './action-coordination.js';
 import { AimHarderError } from '../../src/errors.js';
@@ -301,7 +301,7 @@ export class AccountConnection {
       return Response.json({ status: 'connected', ...context });
     } catch (error) {
       // A role rule of this service, not an AimHarder denial: the account's sign-in is fine.
-      if (error instanceof ActivityNotAllowed) return Response.json({ status: 'unavailable', error: { code: error.code, message: activityNotAllowed(error.feature) } }, { status: 403 });
+      if (error instanceof ActivityNotAllowed) return Response.json({ status: 'unavailable', error: { code: error.code, message: activityNotAllowedMessage(error.feature) } }, { status: 403 });
       const safe = safeError(error);
       if (safe.code === 'INVALID_CONFIGURATION' || safe.code === 'INVALID_TIME_ZONE_CONFIGURATION') return Response.json({ status: 'invalid-settings', error: safe }, { status: 400 });
       return Response.json({ status: ['AUTHENTICATION_FAILED', 'IDENTITY_MISMATCH', 'SESSION_EXPIRED', 'ACCESS_RESTRICTED'].includes(safe.code) ? 'authentication-required' : 'unavailable', error: safe }, { status: 503 });

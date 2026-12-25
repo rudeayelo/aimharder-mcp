@@ -2,6 +2,16 @@
 
 Retired host note (2026-11-25): `ahmcp.link` in entries dated before this note is the retired host, kept as it was observed or decided at the time. The service moves to `askharder.com`, with the isolated test environment at `pilot-test.askharder.com`, in [#142](https://github.com/rudeayelo/aimharder-mcp/issues/142). There is no redirect, and the old hosts are removed once the switch is verified.
 
+## Hosted chat texts (#115, 2026-12-25)
+
+[Issue #115](https://github.com/rudeayelo/aimharder-mcp/issues/115) implements the [hosted chat texts decision](adr/2026-12-25-hosted-chat-texts.md). Root typecheck, build, the full fixture suite and the packaged-install check pass; the local server's texts and tests are unchanged.
+
+`hosted/tests/chat-texts.test.ts` runs through the real Worker, OAuth, SDK HTTP MCP, D1 and Durable Objects with synthetic AimHarder responses. It checks meaning, not sentences: a participant without a connection gets `not-connected` with the address of Settings › AimHarder connection; a sign-in AimHarder no longer accepts gets `AUTHENTICATION_FAILED` with that address and no restart advice; a new membership without a default gym gets `DEFAULT_GYM_REQUIRED` with that address and no `AIMHARDER_…` variable; an AimHarder failure gets `REQUEST_FAILED`, no page and a suggestion to try later. Account context, class sessions and a booking preview carry no zone notice while `timeZone` and `timeZoneStatus` stay `Europe/Madrid` and `assumed`. A booking whose gym changed after preparation returns `stale` with no write and a notice without zone talk. A `user` role preparing a publication gets `ACCESS_RESTRICTED`, not `authentication-required`, and no «AimHarder denied» text; the existing publication test that disables the role during the final guard now checks the same. Tool descriptions mention no zone and keep «not attendance or booking eligibility», the late credit-loss confirmation and the mandatory full preview.
+
+The full hosted suite passes except `tests/mcp-auth.test.ts`, which cannot listen on port 9999 on the development machine and is checked in CI.
+
+Not verified here: deployment and real ChatGPT or Hermes clients showing these texts.
+
 ## Hosted Madrid zone policy (#108, 2026-12-25)
 
 [Issue #108](https://github.com/rudeayelo/aimharder-mcp/issues/108) implements the [hosted Madrid provenance and action policy](adr/2026-10-28-hosted-frontend-madrid-time-zone.md#provenance-and-action-policy-2026-12-25-108). Root typecheck, build, the full fixture suite and the packaged-install check pass. Existing local tests are unchanged: the local server still refuses booking, cancellation and publication preparation without a configured zone. One shared-client test was added: with the hosted option on, a kept booking preparation returns `stale` with no write after its zone changes, and also after only its provenance changes. Hosted typecheck and build pass.

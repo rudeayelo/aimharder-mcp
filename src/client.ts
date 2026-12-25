@@ -227,7 +227,7 @@ export class AimHarderClient {
       const target = preview.target;
       const base = { action: 'create' as const, gym, target };
       if (boxId !== entry.boxId || !this.#sameActionZone(gym, preview.gym) || gym.name !== preview.gym.name) {
-        return { ...base, status: 'stale' as const, observedState: 'unknown' as const, notices: [this.#zoneNotice('Account, gym, or confirmed time zone changed. No booking request was sent.', 'The account or gym changed after preparation. No booking request was sent.')] };
+        return { ...base, status: 'stale' as const, observedState: 'unknown' as const, notices: [this.#zoneNotice('Account, gym, or confirmed time zone changed. No booking request was sent.', 'The account, gym or gym settings changed after preparation. No booking request was sent.')] };
       }
       const before = bookingCandidates(await this.#request({ kind: 'classes', gymId: gym.id, boxId, date: target.date }), gym.id, target.date, gym.timeZone, target);
       if (before.length !== 1 || before[0]!.sourceId !== entry.sourceId || before[0]!.eligibility !== 'offered') {
@@ -379,7 +379,7 @@ export class AimHarderClient {
       const base = { action: 'cancel' as const, gym, target, credit: preview.credit };
       if (boxId !== entry.boxId || !this.#sameActionZone(gym, preview.gym) || gym.name !== preview.gym.name) {
         return { ...base, status: 'stale' as const, observedState: 'unknown' as const,
-          notices: [this.#zoneNotice('Account, gym, or confirmed time zone changed. No cancellation request was sent.', 'The account or gym changed after preparation. No cancellation request was sent.')] };
+          notices: [this.#zoneNotice('Account, gym, or confirmed time zone changed. No cancellation request was sent.', 'The account, gym or gym settings changed after preparation. No cancellation request was sent.')] };
       }
       const before = cancellationCandidates(await this.#request({ kind: 'classes', gymId: gym.id, boxId, date: target.date }), gym.id, target.date, gym.timeZone!, target);
       if (before.length !== 1 || before[0]!.reservationId !== entry.reservationId || before[0]!.eligibility !== 'offered') {
@@ -642,7 +642,7 @@ export class AimHarderClient {
         responseStatus: 'not-sent' as const, observedState: 'unreadable' as const, notices: [notice] });
       if (!this.#sameActionZone(gym, preview.gym)
         || gym.name !== preview.gym.name || boxId !== stored.boxId)
-        return stale(this.#zoneNotice('The account, gym, membership, or confirmed time zone changed. No DELETE was sent.', 'The account, gym or membership changed after preparation. No DELETE was sent.'));
+        return stale(this.#zoneNotice('The account, gym, membership, or confirmed time zone changed. No DELETE was sent.', 'The account, gym, membership or gym settings changed after preparation. No DELETE was sent.'));
       const month = preview.target.date.slice(0, 7);
       try {
         const calendar = parseActivityCalendar(await this.#request({ kind: 'activity-calendar', month }), month);
@@ -932,7 +932,7 @@ export class AimHarderClient {
       if (!stored) throw new AimHarderError('ACTIVITY_REFERENCE_INVALID');
       const preview = stored.preview;
       if (boxId !== stored.boxId || !this.#sameActionZone(gym, preview.gym))
-        return { status: 'stale' as const, preview, notices: [this.#zoneNotice('Account, gym, membership, or confirmed zone changed. No activity write was sent.', 'The account, gym or membership changed after preparation. No activity write was sent.')] };
+        return { status: 'stale' as const, preview, notices: [this.#zoneNotice('Account, gym, membership, or confirmed zone changed. No activity write was sent.', 'The account, gym, membership or gym settings changed after preparation. No activity write was sent.')] };
       let source: { workout: Workout; copy: CopySource; audience: PublicationAudience } | null;
       try { source = (await this.#readPublicationSource(gym, boxId, stored.query.sourceActivityId)).source; }
       catch { return { status: 'stale' as const, preview, notices: ['The source or account audience could not be reverified. No activity write was sent.'] }; }

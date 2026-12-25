@@ -52,20 +52,15 @@ async function token(cookie: string) {
   return (await response.json() as { access_token: string }).access_token;
 }
 type ToolResult = { isError?: boolean; structuredContent?: Record<string, unknown>; content: Array<{ type: string; text: string }> };
-async function call(name: string, args: Record<string, unknown> = {}) {
+async function withClient<T>(use: (client: Client) => Promise<T>) {
   const client = new Client({ name: 'synthetic-chat-texts', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
   try {
     await client.connect(new StreamableHTTPClientTransport(new URL(origin + '/mcp'), { requestInit: { headers: { authorization: `Bearer ${await token(participant())}` } } }));
-    return await client.callTool({ name, arguments: args }) as ToolResult;
+    return await use(client);
   } finally { await client.close(); }
 }
-async function tools() {
-  const client = new Client({ name: 'synthetic-chat-texts', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
-  try {
-    await client.connect(new StreamableHTTPClientTransport(new URL(origin + '/mcp'), { requestInit: { headers: { authorization: `Bearer ${await token(participant())}` } } }));
-    return (await client.listTools()).tools;
-  } finally { await client.close(); }
-}
+const call = (name: string, args: Record<string, unknown> = {}) => withClient(client => client.callTool({ name, arguments: args }) as Promise<ToolResult>);
+const tools = () => withClient(async client => (await client.listTools()).tools);
 /** The JSON object a chat client shows for a failed tool call. */
 function failure(result: ToolResult) {
   expect(result.isError).toBe(true);
@@ -165,7 +160,7 @@ test('each connection problem names the portal page that fixes it, never local s
   } finally { gyms.pop(); }
 });
 
-test('a role that may not post workouts reads as a service rule, not an AimHarder denial', async () => {
+test('a role that may not publish activity entries reads as a service rule, not an AimHarder denial', async () => {
   await connect();
   const denied = failure(await call('prepare_activity_publication', { sourceActivityId: 1, activityDate: '2026-10-25', blockResults: [{ blockIndex: 0, kind: 'rounds', value: 5 }] }));
   expect(denied.error?.code).toBe('ACCESS_RESTRICTED');
