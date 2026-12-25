@@ -4,16 +4,17 @@
 
 ## Administration boundary
 
-An active, verified administrator can open **Manage participants** from the portal. The list shows at most 100 admitted participants, with name, portal email, role, active/suspended status and whether encrypted AimHarder configuration is saved. `configured` is configuration presence, not verified upstream health. Listing never decrypts a connection or contacts AimHarder. It exposes no gym, sporting data, password, token, diagnostic, impersonation action, role editor or per-user feature switch. Activity policy remains role-based and separate.
+An active, verified administrator opens **Administration › Participants** from Settings (see [administration pages](adr/2026-12-25-administration-pages.md)). The way in is rendered only for administrators, and every administration route checks the role again. The list shows at most 100 admitted participants, in Active and Suspended groups, with name, portal email, role, active/suspended status and whether encrypted AimHarder configuration is saved. `configured` is configuration presence, not verified upstream health. Listing never decrypts a connection or contacts AimHarder. It exposes no gym, sporting data, password, token, diagnostic, impersonation action, role editor or per-user feature switch. Activity policy remains role-based and separate.
 
-The administrator can suspend or reactivate another participant. Suspending the current administrator is refused to avoid locking out the only owner. Ordinary users and anonymous callers cannot list or change participants. All state changes require a same-origin POST and current active administrator admission. Browser forms and JSON callers use the same implementation.
+The administrator can suspend or reactivate another participant. Each action opens a confirmation layer first (`?suspend=<id>` or `?reactivate=<id>` on the list); its button is the POST and Cancel is a link back. The administrator's own row («(You)») has no action, and the server still refuses a suspension or reactivation of oneself (HTTP 409, «You can't suspend or reactivate your own access.»), so the only owner cannot lock themselves out. When another administrator already made the change, the transition changes nothing and the page says **Nothing changed** with the list as it is now (HTTP 409). When more than 100 participants exist, the page says it shows the first 100. Ordinary users and anonymous callers cannot list or change participants. All state changes require a same-origin POST and current active administrator admission. Browser forms and JSON callers use the same implementation.
 
 | Route | Behavior |
 | --- | --- |
-| `GET /admin/participants` | Minimal list with suspend/reactivate browser controls |
+| `GET /admin` | Administration index (mobile); desktop opens Invitations |
+| `GET /admin/participants` | Minimal list with suspend/reactivate browser controls; `?suspend=<id>` / `?reactivate=<id>` show the confirmation |
 | `GET /api/portal/participants` | Same minimal projection under `participants` |
-| `POST /portal/participants/:userId/suspend` | Browser transition; redirect to the list |
-| `POST /portal/participants/:userId/reactivate` | Browser transition; redirect to the list |
+| `POST /portal/participants/:userId/suspend` | Browser transition; 303 to the list on change; 409 page with «Nothing changed» or the self refusal |
+| `POST /portal/participants/:userId/reactivate` | Browser transition; same answers as suspend |
 | `POST /api/portal/participants/:userId/suspend` | API transition; 204 on change, 409 for unavailable/current state |
 | `POST /api/portal/participants/:userId/reactivate` | API transition; 204 on change, 409 for unavailable/current state |
 

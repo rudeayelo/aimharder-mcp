@@ -7,14 +7,14 @@ import { AimHarderClient } from '../../src/client.js';
 import { gymIdSchema, type Configuration } from '../../src/config.js';
 import { safeError } from '../../src/errors.js';
 import { createAuth, type HostedEnvironment } from './auth.js';
-import { handleActivityPolicy } from './activity-policy.js';
+import { handleAdministration } from './administration.js';
 import {maintainDeletedAccounts} from './recovery-maintenance.js';
 import { handleAccountDeletion } from './account-deletion.js';
 import { acquireRecoveryLease, releaseRecoveryLease } from './recovery-authority.js';
 import { handleIdentity } from './identity.js';
 import { handlePortal } from './portal.js';
 import { handleParticipants } from './participants.js';
-import { handleInvitations, handleInvitationsPage } from './invitations.js';
+import { handleInvitations } from './invitations.js';
 import { handlePreferences } from './ui/preferences.js';
 import { somethingWentWrong } from './ui/shell.js';
 import { pageArea } from './pages.js';
@@ -55,7 +55,7 @@ async function dispatchHostedRequest(
     const session = await auth.api.getSession({ headers: request.headers });
     if (session && !await participant(env, session.user.id)) return Response.json({ message: 'Portal access is unavailable.' }, { status: 403, headers: { 'cache-control': 'no-store' } });
   }
-  if (new URL(request.url).pathname !== '/mcp') return await handleAccountDeletion(request, env, auth) ?? await handleParticipants(request, env, auth) ?? await handleActivityPolicy(request, env, auth) ?? await handleAimHarderSettings(request, env, auth) ?? await handleConnections(request, env, auth) ?? await handleIdentity(request, env, auth) ?? await handleInvitations(request, env, auth) ?? await handleInvitationsPage(request, env, auth) ?? await handlePortal(request, env, auth) ?? auth.handler(request);
+  if (new URL(request.url).pathname !== '/mcp') return await handleAccountDeletion(request, env, auth) ?? await handleParticipants(request, env, auth) ?? await handleAdministration(request, env, auth) ?? await handleAimHarderSettings(request, env, auth) ?? await handleConnections(request, env, auth) ?? await handleIdentity(request, env, auth) ?? await handleInvitations(request, env, auth) ?? await handlePortal(request, env, auth) ?? auth.handler(request);
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
   return requireMcpAuth(
     auth,

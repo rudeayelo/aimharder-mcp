@@ -30,9 +30,10 @@ export const portalPages: Readonly<Record<string, PageArea>> = {
   '/aimharder/disconnect': 'settings',
   '/connections': 'settings',
   '/connect-clients': 'settings',
+  '/admin': 'settings',
   '/admin/invitations': 'settings',
   '/admin/participants': 'settings',
-  '/admin/activity-access': 'settings',
+  '/admin/permissions': 'settings',
 };
 
 /** Browser forms that belong to signing in; every other `/portal/*` form is a Settings form. */

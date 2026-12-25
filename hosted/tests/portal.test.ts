@@ -79,7 +79,7 @@ test('the invited owner verifies email before password sign-in, through maintain
   expect(signIn.status).toBe(200);
   adminCookie = cookies(signIn);
   const pageAfter = await worker.dispatchFetch(origin + '/', { headers: { cookie: adminCookie } });
-  expect(await pageAfter.text()).toContain('Manage invitations');
+  expect(await pageAfter.text()).toContain('href="/admin"');
 });
 
 async function issueInvitation(email: string) {
@@ -106,7 +106,7 @@ test('only the administrator issues, lists and revokes email-bound invitations; 
   expect(signIn.status).toBe(200);
   const memberCookie = cookies(signIn);
   const home = await worker.dispatchFetch(origin + '/', { headers: { cookie: memberCookie } });
-  expect(await home.text()).not.toContain('Manage invitations');
+  expect(await home.text()).not.toContain('/admin');
   expect((await post('/api/portal/invitations', { email: 'other@example.invalid' }, { cookie: memberCookie })).status).toBe(403);
   const list = await worker.dispatchFetch(origin + '/api/portal/invitations', { headers: { cookie: adminCookie } });
   const text = await list.text();

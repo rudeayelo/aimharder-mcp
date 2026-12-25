@@ -1662,3 +1662,36 @@ The connection tab and its sub-pages follow the redesign: settings (E7), choose 
 - No real AimHarder account was used; the states come from synthetic responses.
 - An unexpected internal error is reported with the code `REQUEST_FAILED`, the same as a failed AimHarder request, so it shows «AimHarder isn't responding».
 - The deployed Worker serves the previous connection page until an operator deploys this build.
+
+
+## Administration (#114, 2026-12-25)
+
+Administration now has a way in from Settings for administrators only, an index on mobile, and Invitations, Participants and Permissions pages with a confirmation before revoke, suspend and reactivate. See [administration pages](adr/2026-12-25-administration-pages.md) and the [role-access amendment](adr/2026-10-19-hosted-activity-role-access.md#amendment-2026-12-25-114). Nothing was deployed; there was no request to AimHarder, Google, Resend or a production host. Mail is a synthetic Resend endpoint inside the test.
+
+### Local evidence
+
+- `hosted/tests/administration.test.ts`, at the Worker boundary with real Better Auth sessions and D1 in the local runtime:
+  - The way in is rendered only for administrators. A participant gets the 403 «No access» page on every administration page and form, and a signed-out request is sent to `/sign-in`. `/admin/activity-access` redirects to `/admin/permissions`.
+  - Invitations: sent (201), invalid address (400), already a participant (409), not delivered (503, the invitation revoked and the page saying so), and email delivery unavailable (503, from a runtime without mail bindings). The typed address is kept after every failure. A cross-origin form is refused.
+  - The revoke confirmation; a revoke after another administrator revoked it, or after the invitation was accepted, answers «can't be revoked» (409); a stale confirmation link says the same.
+  - Participants: the own row has no action, and a forged POST for oneself is refused (409). The suspend and reactivate confirmations work, and a change another administrator made first answers «Nothing changed» (409) with the list as it is now. The JSON answers of `/api/portal/invitations` and `/api/portal/participants` are asserted unchanged.
+  - Permissions: the page shows the stored values after saving. Six malformed forms (a missing switch, a repeated one, an unknown field, a value other than `on`, no declaration, a wrong declaration) answer 400 and leave the policy unchanged.
+  - Atomicity: a synthetic D1 trigger aborts the second statement of the batch, and the page answers 503 with nothing stored. With the batch replaced by two sequential writes, this check failed, as intended.
+  - The 100-row limit lines appear for invitations and participants, and a failing list read shows «This page didn't load» (500).
+  - The tests failed first for the expected reasons, before the module existed.
+- `hosted/tests/activity-publication.test.ts`, `activity-deletion.test.ts` and `account-deletion.test.ts` now change the policy through the four-switch form (`hosted/tests/permissions-form.ts`). Their enforcement assertions on tokens, prepared references and dispatch are unchanged and pass.
+- `hosted/tests/administration-browser.test.ts`, with the system Chromium through `playwright-core`:
+  - Tab reaches every control of Invitations and Permissions in reading order, each with a visible focus indicator.
+  - A pressed form button shows its Loading state until the next page arrives, and a second press sends no second POST.
+  - `hosted/tests/portal-browser.test.ts` now also runs its contrast check (Light and Dark) and its 200%-text check at 320px (no sideways scrolling, nothing clipped) on the five administration pages. The 200% check led to one change: an action row moves its button under the text when the text would be narrower than 10rem.
+- On the final code:
+  - Root `pnpm typecheck`, `pnpm test` (21 files, 578 tests), `pnpm build` and `pnpm test:package` passed.
+  - Hosted `pnpm typecheck` and `pnpm build` passed.
+  - `pnpm exec vitest run --no-file-parallelism --testTimeout=30000`, inside `unshare -rn` with loopback up, passed 24 files: 266 tests, with 2 skipped (the opt-in screenshot runs).
+
+### Not verified here
+
+- Screenshots of every state next to its Round 8 frame were compared by eye; they are review evidence, not a pixel test.
+- In the screenshot run, the test router follows a form's 303 itself, because Chromium does not route the request that follows a fulfilled redirect. The redirect is asserted at the HTTP boundary instead.
+- The Empty frame of Invitations cannot be reached in a working deployment (see the ADR).
+- No real administrator used these pages on a deployed Worker.

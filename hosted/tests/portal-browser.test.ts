@@ -12,6 +12,7 @@ import { buildWorker } from '../build.mjs';
 import { initializeTestRecovery } from './recovery-fixture.js';
 import { brand } from '../src/brand.js';
 import { focusWalk, lowContrast, overflowProblems } from './browser-checks.js';
+import { seedAdministration } from './administration-seed.js';
 
 const origin = 'http://localhost:8787';
 const shots = process.env.PORTAL_SCREENSHOTS;
@@ -38,6 +39,7 @@ beforeAll(async () => {
   await worker.dispatchFetch(`${origin}/__fixture`);
   const signIn = await worker.dispatchFetch(`${origin}/api/auth/sign-in/email`, { method: 'POST', headers: { origin, 'content-type': 'application/json' },
     body: JSON.stringify({ email: 'participant@example.invalid', password: 'synthetic-portal-password' }) });
+  await seedAdministration(database);
   session = signIn.headers.getSetCookie().map(cookie => { const [name, ...value] = cookie.split(';')[0]!.split('='); return { name: name!, value: value.join('=') }; });
   browser = await chromium.launch({ executablePath });
   if (shots) await mkdir(shots, { recursive: true });
@@ -75,9 +77,11 @@ async function open(path: string, options: Options = {}): Promise<{ page: Page; 
 }
 
 const pages = ['/sign-in', '/faq', '/__something-went-wrong', '/gallery'];
+/** Administration pages, seen by the fixture participant as an administrator; the last one is a confirmation layer. */
+const administrationPages = ['/admin', '/admin/invitations', '/admin/participants', '/admin/permissions', '/admin/participants?suspend=other-participant'];
 
 test('text meets WCAG AA contrast on every page and component, in Light and Dark', async () => {
-  for (const theme of ['light', 'dark'] as const) for (const path of [...pages, '/account', '/account/change-password', '/account/delete']) {
+  for (const theme of ['light', 'dark'] as const) for (const path of [...pages, '/account', '/account/change-password', '/account/delete', ...administrationPages]) {
     const { page, context } = await open(path, { theme, signedIn: true });
     await page.evaluate(() => { for (const details of document.querySelectorAll('details')) details.open = true; });
     expect(await lowContrast(page), `${theme} ${path}`).toEqual([]);
@@ -175,8 +179,8 @@ test('a confirmation layer keeps the keyboard inside it: the page beneath is ine
 }, 120_000);
 
 test('200% text on a 320px phone keeps every page readable: no sideways scrolling, no clipped controls', async () => {
-  for (const path of [...pages, '/account', '/account/change-password']) {
-    const { page, context } = await open(path, { width: 320, textScale: 2, locale: 'es', signedIn: path.startsWith('/account') });
+  for (const path of [...pages, '/account', '/account/change-password', ...administrationPages]) {
+    const { page, context } = await open(path, { width: 320, textScale: 2, locale: 'es', signedIn: path.startsWith('/account') || path.startsWith('/admin') });
     expect(await page.evaluate(() => getComputedStyle(document.body).fontSize), path).toBe('32px');
     const problems = await overflowProblems(page);
     expect(problems, path).toEqual([]);

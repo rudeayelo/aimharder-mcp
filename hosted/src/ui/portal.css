@@ -400,11 +400,12 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 }
 .theme-toggle button:hover { background: var(--color-surface-hover); }
 
-/* Tables on administration pages */
-.table-scroll { overflow-x: auto; }
-.table { width: 100%; border-collapse: collapse; font: var(--text-body-s); }
-.table th { font: var(--text-label-s); text-align: left; color: var(--color-text-secondary); }
-.table th, .table td { padding: var(--space-3); border-bottom: var(--border-width-default) solid var(--color-border-subtle); vertical-align: top; overflow-wrap: anywhere; }
+/* Responsive parts of a page: administration pages show their section title and Back to the index on narrow screens, and Administration with its tabs on wide ones. */
+.actions-end { display: flex; justify-content: flex-end; }
+/* A page under a confirmation layer keeps its layout; the layer carries the h1. */
+.covered { display: contents; }
+@media (width < 48rem) { .wide-only, .tabs--wide { display: none; } }
+@media (min-width: 48rem) { .narrow-only { display: none; } }
 
 /* Gallery (development only) */
 .gallery-section { display: flex; flex-direction: column; gap: var(--space-4); padding-block: var(--space-6); border-top: var(--border-width-default) solid var(--color-border-subtle); }

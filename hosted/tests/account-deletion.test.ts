@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { buildWorker } from '../build.mjs';
+import { savePermission } from './permissions-form.js';
 const origin = 'http://localhost:8805';
 const syntheticKey = Buffer.alloc(32, 17).toString('base64');
 let worker: Miniflare;
@@ -323,7 +324,7 @@ test('restore preserves later suspension and role policy while discarding a disc
  const snapshot=await backupFixture();
  expect((await post('/api/portal/aimharder/disconnect',{},b())).status).toBe(200);
  expect((await post('/api/portal/participants/other-participant/suspend',{},a())).status).toBe(204);
- const policy=await worker.dispatchFetch(origin+'/portal/activity-access',{method:'POST',headers:{origin,cookie:a(),'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({role:'user',feature:'publication',enabled:'0'}).toString(),redirect:'manual'});expect(policy.status).toBe(303);
+ const policy=await savePermission((url,init)=>worker.dispatchFetch(url,init),origin,a(),'user','publication',false);expect(policy.status).toBe(200);
  expect((await worker.dispatchFetch(origin+'/__fixture/recovery/close')).status).toBe(200);expect((await worker.dispatchFetch(origin+'/__fixture/recovery/seal')).status).toBe(200);
  expect((await post('/__fixture/recovery/authorize',{bookmark:'synthetic-prior-access',targetAt:Date.now()-60000})).status).toBe(200);
  await restoreFixture(snapshot);expect((await worker.dispatchFetch(origin+'/__fixture/recovery/reconcile')).status).toBe(200);expect((await worker.dispatchFetch(origin+'/__fixture/recovery/open')).status).toBe(200);
@@ -332,7 +333,7 @@ test('restore preserves later suspension and role policy while discarding a disc
  const count=mail.length;expect((await post('/api/auth/request-password-reset',{email:'other@example.invalid',redirectTo:origin+'/reset-password'})).status).toBe(200);expect(mail.length).toBe(count);
  const admin=await freshB('participant@example.invalid');
  const participants=await worker.dispatchFetch(origin+'/api/portal/participants',{headers:{cookie:admin}});expect(await participants.json()).toMatchObject({participants:expect.arrayContaining([expect.objectContaining({userId:'other-participant',status:'suspended',connectionStatus:'not-connected'})])});
- const policyHtml=await worker.dispatchFetch(origin+'/admin/activity-access',{headers:{cookie:admin}}).then(r=>r.text());expect(policyHtml).toMatch(/user: Activity publication<\/span><span class="select"><select name="enabled"><option value="1">Enabled<\/option><option value="0" selected>/);
+ const policyHtml=await worker.dispatchFetch(origin+'/admin/permissions',{headers:{cookie:admin}}).then(r=>r.text());expect(policyHtml).toContain('name="user-publication" value="on">');
  expect((await post('/api/portal/participants/other-participant/reactivate',{},admin)).status).toBe(204);
  const fresh=await freshB();expect(JSON.stringify(await call(fresh,'get_account_context'))).toContain('not-connected');
 });

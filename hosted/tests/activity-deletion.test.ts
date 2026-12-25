@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { buildWorker } from '../build.mjs';
+import { savePermission } from './permissions-form.js';
 let telemetryMode: 'off'|'success'|'reject'|'timeout' = 'success';
 const telemetryEvents: Array<{trace_id:string;context:Record<string,unknown>}> = [];
 const telemetryWarnings: string[] = [];
@@ -157,12 +158,12 @@ test('admin deletes a pre-existing own entry after separate exact confirmation, 
 });
 
 async function policy(role:'admin'|'user',enabled:boolean){
- const response=await worker.dispatchFetch(origin+'/portal/activity-access',{method:'POST',headers:{origin,cookie:a(),'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({role,feature:'deletion',enabled:enabled?'1':'0'}).toString(),redirect:'manual'});
- expect(response.status).toBe(303);
+ const response=await savePermission((url,init)=>worker.dispatchFetch(url,init),origin,a(),role,'deletion',enabled);
+ expect(response.status).toBe(200);
 }
 test('deletion has an independent administrator control and enabling user permits its own pre-existing entry',async()=>{
- const page=await worker.dispatchFetch(origin+'/admin/activity-access',{headers:{cookie:a()}});expect(page.status).toBe(200);
- const html=await page.text();expect(html.match(/Activity deletion/g)).toHaveLength(2);expect(html.match(/Activity publication/g)).toHaveLength(2);
+ const page=await worker.dispatchFetch(origin+'/admin/permissions',{headers:{cookie:a()}});expect(page.status).toBe(200);
+ const html=await page.text();expect(html.match(/Delete workouts/g)).toHaveLength(2);expect(html.match(/Post workouts/g)).toHaveLength(2);
  removed=false;writes=[];synthetic=deletionSource;
  await policy('admin',false);expect((await call(a(),'prepare_activity_deletion',target)).isError).toBe(true);
  await policy('user',true);

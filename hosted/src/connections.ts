@@ -16,11 +16,12 @@ export async function handleConnections(request: Request, env: HostedEnvironment
   if (!revoke && !['/connect-clients', '/connections', '/api/portal/connections', '/consent', '/portal/oauth/consent'].includes(url.pathname)) return null;
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session) return Response.json({ error: 'Sign in to the portal.' }, { status: 401 });
-  if (!await participant(env, session.user.id)) return Response.json({ error: 'Portal access is unavailable.' }, { status: 403 });
+  const actor = await participant(env, session.user.id);
+  if (!actor) return Response.json({ error: 'Portal access is unavailable.' }, { status: 403 });
   const locale = preferencesOf(request).locale;
   const t = aiApps(locale);
   if (url.pathname === '/connect-clients' && request.method === 'GET') return page(request, {
-    title: t.connectClients, layout: 'settings', tab: 'ai-apps', scripts: ['copy.js'],
+    title: t.connectClients, layout: 'settings', tab: 'ai-apps', administrator: actor.role === 'admin', scripts: ['copy.js'],
     body: `${copyBlock({ label: t.serverUrl, value: `${env.BASE_URL}/mcp`, locale })}<div class="prose"><p>${t.operatorClient(code('openid profile offline_access mcp:access'))}</p><p>${escape(t.chatgpt)}</p><p>${t.hermes(code, brand.slug)}</p><p>${escape(t.consentReview)}</p><p>${t.refresh(`<a href="/connections">${escape(t.connectedClients)}</a>`)}</p></div>`,
   });
   if (revoke && request.method === 'POST') {
@@ -66,7 +67,7 @@ export async function handleConnections(request: Request, env: HostedEnvironment
     AND g.revocationGeneration=COALESCE((SELECT generation FROM portal_mcp_revocation r WHERE r.userId=g.userId AND r.clientId=g.clientId),0)
     GROUP BY c.clientId`).bind(session.user.id).all();
   if (url.pathname === '/connections') return page(request, {
-    title: t.connectedClients, layout: 'settings', tab: 'ai-apps',
+    title: t.connectedClients, layout: 'settings', tab: 'ai-apps', administrator: actor.role === 'admin',
     body: `<p>${escape(t.revokeIntro)}</p>${rows.results.length ? `<div class="group-body">${rows.results.map(item => actionRow({ title: String(item.name), actionHtml: `<form method="post" action="/portal/connections/${encodeURIComponent(String(item.clientId))}/revoke">${button({ label: t.revoke, tone: 'secondary', compact: true })}</form>` })).join('')}</div>` : `<p class="text-secondary">${escape(t.noClients)}</p>`}`,
   });
   return Response.json({ connections: rows.results }, { headers: { 'cache-control': 'no-store' } });

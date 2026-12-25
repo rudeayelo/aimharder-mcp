@@ -21,3 +21,7 @@ The [publication runbook](../hosted-activity-publication.md) records implementat
 The post-preparation check prevents a role disabled during source reads from receiving a usable preview/reference. The coordinator selects activity-specific invalid-reference errors for activity actions while retaining booking terminology for reservations.
 
 The independent deletion controls and own-entry execution/recovery are documented in the [deletion guide](../hosted-activity-deletion.md).
+
+## Amendment (2026-12-25, [#114](https://github.com/rudeayelo/aimharder-mcp/issues/114))
+
+The portal no longer saves one role and capability at a time. **Administration › Permissions** (`/admin/permissions`; `/admin/activity-access` redirects there) shows the four bits, publication and deletion for `user` and `admin`, and one Save writes all four in one D1 batch, which is one transaction: either every bit is stored or none is. The form declares its four switch names in a hidden field, so a missing switch is told apart from one that is off; a missing, repeated or unknown field rejects the whole form (HTTP 400) and stores nothing. After saving, the page reads the policy back and shows what was stored. The policy model, the enforcement points and the defaults above are unchanged.
