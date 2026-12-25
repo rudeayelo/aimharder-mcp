@@ -1698,6 +1698,7 @@ Administration now has a way in from Settings for administrators only, an index 
 - When the list or policy cannot be read after a known result (a sent invitation, a «Nothing changed», an incomplete permissions form), the page keeps the result, says that section didn't load and links to its GET page.
 - After a failed administration form (a cross-site form, or an exception the Worker answers with «Something went wrong»), Language and Theme return to that form's administration page.
 - After the rebase on `main`, the administration form sends the invitation email in the administrator's portal language like the JSON API (#171), and #171's language test now expects that form's 201 page instead of the old redirect.
+- The browser check of the Loading state no longer holds the form request in the test router. While Chromium waits for a held form request, scripts in that page do not answer, so the old check depended on timing and failed on CI (reproduced locally with CPU throttling). The check now cancels the first submission after `busy.js` has marked the button, asserts the spinner and that a second press is cancelled, then sends the form and expects exactly one POST. Removing either the spinner or the second-press guard from `busy.js` makes it fail.
 - These four new tests failed against the round 1 code for the expected reasons (200 instead of 403, the wrong reason, 500 instead of 201, `/aimharder` instead of `/admin/permissions`), and pass now.
 
 ### Not verified here

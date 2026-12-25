@@ -22,7 +22,6 @@ let noMail: Miniflare;
 let mailFails = false;
 let assetsDirectory = '';
 /** While set, form posts wait for it: the page shows its Loading state meanwhile. */
-let gate: Promise<void> | undefined;
 const sessions = new Map<Miniflare, { name: string; value: string }[]>();
 
 async function runtime(mail: boolean): Promise<Miniflare> {
@@ -70,7 +69,6 @@ async function open(path: string, options: Options = {}): Promise<{ page: Page; 
   const context = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 800 } });
   await context.route('**/*', async route => {
     const request = route.request();
-    if (request.method() === 'POST' && gate) await gate;
     const body = request.postDataBuffer();
     const sent = await request.allHeaders();
     let response = await worker.dispatchFetch(request.url(), { method: request.method(), headers: sent, redirect: 'manual', ...(body ? { body } : {}) });
@@ -99,22 +97,23 @@ async function open(path: string, options: Options = {}): Promise<{ page: Page; 
   return { page, context };
 }
 
-/** Waits for the Loading state, reading the page that is still shown while the next one is on the way. */
-async function busy(page: Page, selector: string) {
-  for (let attempt = 0; attempt < 100; attempt++) {
-    if (await page.evaluate(target => Boolean(document.querySelector(`${target}[aria-busy=true] .spinner`)), selector)) return;
-    await new Promise(resolve => setTimeout(resolve, 50));
-  }
-  throw new Error(`${selector} never showed its Loading state`);
-}
-
-/** Presses the button while its form waits, returns once the Loading state shows; `release` lets the form through. */
+/**
+ * Presses the button and returns with its Loading state on screen, before the
+ * form leaves the page: the first submission is cancelled after `busy.js` has
+ * marked it (Chromium does not paint or run scripts in a page whose form request
+ * is held, so the page is caught before that). `release` sends the form.
+ */
 async function pressAndHold(page: Page, selector: string) {
-  let release!: () => void;
-  gate = new Promise(resolve => { release = resolve; });
-  await page.click(selector, { noWaitAfter: true });
-  await busy(page, selector);
-  return async () => { const navigation = page.waitForNavigation(); release(); gate = undefined; await navigation; await page.evaluate(() => document.fonts.ready); };
+  await page.evaluate(target => {
+    const form = document.querySelector<HTMLButtonElement>(target)!.form!;
+    form.addEventListener('submit', event => event.preventDefault(), { once: true });
+  }, selector);
+  await page.click(selector);
+  await page.waitForSelector(`${selector}[aria-busy=true] .spinner`);
+  return async () => {
+    await Promise.all([page.waitForNavigation(), page.evaluate(target => document.querySelector<HTMLButtonElement>(target)!.form!.submit(), selector)]);
+    await page.evaluate(() => document.fonts.ready);
+  };
 }
 
 test('keyboard reaches every control of Invitations and Permissions in order, each with a visible focus indicator', async () => {
@@ -160,7 +159,14 @@ test('a pressed button shows its Loading state until the next page arrives, and 
   const posts: string[] = [];
   page.on('request', request => { if (request.method() === 'POST') posts.push(request.url()); });
   const release = await pressAndHold(page, '.actions-end button');
-  await page.evaluate(() => document.querySelector<HTMLButtonElement>('.actions-end button')!.click());
+  // A second press while the first is on its way is cancelled by the page.
+  expect(await page.evaluate(() => {
+    const form = document.querySelector<HTMLButtonElement>('.actions-end button')!.form!;
+    let cancelled = false;
+    form.addEventListener('submit', event => { cancelled = event.defaultPrevented; }, { once: true });
+    document.querySelector<HTMLButtonElement>('.actions-end button')!.click();
+    return cancelled;
+  })).toBe(true);
   if (shots) await page.screenshot({ path: `${shots}/h7-permissions-saving-mobile-en-light.png`, fullPage: true });
   await release();
   expect(posts).toHaveLength(1);
@@ -274,11 +280,9 @@ test.runIf(Boolean(shots))('screenshots of every administration state', async ()
   finally { await database.exec('DROP TRIGGER screenshot_policy_failure;'); }
   await shoot('h7-permissions-saving', '/admin/permissions', { steps: async page => {
     await page.click('input[name="user-publication"]');
-    gate = new Promise(() => {});
-    await page.click('.actions-end button', { noWaitAfter: true });
-    await busy(page, '.actions-end button');
+    await pressAndHold(page, '.actions-end button');
   } });
-  gate = undefined;
+
 
   // H9 Could not load, and the 100-row limit.
   await quiet.exec('ALTER TABLE portal_invitation RENAME TO synthetic_unavailable;');
