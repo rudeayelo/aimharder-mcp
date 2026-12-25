@@ -441,6 +441,10 @@ test('without a stored zone standard and late cancellations run under the assume
   const standard=await call(a(),'prepare_booking_cancellation',target);
   expect(standard.structuredContent).toMatchObject({status:'ready',gym:madrid});
   expect((await call(a(),'execute_booking_cancellation',{actionReference:standard.structuredContent!.actionReference,confirmed:true})).structuredContent).toMatchObject({status:'confirmed',gym:madrid});
+  // After a restart the used reference only reads the original account back under the same provenance.
+  await worker.dispose();await start();
+  expect((await call(a(),'execute_booking_cancellation',{actionReference:standard.structuredContent!.actionReference,confirmed:true})).structuredContent).toMatchObject({status:'confirmed',gym:madrid});
+  expect(writes).toEqual(['amhrdrauth=synthetic-a']);
   booked=new Set(['amhrdrauth=synthetic-a']);
   synthetic=async request=>{
    if(new URL(request.url).pathname==='/api/cancelBook'){

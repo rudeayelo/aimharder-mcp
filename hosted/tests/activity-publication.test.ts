@@ -7,6 +7,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { buildWorker } from '../build.mjs';
+import { createHash } from 'node:crypto';
+import { decryptActionFacts, encryptActionFacts } from '../src/vault.js';
 let telemetryMode: 'off'|'success'|'reject'|'timeout' = 'success';
 const telemetryEvents: Array<{trace_id:string;context:Record<string,unknown>}> = [];
 const telemetryWarnings: string[] = [];
@@ -490,4 +492,26 @@ test('without a stored zone a publication runs and is recovered after restart un
   const refused=await executePublication(stale.structuredContent!.actionReference as string);
   expect(refused.isError).toBe(true);expect(JSON.stringify(refused)).toContain('ACTIVITY_REFERENCE_INVALID');expect(publicationWrites).toBe(0);
  } finally { await save({'shared-gym':'Europe/Madrid'}); }
+});
+
+test('a publication journal written before provenance was recorded is read back as user-confirmed after restart without reposting',async()=>{
+ await worker.dispose();await start();resetPublication();
+ const prepared=await preparePublication();
+ expect(prepared.structuredContent).toMatchObject({status:'ready',gym:{timeZone:'Europe/Madrid',timeZoneStatus:'user-confirmed'}});
+ const reference=prepared.structuredContent!.actionReference as string;
+ expect((await executePublication(reference)).structuredContent?.status).toBe('confirmed');
+ // Rewrite the journal entry the way the previous release wrote it: no timeZoneStatus.
+ const db=await worker.getD1Database('AUTH_DB');
+ const referenceDigest=createHash('sha256').update(reference).digest('hex');
+ const row=await db.prepare('SELECT userId,revision,action,facts FROM portal_action_journal WHERE referenceDigest=?').bind(referenceDigest).first<{userId:string;revision:string;action:string;facts:string}>();
+ if(!row)throw new Error('Missing synthetic publication journal');
+ const vault={VAULT_KEYS:JSON.stringify({first:syntheticKey}),VAULT_ACTIVE_KEY_ID:'first'};
+ const purpose=row.action+':'+referenceDigest;
+ const facts=await decryptActionFacts(vault,row.userId,row.revision,purpose,row.facts) as Record<string,unknown>;
+ expect(facts.timeZoneStatus).toBe('user-confirmed');
+ delete facts.timeZoneStatus;
+ await db.prepare('UPDATE portal_action_journal SET facts=? WHERE userId=? AND referenceDigest=?').bind(await encryptActionFacts(vault,row.userId,row.revision,purpose,facts),row.userId,referenceDigest).run();
+ await worker.dispose();await start();
+ expect((await executePublication(reference)).structuredContent).toMatchObject({status:'confirmed',observedEntry:'matched',sourceProvenance:{status:'verified'}});
+ expect(publicationWrites).toBe(1);
 });

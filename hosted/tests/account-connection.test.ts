@@ -333,12 +333,12 @@ test('stored zones survive portal and API saves, restarts and password updates u
   expect((await post('/api/portal/aimharder/settings',{defaultGym:'shared-gym',gymTimeZones:{'shared-gym':'America/New_York'}},cookie)).status).toBe(200);
   expect((await post('/api/portal/aimharder/replace',{username:'upstream-a@example.invalid',password:'synthetic-upstream-password'},cookie)).status).toBe(200);
   expect((await context(cookie)).structuredContent).toMatchObject({selectedGym:madrid});
-  // Keep the zone of a gym this account will lose, for the membership repair below.
-  expect((await post('/api/portal/aimharder/settings',{defaultGym:'shared-gym',gymTimeZones:{'shared-gym':'UTC'}},cookie)).status).toBe(200);
 });
 
 test('membership changes leave verified choices available so the owner can repair a lost default through the browser without replacing credentials', async () => {
   const cookie = portalCookies.get('participant@example.invalid')!;
+  const formerMembership = profiles.get('upstream-a@example.invalid')!.gyms;
+  expect((await post('/api/portal/aimharder/settings',{defaultGym:'shared-gym',gymTimeZones:{'shared-gym':'America/New_York'}},cookie)).status).toBe(200);
   profiles.get('upstream-a@example.invalid')!.gyms = [
     {role:'client',gym:'New membership',centre_url:'new-gym.aimharder.es',boid:200},
     {role:'client',gym:'Third membership',centre_url:'third-gym.aimharder.es',boid:201},
@@ -370,6 +370,9 @@ test('membership changes leave verified choices available so the owner can repai
   expect(repair.headers.get('location')).toBe('/aimharder');
   // The stored zone of the lost gym does not block the repair, and the portal ignores zone fields.
   expect((await context(cookie)).structuredContent).toMatchObject({selectedGym:{id:'third-gym',name:'Third membership',timeZone:'Europe/Madrid',timeZoneStatus:'assumed'}});
+  // When the lost membership returns, its stored zone is still there.
+  profiles.get('upstream-a@example.invalid')!.gyms = [{role:'client',gym:'Third membership',centre_url:'third-gym.aimharder.es',boid:201},...formerMembership];
+  expect((await context(cookie,'shared-gym')).structuredContent).toMatchObject({selectedGym:{id:'shared-gym',name:'A gym',timeZone:'America/New_York',timeZoneStatus:'user-confirmed'}});
   expect((await context(portalCookies.get('other@example.invalid')!)).structuredContent).toMatchObject({selectedGym:{id:'shared-gym',name:'B gym'}});
   expect((await post('/api/portal/aimharder',{username:'upstream-b@example.invalid',password:'private-replacement-canary'},cookie)).status).toBe(409);
 });
