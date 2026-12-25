@@ -133,8 +133,9 @@ export class AccountConnection {
       }
       // Authenticate the current durable envelope even when memory is warm.
       const payload = await decryptConnection(this.env, row);
-      // The stored AimHarder email for the portal pages, without contacting AimHarder.
-      if (operation.kind === 'stored') return Response.json({ status: 'stored', aimharderEmail: payload.configuration.username });
+      // The stored AimHarder email for the portal pages, without contacting AimHarder, and whether a
+      // default gym is saved: connecting saves one only when AimHarder returned several gyms.
+      if (operation.kind === 'stored') return Response.json({ status: 'stored', aimharderEmail: payload.configuration.username, defaultGymSaved: Boolean(payload.configuration.defaultGym) });
       if (!this.#client || this.#client.revision !== row.revision || this.#client.envelope !== row.envelope) {
         this.#actions.discardPreparations();
         this.#client = { revision: row.revision, envelope: row.envelope, client: hostedClient(payload.configuration, payload.identity) };

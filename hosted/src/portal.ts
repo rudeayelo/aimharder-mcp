@@ -1,6 +1,7 @@
 /**
  * Access area: invitation, sign in, email verification, recovery, Google
- * results, FAQ and the signed-in start page (frames A, B, C, D8 and E15).
+ * results and FAQ (frames A, B, C, D8 and E15). The signed-in landing, `/`,
+ * is the Settings index in `first-setup.ts`.
  *
  * Every failure is chosen from the code Better Auth or `admission.ts` returns,
  * never from its message, and no code, token or provider text reaches a page.
@@ -15,9 +16,8 @@ import { canRecover, invitationState, normalizeEmail, participant } from './admi
 import { common } from './messages/common.js';
 import { brand } from './brand.js';
 import { access } from './messages/access.js';
-import { administration } from './messages/administration.js';
 import { escape, hiddenFields } from './ui/html.js';
-import { button, divider, faq, form, googleButton, link, listRow, message, pageHead, textField } from './ui/components.js';
+import { button, divider, faq, form, googleButton, link, message, pageHead, textField } from './ui/components.js';
 import { page, somethingWentWrong } from './ui/shell.js';
 import { preferencesOf, returnPathOf, safeReturnPath } from './ui/preferences.js';
 import { pageArea } from './pages.js';
@@ -256,18 +256,23 @@ async function googleResultPage(request: Request, env: HostedEnvironment): Promi
     actionHtml: button({ label: t.signInWithEmail, href: signInPath(continuation), block: true }) });
 }
 
+/** Library codes that mean the invitation ended before the link was opened (B3b); the portal's own value for it is `result=ended`. */
+const invitationEndedCodes = new Set(['ADMISSION_REQUIRED', 'USER_NOT_FOUND']);
+
 /** `/verification-result`: B2 verified, B3a expired link, B3b invitation ended before verifying. */
 function verificationResultPage(request: Request): Response {
   const t = text(request);
-  const error = new URL(request.url).searchParams.get('error');
+  const url = new URL(request.url);
+  const error = url.searchParams.get('error');
+  // B3b reopens with the portal's own value, never a library code (as /google-result does).
+  if (url.searchParams.get('result') === 'ended' || (error !== null && invitationEndedCodes.has(error)))
+    return statePage(request, { title: t.invitationUnusable, description: t.invitationEndedBody, support: t.writeTo, status: 410, returnTo: '/verification-result?result=ended' });
   if (error === null)
     return statePage(request, { title: t.emailVerified, description: t.canSignInNow, status: 200, returnTo: '/sign-in',
       actionHtml: button({ label: t.signInAction, href: '/sign-in', block: true }) });
   if (error === 'TOKEN_EXPIRED' || error === 'INVALID_TOKEN')
     return statePage(request, { title: t.linkExpired, description: t.verificationLinkLifetime, status: 410, returnTo: '/resend-verification',
       actionHtml: button({ label: t.sendNewLink, href: '/resend-verification', block: true }) });
-  if (error === 'ADMISSION_REQUIRED' || error === 'USER_NOT_FOUND')
-    return statePage(request, { title: t.invitationUnusable, description: t.invitationEndedBody, support: t.writeTo, status: 410, returnTo: '/sign-in' });
   return somethingWentWrong(request, 'access', 400);
 }
 
@@ -420,7 +425,8 @@ export async function handlePortal(request: Request, env: HostedEnvironment, aut
   if (url.pathname === '/api/auth/verify-email') {
     const response = await auth.handler(request);
     if (response.ok || (response.status >= 300 && response.status < 400)) return response;
-    return redirect(`/verification-result?${new URLSearchParams({ error: await codeOf(response) || 'UNKNOWN' })}`);
+    const code = await codeOf(response);
+    return redirect(`/verification-result?${new URLSearchParams(invitationEndedCodes.has(code) ? { result: 'ended' } : { error: code || 'UNKNOWN' })}`);
   }
   if (url.pathname === '/sign-in') {
     const oauthQuery = oauthQueryOf(url.search.slice(1));
@@ -441,23 +447,5 @@ export async function handlePortal(request: Request, env: HostedEnvironment, aut
   if (url.pathname === '/verification-result') return verificationResultPage(request);
   if (url.pathname === '/google-result') return googleResultPage(request, env);
   if (url.pathname === '/accept-invitation') return invitationPage(request, env, url.searchParams.get('token') ?? '');
-  if (url.pathname === '/') {
-    const session = await auth.api.getSession({ headers: request.headers });
-    const actor = session && await participant(env, session.user.id);
-    // There is no public home: without a session the portal starts at Sign in.
-    if (!actor) return redirect('/sign-in');
-    const rows = [
-      [t.accountAccess, '/account'], [t.aimharderConnection, '/aimharder'], [t.connectedClients, '/connections'], [t.connectClients, '/connect-clients'],
-    ].map(([title, href]) => listRow({ title: title!, href: href! })).join('');
-    // The way into Administration, for administrators only (r8 H0).
-    const admin = administration(preferencesOf(request).locale);
-    // The administration index is a mobile page; on desktop Administration opens on Invitations.
-    const wayIn = (href: string, width: string) => `<div class="group-body ${width}">${listRow({ title: admin.administration, description: admin.wayIn, href })}</div>`;
-    const administrationGroup = actor.role === 'admin' ? wayIn('/admin', 'narrow-only') + wayIn('/admin/invitations', 'wide-only') : '';
-    return page(request, {
-      title: brand.name,
-      body: `<p>${escape(t.signedIn)}</p><div class="rows">${rows}</div>${administrationGroup}<form method="post" action="/portal/sign-out">${button({ label: t.signOut, tone: 'secondary' })}</form>`,
-    });
-  }
   return null;
 }

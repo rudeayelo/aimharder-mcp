@@ -13,6 +13,7 @@ import { handleAccountDeletion } from './account-deletion.js';
 import { acquireRecoveryLease, releaseRecoveryLease } from './recovery-authority.js';
 import { handleIdentity } from './identity.js';
 import { handlePortal, signInFirst } from './portal.js';
+import { handleFirstSetup } from './first-setup.js';
 import { handleParticipants } from './participants.js';
 import { handleInvitations } from './invitations.js';
 import { handlePreferences } from './ui/preferences.js';
@@ -58,7 +59,7 @@ async function dispatchHostedRequest(
   // Signed-in pages and consent send a signed-out reader to Sign in and back.
   const signIn = await signInFirst(request, env, auth);
   if (signIn) return signIn;
-  if (new URL(request.url).pathname !== '/mcp') return await handleAccountDeletion(request, env, auth) ?? await handleParticipants(request, env, auth) ?? await handleAdministration(request, env, auth) ?? await handleAimHarderSettings(request, env, auth) ?? await handleConnections(request, env, auth) ?? await handleIdentity(request, env, auth) ?? await handleInvitations(request, env, auth) ?? await handlePortal(request, env, auth) ?? auth.handler(request);
+  if (new URL(request.url).pathname !== '/mcp') return await handleAccountDeletion(request, env, auth) ?? await handleParticipants(request, env, auth) ?? await handleAdministration(request, env, auth) ?? await handleAimHarderSettings(request, env, auth) ?? await handleConnections(request, env, auth) ?? await handleIdentity(request, env, auth) ?? await handleInvitations(request, env, auth) ?? await handleFirstSetup(request, env, auth) ?? await handlePortal(request, env, auth) ?? auth.handler(request);
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
   return requireMcpAuth(
     auth,

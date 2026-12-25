@@ -265,6 +265,8 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 .row-title--regular, .detail-row dt { font: var(--text-body-m); letter-spacing: var(--text-body-m-tracking); }
 .row-description { font: var(--text-body-s); color: var(--color-text-secondary); }
 .list-row > .icon:last-child { color: var(--color-icon-secondary); }
+/* The warning mark of a row that the notice above talks about (E9 index). */
+.row-attention { display: flex; color: var(--color-status-warning-icon); }
 .action-row {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
@@ -368,6 +370,9 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 /* A checkbox with its error below it (F8 refused without the box ticked). */
 .choice-field { display: flex; flex-direction: column; gap: var(--space-2); }
 .layer-image { width: calc(8 * var(--space-6) + var(--space-2)); height: auto; margin-inline: auto; }
+/* The celebration's Kettle: the poster holds the 200 px square; celebration.js draws the animated one over it. */
+.kettle { position: relative; aspect-ratio: 1; }
+.kettle > img { display: block; width: 100%; height: 100%; }
 
 /* FAQ */
 .faq { display: flex; flex-direction: column; border-bottom: var(--border-width-default) solid var(--color-border-subtle); }

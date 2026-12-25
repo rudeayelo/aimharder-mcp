@@ -18,8 +18,9 @@ import { participant } from './admission.js';
 import { accountOperation } from './account-connection.js';
 import { aimharderConnection } from './messages/aimharder-connection.js';
 import { common } from './messages/common.js';
-import { hiddenFields } from './ui/html.js';
-import { button, detailRow, detailRows, form, listRow, message, pageTitle, select, settingsGroup, stepIndicator, switchRow, textField } from './ui/components.js';
+import { firstSetup } from './messages/first-setup.js';
+import { escape, hiddenFields } from './ui/html.js';
+import { button, detailRow, detailRows, form, link, listRow, message, pageHead, pageTitle, select, settingsGroup, stepIndicator, switchRow, textField } from './ui/components.js';
 
 /** A form's buttons at the end of the column (the foundation's end cluster). */
 const endActions = (content: string) => `<div class="cluster cluster--end">${content}</div>`;
@@ -83,14 +84,38 @@ function manageSections(t: Text): string {
     + settingsGroup({ title: t.disconnect, plain: true, content: endActions(button({ label: t.disconnect, tone: 'destructive', compact: true, href: '/aimharder/disconnect' })) });
 }
 
+/** The default gym select of the settings form (E7, E8) and of onboarding (D3): with nothing selected, a disabled first option asks for one. */
+function defaultGymSelect(t: Text, gyms: Gym[], options: { selected?: string | undefined; error?: boolean | undefined; helper?: string | undefined; placeholder: string }): string {
+  const { selected } = options;
+  return select({ label: t.defaultGym, name: 'defaultGym', required: true, helper: options.error ? undefined : options.helper, error: options.error ? t.chooseGymToContinue : undefined,
+    options: [...(selected ? [] : [{ value: '', label: options.placeholder, selected: true, disabled: true }]), ...gyms.map(gym => ({ value: gym.id, label: gym.name, selected: gym.id === selected }))] });
+}
+
+/**
+ * D3: choose the default gym in onboarding. It only changes the default the
+ * connection already saved (the first gym), through the settings form's path,
+ * so leaving here is safe. Nothing is preselected, and Continue without a
+ * choice is answered with the field's error. Without the gyms (AimHarder did
+ * not answer) the page says so and goes on to `destination`.
+ */
+export function gymPage(request: Request, options: { step: ConnectStep; destination: string; gyms?: Gym[] | undefined; selected?: string | undefined; error?: boolean | undefined; notice?: string | undefined; announce?: string | undefined; status?: number | undefined }): Response {
+  const { locale } = preferencesOf(request);
+  const t = aimharderConnection(locale);
+  const s = firstSetup(locale);
+  const fields = options.gyms ? form('/portal/aimharder/settings', `${hiddenFields({ destination: options.destination, step: `${options.step.current}/${options.step.total}` })}${defaultGymSelect(t, options.gyms, { selected: options.selected, error: options.error, placeholder: s.chooseGym })}${button({ label: s.continue, block: true })}`, { pending: true, novalidate: true })
+    : link(s.continue, options.destination);
+  const notice = options.notice ?? (options.gyms ? '' : message({ tone: 'warning', title: t.unavailableTitle, body: t.notRespondingBody }));
+  return page(request, { title: s.gymTitle, heading: false, status: options.status, returnTo: '/setup/gym', scripts: options.gyms ? ['pending.js'] : undefined,
+    body: `${options.announce ? `<p class="visually-hidden">${escape(options.announce)}</p>` : ''}${stepIndicator(options.step.current, options.step.total, locale)}${notice}${pageHead(s.gymTitle, s.gymLater)}${fields}` });
+}
+
 /** The settings form (E7, E8). `submitted` keeps what the person chose when a save did not go through. */
 function settingsForm(t: Text, outcome: Outcome, submitted: { defaultGym?: string | undefined; policy?: Policy | undefined } = {}, gymError = false): string {
   const gyms = outcome.gyms ?? [];
   const chosen = submitted.defaultGym ?? outcome.selectedGym?.id;
   const selected = gyms.some(gym => gym.id === chosen) ? chosen : undefined;
   const policy = submitted.policy ?? outcome.writeConfirmationPolicy ?? { bookingCreation: true, activityPublication: true };
-  const gymSelect = select({ label: t.defaultGym, name: 'defaultGym', required: true, helper: gymError ? undefined : t.defaultGymHelper, error: gymError ? t.chooseGymToContinue : undefined,
-    options: [...(selected ? [] : [{ value: '', label: t.chooseGym, selected: true, disabled: true }]), ...gyms.map(gym => ({ value: gym.id, label: gym.name, selected: gym.id === selected }))] });
+  const gymSelect = defaultGymSelect(t, gyms, { selected, error: gymError, helper: t.defaultGymHelper, placeholder: t.chooseGym });
   const account = settingsGroup({ title: t.account, content: `${outcome.aimharderEmail ? detailRow(t.email, outcome.aimharderEmail) : ''}${gymSelect}` });
   const confirmations = settingsGroup({ title: t.confirmations, description: t.confirmationsNote,
     content: `${switchRow({ label: t.confirmBooking, name: 'requireBookingConfirmation', checked: policy.bookingCreation })}${switchRow({ label: t.confirmPublication, name: 'requirePublicationConfirmation', checked: policy.activityPublication })}` });
@@ -237,6 +262,15 @@ export async function handleAimHarderSettings(request: Request, env: HostedEnvir
         value = kind === 'password' ? {password:fields.get('password')} : kind === 'disconnect' ? {} : { ...(kind === 'settings' ? {} : { username: fields.get('username'), password: fields.get('password') }), ...(fields.get('defaultGym') ? { defaultGym: fields.get('defaultGym') } : {}), ...(fields.has('bookingConfirmationPresent') ? { requireBookingConfirmation: !fields.has('requireBookingConfirmation') ? false : fields.get('requireBookingConfirmation') === 'true' ? true : null } : {}), ...(fields.has('publicationConfirmationPresent') ? { requirePublicationConfirmation: !fields.has('requirePublicationConfirmation') ? false : fields.get('requirePublicationConfirmation') === 'true' ? true : null } : {}) };
       } else value = JSON.parse(text);
     } catch { return Response.json({ status: 'invalid-settings' }, { status: 400 }); }
+    // Onboarding's step (D1, D3) comes with its form; the page to open next is its destination.
+    const step = /^([1-9])\/([1-9])$/.exec(fields.get('step') ?? '');
+    const setupStep = step ? { current: Number(step[1]), total: Number(step[2]) } : undefined;
+    const destination = safeReturnPath(fields.get('destination'), url.origin);
+    if (kind === 'settings' && setupStep && !fields.get('defaultGym')) {
+      // D3 without a choice: nothing is sent, the field says what is missing.
+      const current = await (await operation({ kind: 'status' })).json() as Outcome;
+      return gymPage(request, { step: setupStep, destination, gyms: current.gyms, error: true, status: 400 });
+    }
     const result = await operation({ kind, input: value });
     if (path.startsWith('/api/')) return result;
     const outcome = await result.json() as Outcome;
@@ -244,18 +278,23 @@ export async function handleAimHarderSettings(request: Request, env: HostedEnvir
     const saved = (title: string) => connectionPage(request, outcome, { notice: message({ tone: 'success', title }) });
     switch (kind) {
       case 'connect': {
-        const destination = safeReturnPath(fields.get('destination'), url.origin);
         const target = destination === '/' ? '/aimharder' : destination;
         if (result.ok) return seeOther(target);
         const failure = connectFailure(outcome);
         const email = fields.get('username') ?? undefined;
-        const step = /^([1-9])\/([1-9])$/.exec(fields.get('step') ?? '');
-        if (target === '/aimharder' && !step) return connectionPage(request, { status: 'not-connected' }, { status: result.status, connect: { failure, email } });
+        if (target === '/aimharder' && !setupStep) return connectionPage(request, { status: 'not-connected' }, { status: result.status, connect: { failure, email } });
         // Onboarding: the same form at its step, returning to the page it came from.
         return page(request, { title: t.connectTitle, heading: false, status: result.status, returnTo: target,
-          body: connectForm(preferencesOf(request).locale, { destination: target, email, failure, ...(step ? { step: { current: Number(step[1]), total: Number(step[2]) } } : {}) }) });
+          body: connectForm(preferencesOf(request).locale, { destination: target, email, failure, step: setupStep }) });
       }
       case 'settings': {
+        if (setupStep) {
+          // D3 saved: on to the next step. Not saved: D3 again with the choice and the reason.
+          if (result.ok) return seeOther(destination);
+          const current = await (await operation({ kind: 'status' })).json() as Outcome;
+          return gymPage(request, { step: setupStep, destination, gyms: current.gyms, selected: fields.get('defaultGym') ?? undefined, status: result.status,
+            notice: message({ tone: 'error', title: t.notSavedTitle, body: t.nothingSaved }) });
+        }
         if (result.ok) return saved(t.saved);
         const submitted = { defaultGym: fields.get('defaultGym') || undefined, policy: { bookingCreation: fields.get('requireBookingConfirmation') === 'true', activityPublication: fields.get('requirePublicationConfirmation') === 'true' } };
         if (outcome.status === 'default-gym-required') return connectionPage(request, { ...outcome, status: 'selection-required' }, { status: result.status, submitted, gymError: true });

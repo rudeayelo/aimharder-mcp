@@ -78,11 +78,12 @@ export async function consentPage(portal: Portal, consent: URL, session: string)
   return screen.text();
 }
 
-/** Allows the app in the portal and finishes its authorization as the app does with the callback. */
-export async function allowApp(portal: Portal, app: App, session: string) {
+/** Allows the app in the portal and finishes its authorization as the app does with the callback. `observe` sees the consent's answer. */
+export async function allowApp(portal: Portal, app: App, session: string, observe?: (decided: Response) => void) {
   const fetch = workerFetch(portal);
   const consent = await startAuthorization(portal, app, session);
   const decided = await pressInConsent(portal, await consentPage(portal, consent, session), 'Allow', session);
   expect(decided.status).toBe(303);
+  observe?.(decided);
   await new StreamableHTTPClientTransport(new URL(origin + '/mcp'), { authProvider: app, fetch }).finishAuth(new URL(decided.headers.get('location')!).searchParams);
 }

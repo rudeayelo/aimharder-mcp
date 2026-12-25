@@ -42,6 +42,8 @@ export type ButtonOptions = {
   busy?: boolean | undefined;
   /** Success: a check and the label, after an action completed. */
   success?: boolean | undefined;
+  /** Not a control: the button's look as a status message, such as D1's «Connected» after the form was answered. */
+  status?: boolean | undefined;
   leadingIcon?: IconName | undefined;
   trailingIcon?: IconName | undefined;
   ariaLabel?: string | undefined;
@@ -49,9 +51,10 @@ export type ButtonOptions = {
 };
 
 export function button(options: ButtonOptions): string {
-  const { label, tone = 'primary', compact, block, href, newTab, type = 'submit', name, value, disabled, busy, success, leadingIcon, trailingIcon, ariaLabel, className } = options;
+  const { label, tone = 'primary', compact, block, href, newTab, type = 'submit', name, value, disabled, busy, success, status, leadingIcon, trailingIcon, ariaLabel, className } = options;
   const classes = ['button', `button--${tone}`, compact && 'button--compact', block && 'button--block', success && 'button--success', className].filter(Boolean).join(' ');
   const inner = `<span class="button-label">${success ? icon('check') : leadingIcon ? icon(leadingIcon, compact ? 'sm' : 'md') : ''}${escape(label)}${trailingIcon ? icon(trailingIcon, compact ? 'sm' : 'md') : ''}</span>${busy ? spinner() : ''}`;
+  if (status) return `<p class="${classes}" role="status">${inner}</p>`;
   if (href) return `<a${attributes({ class: classes, href, target: newTab ? '_blank' : undefined, rel: newTab ? 'noreferrer' : undefined, 'aria-label': ariaLabel })}>${inner}</a>`;
   return `<button${attributes({ class: classes, type, name, value, disabled: disabled || busy, 'aria-busy': busy ? 'true' : undefined, 'aria-label': ariaLabel })}>${inner}</button>`;
 }
@@ -147,9 +150,9 @@ export function message(options: { tone: MessageTone; title?: string | undefined
   return `<div class="message message--${options.tone}${options.banner ? ' message--banner' : ''}"${role}>${icon(messageIcons[options.tone])}<div class="message-text">${options.title ? `<p class="message-title">${escape(options.title)}</p>` : ''}${body}</div></div>`;
 }
 
-/** A row that opens another page. */
-export function listRow(options: { title: string; description?: string | undefined; href: string; leadingHtml?: string | undefined }): string {
-  return `<a class="list-row" href="${escape(options.href)}">${options.leadingHtml ?? ''}<span class="row-text"><span class="row-title">${escape(options.title)}</span>${options.description ? `<span class="row-description">${escape(options.description)}</span>` : ''}</span>${icon('chevron-right')}</a>`;
+/** A row that opens another page. `attention` adds the warning mark of a notice about it (the notice says why). */
+export function listRow(options: { title: string; description?: string | undefined; href: string; leadingHtml?: string | undefined; attention?: boolean | undefined }): string {
+  return `<a class="list-row" href="${escape(options.href)}">${options.leadingHtml ?? ''}<span class="row-text"><span class="row-title">${escape(options.title)}</span>${options.description ? `<span class="row-description">${escape(options.description)}</span>` : ''}</span>${options.attention ? `<span class="row-attention">${icon('triangle-alert')}</span>` : ''}${icon('chevron-right')}</a>`;
 }
 
 /**
@@ -239,11 +242,13 @@ export function divider(label: string): string {
 
 export type LayerKind = 'confirmation' | 'destructive' | 'celebration';
 
-export type LayerOptions = { kind: LayerKind; title: string; body?: string | undefined; confirm: { label: string; action: string; fieldsHtml?: string | undefined; pending?: boolean | undefined }; cancel?: { label: string; href: string }; imageHtml?: string | undefined };
+/** The layer's main action: a form that posts (a confirmation), or a link on (the celebration's Done). */
+export type LayerConfirm = { label: string; action: string; fieldsHtml?: string | undefined; pending?: boolean | undefined } | { label: string; href: string };
+export type LayerOptions = { kind: LayerKind; title: string; body?: string | undefined; confirm: LayerConfirm; cancel?: { label: string; href: string }; imageHtml?: string | undefined };
 
 /**
  * A full-screen layer. Every layer is its own URL: confirm is a form POST,
- * Cancel a link back. `imageHtml` is the celebration poster. A page shows one
+ * Cancel a link back; the celebration's Done is a link. `imageHtml` is the celebration's Kettle. A page shows one
  * by passing these options as the shell's `layer`: the shell renders the page
  * it covers as usual but inert, and this layer, which carries the page's h1,
  * after it. `modal` (set by the shell) puts the first focus inside the layer
@@ -252,7 +257,9 @@ export type LayerOptions = { kind: LayerKind; title: string; body?: string | und
  */
 export function layer(options: LayerOptions & { modal?: boolean | undefined }): string {
   const tone: ButtonTone = options.kind === 'destructive' ? 'destructive' : 'primary';
-  return `<div class="layer" role="dialog" aria-modal="true" aria-labelledby="layer-title"${options.modal ? ' tabindex="-1" autofocus' : ''}><div class="layer-content">${options.imageHtml ?? ''}<div class="layer-text"><h1 class="page-title" id="layer-title">${escape(options.title)}</h1>${options.body ? `<p class="text-secondary">${escape(options.body)}</p>` : ''}</div><div class="layer-actions"><form method="post" action="${escape(options.confirm.action)}"${options.confirm.pending ? ' data-pending' : ''}>${options.confirm.fieldsHtml ?? ''}${button({ label: options.confirm.label, tone, block: true })}</form>${options.cancel ? button({ label: options.cancel.label, href: options.cancel.href, tone: 'secondary', block: true }) : ''}</div></div></div>`;
+  const confirm = 'href' in options.confirm ? button({ label: options.confirm.label, href: options.confirm.href, tone, block: true })
+    : `<form method="post" action="${escape(options.confirm.action)}"${options.confirm.pending ? ' data-pending' : ''}>${options.confirm.fieldsHtml ?? ''}${button({ label: options.confirm.label, tone, block: true })}</form>`;
+  return `<div class="layer" role="dialog" aria-modal="true" aria-labelledby="layer-title"${options.modal ? ' tabindex="-1" autofocus' : ''}><div class="layer-content">${options.imageHtml ?? ''}<div class="layer-text"><h1 class="page-title" id="layer-title">${escape(options.title)}</h1>${options.body ? `<p class="text-secondary">${escape(options.body)}</p>` : ''}</div><div class="layer-actions">${confirm}${options.cancel ? button({ label: options.cancel.label, href: options.cancel.href, tone: 'secondary', block: true }) : ''}</div></div></div>`;
 }
 
 export type FaqItem = { question: string; answer: string; linkHtml?: string | undefined };
@@ -266,7 +273,9 @@ export function faq(items: FaqItem[]): string {
  * `pending`: while the next page loads, the pressed button shows Loading. It
  * needs pending.js (the page passes `scripts: ['pending.js']`); without the
  * script the form posts as usual. Never on a page where a password is typed.
+ * `novalidate`: the server answers a missing choice with the field's own
+ * error instead of the browser's bubble.
  */
-export function form(action: string, content: string, options: { className?: string | undefined; pending?: boolean | undefined } = {}): string {
-  return `<form class="${options.className ?? 'form'}" method="post" action="${escape(action)}"${options.pending ? ' data-pending' : ''}>${content}</form>`;
+export function form(action: string, content: string, options: { className?: string | undefined; pending?: boolean | undefined; novalidate?: boolean | undefined } = {}): string {
+  return `<form class="${options.className ?? 'form'}" method="post" action="${escape(action)}"${options.pending ? ' data-pending' : ''}${options.novalidate ? ' novalidate' : ''}>${content}</form>`;
 }

@@ -1,12 +1,14 @@
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { dirname, extname, join } from 'node:path';
+import { dirname, extname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 12);
 const hashed = (path, bytes) => `${path.slice(0, -extname(path).length)}.${hash(bytes)}${extname(path)}`;
 const published = /\.(woff2|txt|svg|png|js)$/;
+const kettleAssets = '../design/assets/kettle';
+const kettleFiles = ['kettle-body-32k.sog', 'kettle-poster-front.png'];
 
 /** Long-lived caching is safe because every published name carries its content hash. */
 const headers = `/assets/*
@@ -16,7 +18,8 @@ const headers = `/assets/*
 
 /**
  * Writes the Static Assets directory for a Worker bundle: every file under
- * assets/ with a content hash in its name, the portal stylesheet (tokens from
+ * assets/ with a content hash in its name, the celebration's Kettle (its
+ * body, poster and bundled script), the portal stylesheet (tokens from
  * Figma and brand.ts, then src/ui/portal.css) and the `_headers` rules.
  * `plugins` are the Worker build's plugins, so a substituted brand module
  * (tests/brand.test.ts) also changes the stylesheet. Returns the manifest that
@@ -33,6 +36,12 @@ export async function buildAssets(directory, plugins = []) {
   };
   for (const file of (await readdir('assets', { recursive: true })).filter(file => published.test(file)).sort())
     await write(file, await readFile(join('assets', file)));
+  // The celebration (D15): the Kettle's body and poster from the design assets, and one
+  // script that bundles the Kettle module with three.js (resolved from this package).
+  for (const file of kettleFiles) await write(`kettle/${file}`, await readFile(join(kettleAssets, file)));
+  const celebration = await build({ entryPoints: ['browser/celebration.js'], bundle: true, minify: true, format: 'iife', target: 'es2022', platform: 'browser',
+    nodePaths: [resolve('node_modules')], legalComments: 'none', write: false, logLevel: 'silent' });
+  await write('celebration.js', celebration.outputFiles[0].contents);
   // Bundle the stylesheet module the same way as the Worker, then run it here.
   const module = join(directory, '..', `${directory.split('/').at(-1)}-stylesheet.mjs`);
   await build({ entryPoints: ['src/ui/stylesheet.ts'], outfile: module, bundle: true, format: 'esm', platform: 'node', plugins, logLevel: 'silent' });

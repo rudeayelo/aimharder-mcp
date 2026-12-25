@@ -100,7 +100,7 @@ test('verified Google invitation admission creates one stable participant identi
   const cookie = cookies(callback);
   const first = await identity(cookie);
   expect(first?.user.name).toBe('Synthetic Google Participant');
-  expect(await (await worker.dispatchFetch(origin + '/', { headers: { cookie } })).text()).toContain('You are signed in');
+  expect((await worker.dispatchFetch(origin + '/', { headers: { cookie }, redirect: 'manual' })).headers.get('location')).toBe('/setup');
   const returning = await finishGoogle(await startGoogle(), 'google@example.invalid');
   expect((await identity(cookies(returning)))?.user.id).toBe(first?.user.id);
 });
