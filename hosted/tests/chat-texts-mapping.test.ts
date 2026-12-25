@@ -11,7 +11,7 @@ const page = 'https://portal.example.invalid/aimharder';
 const localAdvice = /restart|AIMHARDER_|environment variable/i;
 const zoneTalk = /time.?zone|\bzone\b|IANA/i;
 const steps: Partial<Record<string, string>> = {
-  AUTHENTICATION_FAILED: 'Update AimHarder password',
+  AUTHENTICATION_FAILED: 'reconnect with the new one in Settings › AimHarder connection',
   DEFAULT_GYM_REQUIRED: 'default gym',
   GYM_NOT_ACCESSIBLE: 'default gym',
   INVALID_CONFIGURATION: 'AimHarder connection',

@@ -165,8 +165,10 @@ test('an expired upstream password still leaves repair and disconnection control
  const html=await worker.dispatchFetch(origin+'/aimharder',{headers:{cookie:a()}}).then(r=>r.text());
  expect(html).toContain('AimHarder did not accept your sign-in');
  expect(html).not.toContain('action="/portal/aimharder/settings"');
- for(const page of ['/aimharder/password','/aimharder/replace','/aimharder/disconnect'])expect(html).toContain(`href="${page}"`);
- for(const secret of ['upstream-a@example.invalid','synthetic-updated-password','synthetic-later-password'])expect(html).not.toContain(secret);
+ // The reconnect dialog, Replace account and Disconnect; the AimHarder email is shown to its owner in the dialog, never a password.
+ expect(html).toContain('action="/portal/aimharder/password"');
+ for(const page of ['/aimharder/replace','/aimharder/disconnect'])expect(html).toContain(`href="${page}"`);
+ for(const secret of ['synthetic-updated-password','synthetic-later-password'])expect(html).not.toContain(secret);
  expect((await post('/api/portal/aimharder/password',{password:'synthetic-later-password'},a())).status).toBe(200);
 });
 
@@ -246,7 +248,7 @@ test('a password update from the browser waits for a possibly sent write on the 
  synthetic=async request=>{const response=bookingSource(request);if(new URL(request.url).pathname==='/api/book'&&request.headers.get('cookie')==='amhrdrauth=synthetic-a'){entered();await held;}return response;};
  const execution=call(a(),'execute_booking_creation',{actionReference:prepared.actionReference,confirmed:true},bearer);await arrived;
  let changed=false;
- const updating=worker.dispatchFetch(origin+'/portal/aimharder/password',{method:'POST',headers:{origin,cookie:a(),'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({password:current}).toString(),redirect:'manual'}).then(response=>{changed=true;return response;});
+ const updating=worker.dispatchFetch(origin+'/portal/aimharder/password',{method:'POST',headers:{origin,cookie:a(),'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({participant:(await (await worker.dispatchFetch(origin+'/api/auth/get-session',{headers:{cookie:a()}})).json() as {user:{id:string}}).user.id,password:current}).toString(),redirect:'manual'}).then(response=>{changed=true;return response;});
  expect((await call(b(),'get_account_context')).isError).not.toBe(true);
  expect(changed).toBe(false);
  release();

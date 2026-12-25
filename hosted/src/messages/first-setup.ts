@@ -15,7 +15,6 @@ export const firstSetup = messages({
     notConnectedBody: 'Your AI apps can’t reach your gym until you connect your AimHarder account.',
     // E9 on the index: AimHarder rejected the stored sign-in.
     signInRejectedBody: 'We could not verify your AimHarder sign-in, so your AI apps cannot reach your gym right now.',
-    checkConnection: 'Check AimHarder connection',
     // D1 success: the next step repeats it for screen readers.
     aimharderConnected: 'AimHarder connected.',
     continue: 'Continue',
@@ -34,7 +33,6 @@ export const firstSetup = messages({
     attentionTitle: 'AimHarder necesita tu atención',
     notConnectedBody: 'Tus apps de IA no pueden llegar a tu gimnasio hasta que conectes tu cuenta de AimHarder.',
     signInRejectedBody: 'No pudimos verificar tu acceso a AimHarder, así que tus apps de IA no pueden llegar a tu gimnasio ahora mismo.',
-    checkConnection: 'Revisar la conexión con AimHarder',
     aimharderConnected: 'AimHarder conectado.',
     continue: 'Continuar',
     gymTitle: 'Elige tu gimnasio predeterminado',

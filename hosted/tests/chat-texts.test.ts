@@ -141,11 +141,11 @@ test('each connection problem names the portal page that fixes it, never local s
   // Occupancy is still not eligibility.
   expect(JSON.stringify(schedule.structuredContent!.notices)).toMatch(/eligib/i);
 
-  // AimHarder no longer accepts the saved sign-in: Update AimHarder password.
+  // AimHarder no longer accepts the saved sign-in: reconnect in the AimHarder connection.
   rejectSignIn = true;
   const signIn = failure(await call('get_class_sessions', { startDate: '2026-10-25', endDate: '2026-10-25' }));
   expect(signIn.error?.code).toBe('AUTHENTICATION_FAILED');
-  expect(signIn.error?.message).toContain('Update AimHarder password');
+  expect(signIn.error?.message).toContain('reconnect with the new one in Settings › AimHarder connection');
   expect(signIn.error?.message).toContain(connectionPage());
   expect(JSON.stringify(signIn)).not.toMatch(localAdvice);
   rejectSignIn = false;
@@ -194,7 +194,7 @@ test('a partial activity read ended by a rejected sign-in names the password ste
     expect(partial.isError).not.toBe(true);
     expect(partial.structuredContent).toMatchObject({ entries: [], coverage: { status: 'incomplete', completedDates: [] } });
     for (const reason of [(partial.structuredContent!.coverage as { reason: string }).reason, JSON.parse(partial.content[0]!.text).coverage.reason]) {
-      expect(reason).toContain('Update AimHarder password');
+      expect(reason).toContain('reconnect with the new one in Settings › AimHarder connection');
       expect(reason).toContain(connectionPage());
       expect(reason).not.toMatch(localAdvice);
     }

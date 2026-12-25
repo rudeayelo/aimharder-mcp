@@ -9,7 +9,7 @@ Retired host note (2026-11-25): `ahmcp.link` in entries dated before this note i
 `hosted/tests/chat-texts.test.ts` runs through the real Worker, OAuth, SDK HTTP MCP, D1 and Durable Objects, with synthetic AimHarder responses. It checks meaning, not whole sentences:
 
 - **Not connected:** `not-connected` with the address of Settings › AimHarder connection.
-- **Rejected sign-in:** `AUTHENTICATION_FAILED` naming «Update AimHarder password» and the address, without restart advice.
+- **Rejected sign-in:** `AUTHENTICATION_FAILED` naming «Update AimHarder password» and the address, without restart advice. (Historical: since [#190](https://github.com/rudeayelo/aimharder-mcp/issues/190) the text says to reconnect with the new password in Settings › AimHarder connection; see the entry for #190.)
 - **AimHarder fails:** `REQUEST_FAILED`, no page, and a suggestion to try later. A read that fails after its one reauthentication retry does not claim that nothing was retried.
 - **New membership without a default gym:** `DEFAULT_GYM_REQUIRED` with the address.
 - **Saved default gym no longer available:** `GYM_NOT_ACCESSIBLE` naming the default gym and the address.
@@ -1853,3 +1853,44 @@ The ChatGPT and Hermes guides carry each app's shared client ID (`askharder-chat
 ### Not verified here
 
 - No real AimHarder outage was observed. Whether AimHarder ever answers a 5xx after judging credentials is unknown.
+
+## Portal changes after the first walkthrough (#190, 2026-12-25)
+
+[Issue #190](https://github.com/rudeayelo/aimharder-mcp/issues/190) makes three changes the maintainer asked for after walking through the deployed portal. Settings shows no default gym when the AimHarder account has one gym. «Update AimHarder password» leaves Manage, and a reconnect dialog opens over the Settings index and the connection tab when AimHarder rejected the stored sign-in. Disconnect AimHarder and Delete account each sit in a reddish container. The decisions are in the [connection pages ADR](adr/2026-12-25-first-gym-default-and-settings-connection-pages.md) and the [first setup ADR](adr/2026-12-25-first-setup-and-settings-index.md).
+
+### Local evidence
+
+- `hosted/tests/aimharder-connection-pages.test.ts`, through the Worker's HTTP boundary with a real account store and a synthetic AimHarder:
+  - With one gym the settings page has no default gym select, and saving it works. A default saved earlier is kept, so it still applies when a second gym comes back. E8 keeps the select, also with one gym.
+  - E9a opens the dialog over an inert page that loads no script. The dialog shows the stored AimHarder email, the password field, Reconnect and Not now.
+  - Not now (`?later=1`) shows the page with its notice and a Reconnect link. `/aimharder/reconnect` draws the dialog without contacting AimHarder, and redirects to `/aimharder` when nothing was rejected.
+  - A rejected password is said on the dialog's field, and AimHarder not responding inside the dialog. A success returns the connection page with «AimHarder password updated» and no dialog.
+  - AimHarder not responding (E9b), a refusal (429) and an unreadable answer never open the dialog. `GET /aimharder/password` answers 404. The Spanish texts are checked.
+  - Disconnect's line is on the page.
+  - After review, the dialog's form carries the participant, as the connect form does. A password form whose participant belongs to someone else, or that has none, redirects to `/` and sends nothing to AimHarder; the test counts zero AimHarder requests.
+  - After review, saving the settings just after AimHarder rejected the sign-in shows «Settings not saved» on the inert page and the reconnect dialog over it.
+- `hosted/tests/first-setup.test.ts`:
+  - The index opens with the dialog and loads no script under it. `/?later=1` shows the notice, whose Reconnect link is `/`, and loads `settings-wide.js`.
+  - Saving Settings with one gym during onboarding keeps a two-step setup.
+- `hosted/tests/account-connection.test.ts`: #183's restart test looked for the gym's name in the default gym select once a new password was saved. With one gym there is no select, so it now checks that the settings form is back and the reconnect dialog is gone.
+- `hosted/tests/chat-texts.test.ts` and `chat-texts-mapping.test.ts`: `AUTHENTICATION_FAILED` tells the AI app to reconnect with the new password in Settings › AimHarder connection, and no longer names «Update AimHarder password».
+- Browser checks in the system Chromium:
+  - `aimharder-connection-browser.test.ts` adds states for one gym, the dialog (plain, rejected password, AimHarder not responding), reconnected and Not now. It checks WCAG AA contrast in Light and Dark, including Disconnect's red container.
+  - On the dialog, Tab reaches only the password, Reconnect and Not now. A new test checks that the focus starts in the dialog without a script, and that Tab then Enter on Not now leaves it for the page and its notice.
+  - At 200% text on a 320px phone in Spanish, nothing scrolls sideways and no control is clipped.
+  - After review, a state covers the dialog drawn by a rejected settings save. In the dialog, the gap between the password field (or its error) and Reconnect is the portal forms' 24px gap.
+  - `first-setup-browser.test.ts` covers the dialog over the index and its keyboard order. A new test checks that `/?later=1` on a wide screen opens `/aimharder?later=1` without the dialog, and that its notice opens `/aimharder/reconnect`.
+  - `portal-browser.test.ts` checks contrast on Account, now with the red Delete account container.
+- Contrast measured from the tokens on `--color-status-error-bg`:
+  - Light: secondary text 4.77:1, primary text 13.07:1, the destructive button 5.75:1.
+  - Dark: secondary text 8.3:1, primary text 15.61:1, the destructive button 7.41:1.
+- Checks on the final code:
+  - Rebased on #183 (PR #191). Root `pnpm typecheck`, `pnpm test` (21 files, 582 tests), `pnpm build` and `pnpm test:package` passed.
+  - Hosted `pnpm typecheck` and `pnpm build` passed.
+  - The hosted suite (`pnpm exec vitest run --no-file-parallelism --testTimeout=30000` inside `unshare -rn` with loopback up) passed 37 files: 358 tests, and 6 skipped opt-in screenshot tests.
+- Screenshots were taken in English and Spanish, Light and Dark, at 390px and 1440px, and are kept outside the repository with the delivery notes. They cover the connection page with one gym and with several, the dialog over the index and the connection page (plain, rejected, not responding), the pages after Not now, Account and the dialog at 200% text.
+
+### Not verified here
+
+- No real AimHarder account or deployed environment was used.
+- The index shows the dialog only after something used the stored sign-in, as before.

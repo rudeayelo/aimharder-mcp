@@ -148,7 +148,7 @@ test('multiple verified gyms default to the first one, accept an explicit defaul
   expect((await context(cookie)).structuredContent).toMatchObject({selectedGym:{id:'shared-gym',name:'B gym',timeZone:'Europe/Madrid',timeZoneStatus:'user-confirmed'}});
 });
 
-test('browser settings expose verified gym choices and reject foreign origins, invalid zones and replacement without exposing credentials', async () => {
+test('browser settings show the verified connection and reject foreign origins, invalid zones and replacement without exposing credentials', async () => {
   const cookie = portalCookies.get('participant@example.invalid')!;
   expect((await post('/api/portal/aimharder',{})).status).toBe(401);
   expect((await post('/api/portal/aimharder',{},cookie,'https://attacker.invalid')).status).toBe(403);
@@ -163,7 +163,8 @@ test('browser settings expose verified gym choices and reject foreign origins, i
   expect((await post('/api/portal/aimharder/settings',{defaultGym:'shared-gym',gymTimeZones:{'shared-gym':'Not/AZone'}},cookie)).status).toBe(400);
   const page = await worker.dispatchFetch(origin+'/aimharder',{headers:{cookie}});
   const html = await page.text();
-  expect(html).toContain('A gym');
+  // One verified gym: nothing to choose, so no default gym select.
+  expect(html).not.toContain('name="defaultGym"');
   expect(html).toContain('action="/portal/aimharder/settings"');
   expect(html).not.toMatch(/zone|assumed|user-confirmed/i);
   // The AimHarder email is shown to its owner; the password never is.
@@ -239,7 +240,10 @@ test('AimHarder down at the first sign-in is not remembered, while a rejected pa
     expect((await post('/api/portal/aimharder/password',{password:credentials.password},a)).status).toBe(200);
     expect(signIns()).toBe(before+4);
     expect((await context(a)).structuredContent).toMatchObject({selectedGym:{name:'A gym'}});
-    expect(await (await worker.dispatchFetch(origin+'/aimharder',{headers:{cookie:a}})).text()).toContain('A gym');
+    // With one gym the page has no gym to choose; the settings form is back and the dialog is gone.
+    const page = await (await worker.dispatchFetch(origin+'/aimharder',{headers:{cookie:a}})).text();
+    expect(page).toContain('action="/portal/aimharder/settings"');
+    expect(page).not.toContain('AimHarder did not accept your sign-in');
     expect(await rejectedNotice()).toBe(false);
   } finally {
     rejectA = false; expireA = 0; loginDownA = 0;
