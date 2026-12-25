@@ -101,13 +101,11 @@ beforeAll(async () => {
 afterAll(async () => { await worker?.dispose(); });
 
 test('only administrators see the way in, and every administration page and form checks the role again', async () => {
-  // Settings index (mobile) and the Settings tab bar (desktop).
-  const home = await (await get('/', owner)).text();
-  expect(home).toContain('<a class="list-row" href="/admin"><span class="row-text"><span class="row-title">Administration</span><span class="row-description">Invitations, participants and permissions</span>');
+  // The Settings tab bar (desktop); the Settings index's row is checked in first-setup.test.ts.
   expect(await (await get('/connections', owner)).text()).toContain('<a class="tabs-area" href="/admin/invitations">Administration</a>');
   expect(await (await get('/account', owner)).text()).toContain('<a class="tabs-area" href="/admin/invitations">Administration</a>');
   expect(await (await get('/account/change-password', owner)).text()).toContain('<a class="tabs-area" href="/admin/invitations">Administration</a>');
-  for (const path of ['/', '/connections', '/account']) expect(await (await get(path, member)).text(), path).not.toContain('/admin');
+  for (const path of ['/connections', '/account']) expect(await (await get(path, member)).text(), path).not.toContain('/admin');
 
   const index = await (await get('/admin', owner)).text();
   expect(index).toMatch(/href="\/admin\/invitations".*href="\/admin\/participants".*href="\/admin\/permissions"/);

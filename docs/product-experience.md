@@ -57,7 +57,7 @@ A screen, email or document that types the name, domain, support address or a br
 | Page | Route | State | Ticket |
 | --- | --- | --- | --- |
 | Landing | Set by #106 | Target, not designed yet | #139, #106 |
-| `/` without a session | `/` → Sign in | Today: a page with a Sign in link. Target: redirect | #170 |
+| `/` without a session | `/` → Sign in | Today: redirect | #170, #112 |
 | Sign in (C1) | `/sign-in` | Today | #170, #107 |
 | Sign in from the AI app (D8) | `/sign-in`, reached from `/oauth2/authorize` | Today | #107 |
 | Accept invitation (A2–A9) | `/accept-invitation?token=…` | Today | #107 |
@@ -72,9 +72,12 @@ A screen, email or document that types the name, domain, support address or a br
 
 | Page | Route | State | Ticket |
 | --- | --- | --- | --- |
-| Onboarding: connect AimHarder (D1, D4a–D4d), default gym (D3), choose the AI app (D5), guide (D6) | Set by #112 | Target | #112, #113, #109, #110 |
-| Settings index, with its notice | `/` | Today `/` is a list of links. Target: Settings index | #112 |
-| Celebration (D15) | Layer over the Settings index, once | Target | #112 |
+| Where a signed-in person lands | `/`: the Settings index once any AI app was ever authorized; otherwise a redirect to the onboarding step the stored state is at | Today | #112 |
+| Onboarding: connect AimHarder (D1, D4a–D4d), its success | `/setup`, then `/setup/connected` | Today | #112, #113 |
+| Onboarding: default gym (D3), only with several gyms | `/setup/gym` | Today | #112, #113 |
+| Onboarding: choose the AI app (D5), guide (D6) | `/setup/app`, `/setup/app/chatgpt`, `/setup/app/hermes` | Today | #112, #109, #110 |
+| Settings index, with its notice (mobile); wide screens open the AimHarder connection tab | `/` | Today | #112 |
+| Celebration (D15) | Layer over the Settings index, once after the first authorized app | Today | #112 |
 | AimHarder connection (E7–E12, F4, F5) | `/aimharder` | Today | #113 |
 | AI apps: list, empty state (E13) | `/connections` | Today | #109 |
 | Revoke an AI app (F1) | `/connections/revoke?client=…` | Today | #109 |
@@ -85,7 +88,7 @@ A screen, email or document that types the name, domain, support address or a br
 | Account: sign-in methods, password, Google (E4–E6) | `/account` | Today; change password and unlink Google are target | #172 |
 | Delete account (F8), deleted (F9), pending (F10) | `/account`, then `POST /portal/account/delete` | Today: F9; F10 answers JSON. Target: F10 as a page | #172 |
 | Session expired (E15) | Back to Sign in, then the same page | Target | #107 |
-| Sign out | `POST /portal/sign-out` from Account | Today (on `/`). Target: on Account | #172 |
+| Sign out | `POST /portal/sign-out` from Account | Today | #172 |
 | FAQ page | Set by #170, linked from the footer | Target | #170 |
 
 ### Administrator
@@ -264,5 +267,5 @@ Use the terms in [CONTEXT.md](../CONTEXT.md), especially portal account, AimHard
 - The landing's Kettle surface defaults, including the footer's `double-blink` and whether the landing uses `curiosity`, `look-around` or `rock` ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)).
 - Final landing copy, including the hero headline and supporting line, and which apps the **Works with** row shows while the pilot offers ChatGPT and Hermes only ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)).
 - Privacy policy content beyond the design draft.
-- Licenses of the models behind the Kettle's source reconstruction, for public use (see the [asset notes](../design/assets/kettle/README.md#licenses)).
+- Before a commercial version, regenerating the Kettle body with an Apache-2.0 autoencoder; the free pilot can publish it as it is (see the [asset notes](../design/assets/kettle/README.md#licenses)).
 - Support inbox activation and `askharder.com` activation in DNS, OAuth, Resend and the Worker, coordinated with the maintainer ([#116](https://github.com/rudeayelo/aimharder-mcp/issues/116), [#142](https://github.com/rudeayelo/aimharder-mcp/issues/142)).

@@ -117,7 +117,7 @@ async function renderSurfaces(variant: string, brandModule?: string): Promise<Su
   const signedOutHome = await fetch(origin + '/', { redirect: 'manual' });
   expect([signedOutHome.status, signedOutHome.headers.get('location')], '/ signed out').toEqual([303, '/sign-in']);
   for (const [path, signedIn] of [['/sign-in', false], ['/accept-invitation?token=synthetic', false], ['/recover', false],
-    ['/', true], ['/account', true], ['/connections', true], ['/connect-clients', true],
+    ['/setup', true], ['/account', true], ['/connections', true], ['/connect-clients', true],
     ['/connect-clients/chatgpt', true], ['/connect-clients/hermes', true]] as const) {
     const response = await fetch(origin + path, signedIn ? { headers: { cookie } } : {});
     // An unknown invitation token is answered with «This invitation can’t be used».
@@ -197,8 +197,7 @@ function tokenBlock(css: string, selector: string): Record<string, string> {
 function expectBranded(surfaces: Surfaces, b: Brand, other: Brand) {
   for (const [path, html] of Object.entries(surfaces.pages)) {
     const title = /<title>([^<]*)<\/title>/.exec(html)?.[1];
-    if (path.startsWith('/ ') || path === '/') expect(title, `${path} title`).toBe(b.name);
-    else expect(title, `${path} title`).toMatch(new RegExp(` · ${b.name}$`));
+    expect(title, `${path} title`).toMatch(new RegExp(` · ${b.name}$`));
     expect(html, `${path} logo`).toContain(`<a class="logo" href="/" aria-label="${b.name}"><span class="logo-lead" aria-hidden="true">${b.wordmark.lead}</span><span class="logo-rest" aria-hidden="true">${b.wordmark.rest}</span></a>`);
     expect(html, `${path} support address`).toContain(`<a href="mailto:${b.supportEmail}">${b.supportEmail}</a>`);
     for (const color of colorValues(other.colors)) expect(html, `${path} colors`).not.toContain(color);

@@ -79,6 +79,9 @@ test('each kind of page has its complete CSP, and pages where a password is type
     ['/account', true, google, false],
     ['/account/change-password', true, self, false],
     ['/account/delete', true, google, false],
+    // First setup's D1; its later steps, the Settings index and the celebration need a stored connection
+    // or an authorized app: tests/first-setup.test.ts.
+    ['/setup', true, self, false],
     // The AimHarder connection pages need an account store: tests/aimharder-connection-pages.test.ts.
     // The revoke confirmation needs an authorized app: tests/ai-apps.test.ts.
     ['/connections', true, self, false],

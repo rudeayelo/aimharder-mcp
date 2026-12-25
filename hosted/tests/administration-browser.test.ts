@@ -213,7 +213,8 @@ test.runIf(Boolean(shots))('screenshots of every administration state', async ()
     await database.exec("UPDATE portal_invitation SET revokedAt=NULL WHERE id='seed-ana'; UPDATE portal_participant SET status='active' WHERE userId='other-participant'; UPDATE portal_participant SET status='suspended' WHERE userId='seed-pablo'; UPDATE portal_activity_policy SET publication=0,deletion=0 WHERE role='user'; UPDATE portal_activity_policy SET publication=1,deletion=1 WHERE role='admin';");
   };
 
-  // H0 way in, H1 index, H8 no access.
+  // H0 way in, H1 index, H8 no access. The Settings index is for someone who has authorized an app (#112): a revoked grant is enough.
+  await database.exec("INSERT OR IGNORE INTO portal_mcp_grant (id,userId,clientId,revocationGeneration,revokedAt) VALUES ('h0-ever-authorized','portal-fixture','fixture-client',0,0);");
   for (const locale of ['en', 'es'] as const) {
     await shoot('h0-settings-as-an-administrator', '/', { width: 390, locale });
     await shoot('h0-settings-as-an-administrator', '/connections', { width: 1280, locale });

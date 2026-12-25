@@ -47,7 +47,7 @@ async function reset() {
 }
 async function connected() {
   await reset();
-  expect((await post('/portal/aimharder', { destination: '/aimharder', username: email, password })).status).toBe(303);
+  expect((await post('/portal/aimharder', { participant: 'portal-fixture', username: email, password })).status).toBe(303);
 }
 
 type State = { name: string; path: string; prepare: () => Promise<void>; act?: (page: Page) => Promise<void> };
@@ -64,7 +64,7 @@ const states: State[] = [
   { name: 'd4c-no-gym', path: '/aimharder', prepare: reset, act: page => fill(page, { '#connect-username': 'no-gym.synthetic@example.invalid', '#connect-password': 'synthetic-no-gym-password' }, '.message--error') },
   // Another tab connected while this one still showed the form.
   { name: 'd4d-already-connected', path: '/aimharder', prepare: reset, act: async page => {
-    expect((await post('/portal/aimharder', { destination: '/aimharder', username: email, password })).status).toBe(303);
+    expect((await post('/portal/aimharder', { participant: 'portal-fixture', username: email, password })).status).toBe(303);
     await fill(page, { '#connect-username': 'other-account.synthetic@example.invalid', '#connect-password': 'synthetic-other-password' }, '.message');
   } },
   { name: 'e7-connected', path: '/aimharder', prepare: connected },

@@ -212,7 +212,7 @@ async function observed(name:string,args:Record<string,unknown>,outcome:string,c
  const tools=events.slice(before).filter(e=>e.context.tool===name);expect(tools).toHaveLength(1);
  expect(tools[0]!.context).toMatchObject({outcome,...(code?{code}:{})});
  expect(events.slice(before).filter(e=>e.trace_id===tools[0]!.trace_id&&e.context.event_type==='http.completed')).toEqual([expect.objectContaining({context:expect.objectContaining({outcome:'success',http_status:200})})]);
- expect(JSON.stringify(events.slice(before))).not.toMatch(/private-profile|private-history|Own recorded score|upstream-a|activity-a|shared-gym|100.5|sourceActivityId/);
+ expect(JSON.stringify(events.slice(before))).not.toMatch(/private-profile|private-history|Own recorded score|upstream-a|activity-a|shared-gym|100\.5|sourceActivityId/);
  return result;
 }
 test('native read telemetry observes supported RM and search variants, progression, partial activity and identity errors without sporting payloads',async()=>{

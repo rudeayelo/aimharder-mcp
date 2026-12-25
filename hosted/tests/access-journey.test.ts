@@ -317,10 +317,13 @@ test('verification links that cannot finish say why, and a new link is answered 
   expect((await form('/portal/sign-up', { invitation: ended.token, email: 'ended@example.invalid', password })).status).toBe(200);
   expect((await api(`/api/portal/invitations/${ended.id}/revoke`, {}, admin)).status).toBe(200);
   const refused = await get(lastLink('ended@example.invalid', verificationLink));
-  expect([refused.status, location(refused)]).toEqual([303, '/verification-result?error=ADMISSION_REQUIRED']);
+  // Like /google-result, neither the address nor the page's links (Language, Theme, FAQ) carry a library code.
+  expect([refused.status, location(refused)]).toEqual([303, '/verification-result?result=ended']);
   const endedHtml = await (await get(location(refused)!)).text();
   expect(heading(endedHtml)).toBe('This invitation can’t be used');
   expect(endedHtml).toContain('It was withdrawn or expired before you verified your email.');
+  expect(endedHtml).not.toMatch(/ADMISSION_REQUIRED|error=/);
+  expect(endedHtml).toContain('href="/lang/es?next=%2Fverification-result%3Fresult%3Dended"');
 
   const waiting = await invite('waiting@example.invalid');
   expect((await form('/portal/sign-up', { invitation: waiting.token, email: 'waiting@example.invalid', password })).status).toBe(200);
@@ -391,7 +394,7 @@ test('recovery answers every address the same way, then sets a new password with
   expect(location(await form('/portal/sign-in', { email, password: 'synthetic-recovered-password' }))).toBe('/');
 });
 
-test('Google lands on Home or the page it was opened for, and each refusal has its own page', async () => {
+test('Google lands on the signed-in landing or the page it was opened for, and each refusal has its own page', async () => {
   const accepted = await invite('google-accept@example.invalid');
   const acceptPage = await (await get(`/accept-invitation?token=${accepted.token}`)).text();
   expect(acceptPage).toContain('Continue with Google');

@@ -15,7 +15,8 @@ import {
   actionRow, administrationTabBar, backLink, button, checkbox, copyBlock, detailRow, detailRows, divider, faq, form, googleButton, guideStep, icon, iconButton,
   layer, link, listRow, mark, message, pageHead, pageTitle, select, settingsGroup, stepIndicator, switchRow, tabBar, textField, textRows,
 } from '../src/ui/components.js';
-import { page } from '../src/ui/shell.js';
+import { assets, page } from '../src/ui/shell.js';
+import { firstSetup } from '../src/messages/first-setup.js';
 import { preferencesOf } from '../src/ui/preferences.js';
 
 const section = (title: string, content: string) => `<section class="gallery-section"><h2 class="section-title">${escape(title)}</h2>${content}</section>`;
@@ -28,6 +29,7 @@ export function galleryPage(request: Request): Response {
   const c = aimharderConnection(locale);
   const apps = aiApps(locale);
   const acc = account(locale);
+  const setup = firstSetup(locale);
   const adm = administration(locale);
   const tones = ['primary', 'secondary', 'destructive'] as const;
   const body = [
@@ -60,7 +62,7 @@ export function galleryPage(request: Request): Response {
       message({ tone: 'info', body: c.confirmationsNote }),
       message({ tone: 'info', body: c.confirmationsNote, banner: true }),
     ].join('')),
-    section('List and action rows', `<div class="rows">${listRow({ title: a.accountAccess, description: acc.googleOnlyNote, href: '/gallery' })}${listRow({ title: a.connectClients, href: '/gallery' })}</div><div class="group-body">${actionRow({ title: 'ChatGPT', line: apps.authorizedOn('12 Nov 2026'), leadingHtml: mark('chatgpt'), actionHtml: button({ label: apps.revoke, tone: 'secondary', compact: true }) })}${actionRow({ title: 'Hermes', leadingHtml: mark('hermes'), actionHtml: button({ label: t.connected, compact: true, success: true }) })}</div><div class="group-body">${actionRow({ title: acc.google, value: acc.notLinked, actionHtml: button({ label: acc.linkGoogle, tone: 'secondary', compact: true }) })}${actionRow({ title: acc.google, value: acc.onlyMethod })}${actionRow({ title: acc.password, actionHtml: button({ label: acc.changePassword, tone: 'secondary', compact: true, href: '/gallery' }) })}</div><div class="group-body">${actionRow({ title: adm.you('Marta Ruiz'), line: 'marta.ruiz@example.invalid', line2: `${adm.roles.admin} · ${adm.connectionSaved}` })}${actionRow({ title: 'María de los Ángeles Fernández-Villaverde Castellanos', line: 'mangeles.fernandezvillaverde.castellanos@example.invalid', line2: `${adm.roles.user} · ${adm.noConnectionSaved}`, actionHtml: button({ label: adm.suspend, href: '/gallery', tone: 'secondary', compact: true }) })}</div>`),
+    section('List and action rows', `<div class="rows">${listRow({ title: t.aimharderConnection, description: setup.aimharderEntry, href: '/gallery', attention: true })}${listRow({ title: t.account, description: setup.accountEntry, href: '/gallery' })}${listRow({ title: apps.chooseApp, href: '/gallery' })}</div><div class="group-body">${actionRow({ title: 'ChatGPT', line: apps.authorizedOn('12 Nov 2026'), leadingHtml: mark('chatgpt'), actionHtml: button({ label: apps.revoke, tone: 'secondary', compact: true }) })}${actionRow({ title: 'Hermes', leadingHtml: mark('hermes'), actionHtml: button({ label: t.connected, compact: true, success: true }) })}</div><div class="group-body">${actionRow({ title: acc.google, value: acc.notLinked, actionHtml: button({ label: acc.linkGoogle, tone: 'secondary', compact: true }) })}${actionRow({ title: acc.google, value: acc.onlyMethod })}${actionRow({ title: acc.password, actionHtml: button({ label: acc.changePassword, tone: 'secondary', compact: true, href: '/gallery' }) })}</div><div class="group-body">${actionRow({ title: adm.you('Marta Ruiz'), line: 'marta.ruiz@example.invalid', line2: `${adm.roles.admin} · ${adm.connectionSaved}` })}${actionRow({ title: 'María de los Ángeles Fernández-Villaverde Castellanos', line: 'mangeles.fernandezvillaverde.castellanos@example.invalid', line2: `${adm.roles.user} · ${adm.noConnectionSaved}`, actionHtml: button({ label: adm.suspend, href: '/gallery', tone: 'secondary', compact: true }) })}</div>`),
     section('Settings group and detail rows', `${settingsGroup({ title: c.title, description: c.confirmationsNote, content: `<div class="prose"><p>${escape(c.aiAppsStay)}</p></div>` })}${settingsGroup({ title: c.title, icon: 'dumbbell', content: `<div class="prose"><p>${escape(c.aiAppsStay)}</p></div>` })}${settingsGroup({ title: acc.deleteAccount, description: acc.deleteAccountBody, plain: true, content: `<div class="cluster cluster--end">${button({ label: acc.deleteAccount, tone: 'destructive' })}</div>` })}${detailRows([{ label: a.email, value: 'participant@example.invalid' }, { label: c.defaultGym, value: 'Synthetic Gym' }])}`),
     // A detail row and a field inside one group, as on the AimHarder connection page.
     section('Detail row and field in a group', settingsGroup({ title: c.account, content: `${detailRow(c.email, 'participant@example.invalid')}${select({ label: c.defaultGym, name: 'gym-in-group', helper: c.defaultGymHelper, options: [{ value: 'a', label: 'Synthetic Gym', selected: true }] })}` })),
@@ -77,10 +79,11 @@ export function galleryPage(request: Request): Response {
     section('FAQ', faq([{ question: a.faqWhatTitle, answer: a.faqWhat }, { question: a.faqDataTitle, answer: a.faqData, linkHtml: link(a.faqDataLink, '/gallery') }]).replace('<details class="faq-item">', '<details class="faq-item" open>')),
     section('Layers', ['confirmation', 'destructive', 'celebration'].map(kind => `<div class="gallery-layer">${layer({
       kind: kind as 'confirmation' | 'destructive' | 'celebration',
-      title: kind === 'destructive' ? acc.deleteTitle : kind === 'celebration' ? t.connected : c.disconnect,
-      body: kind === 'destructive' ? acc.deleteBody : kind === 'celebration' ? c.aiAppsStay : c.disconnectBody,
-      confirm: { label: kind === 'destructive' ? acc.deleteAccount : kind === 'celebration' ? t.settings : c.disconnect, action: '/gallery',
+      title: kind === 'destructive' ? acc.deleteTitle : kind === 'celebration' ? setup.appConnected('ChatGPT') : c.disconnect,
+      body: kind === 'destructive' ? acc.deleteBody : kind === 'celebration' ? setup.askAnything : c.disconnectBody,
+      confirm: kind === 'celebration' ? { label: setup.done, href: '/gallery' } : { label: kind === 'destructive' ? acc.deleteAccount : c.disconnect, action: '/gallery',
         ...(kind === 'destructive' ? { fieldsHtml: checkbox({ label: acc.confirmDeletion, name: `confirmed-${kind}`, required: true }) } : {}) },
+      ...(kind === 'celebration' ? { imageHtml: `<div class="layer-image kettle"><div class="kettle-stage"><img src="${escape(assets['kettle/kettle-poster-celebration.webp'] ?? '')}" alt="" width="240" height="320"></div></div>` } : {}),
       ...(kind === 'celebration' ? {} : { cancel: { label: t.back, href: '/gallery' } }),
     }).replace('id="layer-title"', `id="layer-title-${kind}"`).replace('aria-labelledby="layer-title"', `aria-labelledby="layer-title-${kind}"`).replace('<h1 class="page-title"', '<h2 class="page-title"').replace('</h1>', '</h2>')}</div>`).join('')),
     section('Icons', row((Object.keys(lucide) as IconName[]).map(name => `<span title="${name}">${icon(name)}</span>`).join(''))),

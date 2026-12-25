@@ -54,6 +54,9 @@ function configuration(value: z.infer<typeof input>): Configuration {
 function hostedClient(config: Configuration, identity?: number) {
   return new AimHarderClient({ ...config, serviceSelectedTimeZone: true }, identity);
 }
+/** Storage key: AimHarder rejected the stored sign-in, and nothing has gone through since. */
+const signInRejected = 'signInRejected';
+
 export class AccountConnection {
   #queue: Promise<void> = Promise.resolve();
   #recoveryEpoch:number|undefined;
@@ -63,10 +66,30 @@ export class AccountConnection {
   constructor(private readonly state: DurableObjectState, env: HostedEnvironment) {this.env={...env};this.#actions=new AccountActionCoordinator(state.storage,this.env,promise=>state.waitUntil(promise));}
   alarm():Promise<void>{const result=this.#queue.then(async()=>{const lease=await acquireRecoveryLease(this.env,null);if(!lease)return;try{const subject=await this.state.storage.get<string>('owner');if(subject)await this.#actions.sweep(subject);}finally{await releaseRecoveryLease(this.env,lease);}});this.#queue=result.catch(()=>undefined);return result;}
   fetch(request: Request): Promise<Response> {
-    const result = this.#queue.then(() => this.#handle(request));
+    const result = this.#queue.then(() => this.#remembering(request));
     this.#queue = result.then(() => undefined, () => undefined);
     return result;
   }
+  /**
+   * Remembers whether AimHarder rejected the stored sign-in, so the Settings index can say so
+   * without asking AimHarder (`stored`). Only a rejection (`AUTHENTICATION_FAILED`) of the stored
+   * credentials sets it: never a timeout, a failed request, a refusal or an unreadable answer, and
+   * never credentials being tried (connect, replace, a new password). Any other answer that went
+   * through (an accepted sign-in, a saved password or account, a disconnection) clears it.
+   */
+  async #remembering(request: Request): Promise<Response> {
+    const body = await request.clone().json().catch(() => null) as { kind?: unknown } | null;
+    const kind = typeof body?.kind === 'string' ? body.kind : '';
+    const response = await this.#handle(request);
+    if (response.ok && kind !== 'stored') {
+      if (await this.state.storage.get(signInRejected)) await this.state.storage.delete(signInRejected);
+    } else if (response.status === 503 && !['connect', 'replace', 'password', 'disconnect', 'stored'].includes(kind)) {
+      const answer = await response.clone().json().catch(() => null) as { error?: { code?: string } } | null;
+      if (answer?.error?.code === 'AUTHENTICATION_FAILED') await this.state.storage.put(signInRejected, true);
+    }
+    return response;
+  }
+
   async #handle(request: Request): Promise<Response> {
     const subject = request.headers.get('x-portal-subject');
     const lease=request.headers.get('x-recovery-lease');
@@ -133,8 +156,9 @@ export class AccountConnection {
       }
       // Authenticate the current durable envelope even when memory is warm.
       const payload = await decryptConnection(this.env, row);
-      // The stored AimHarder email for the portal pages, without contacting AimHarder.
-      if (operation.kind === 'stored') return Response.json({ status: 'stored', aimharderEmail: payload.configuration.username });
+      // The stored AimHarder email for the portal pages, without contacting AimHarder, and whether a
+      // default gym is saved: connecting saves one only when AimHarder returned several gyms.
+      if (operation.kind === 'stored') return Response.json({ status: 'stored', aimharderEmail: payload.configuration.username, defaultGymSaved: Boolean(payload.configuration.defaultGym), signInRejected: Boolean(await this.state.storage.get(signInRejected)) });
       if (!this.#client || this.#client.revision !== row.revision || this.#client.envelope !== row.envelope) {
         this.#actions.discardPreparations();
         this.#client = { revision: row.revision, envelope: row.envelope, client: hostedClient(payload.configuration, payload.identity) };

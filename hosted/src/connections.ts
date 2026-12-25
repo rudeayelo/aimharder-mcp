@@ -23,6 +23,7 @@ import { page, readBy, somethingWentWrong } from './ui/shell.js';
 import { preferencesOf } from './ui/preferences.js';
 import { portalDate } from './ui/i18n.js';
 import { consentSignIn } from './portal.js';
+import { celebrationCookieHeader } from './celebration-cookie.js';
 
 /** The pages that answer without a session: an authorization request can end before sign-in. */
 const unavailablePath = '/consent/unavailable';
@@ -86,6 +87,17 @@ async function authorizedApps(env: HostedEnvironment, userId: string): Promise<A
     AND g.revocationGeneration=COALESCE((SELECT generation FROM portal_mcp_revocation r WHERE r.userId=g.userId AND r.clientId=g.clientId),0)
     GROUP BY c.clientId ORDER BY c.name,c.clientId`).bind(userId).all<Authorized>();
   return rows.results;
+}
+
+/** Whether this participant has an AI app authorized now. */
+export async function hasAuthorizedApps(env: HostedEnvironment, userId: string): Promise<boolean> {
+  return (await authorizedApps(env, userId)).length > 0;
+}
+
+/** The name of `clientId` when it is among this participant's current authorizations: the celebration names it. */
+export async function authorizedAppName(env: HostedEnvironment, userId: string, clientId: string): Promise<string | null> {
+  const app = (await authorizedApps(env, userId)).find(found => found.clientId === clientId);
+  return app?.name.trim() || null;
 }
 
 function dateOf(value: unknown): Date | null {
@@ -220,7 +232,16 @@ export async function handleConnections(request: Request, env: HostedEnvironment
     // Leave the portal only for a callback registered for this client, without its query.
     const client = await registeredCallbacks(env, query.get('client_id') ?? '');
     if (!callback || !client || !registeredApp(client.callbacks, `${callback.origin}${callback.pathname}`)) return seeOther(unavailablePath);
-    return seeOther(callback.href);
+    const leave = seeOther(callback.href);
+    // The first app this person allows, with AimHarder connected: Settings celebrates it once (D15).
+    // The grant ledger gets a row when an app first exchanges its code and keeps it when the app
+    // is revoked, so no row means no app was ever authorized.
+    const clientId = query.get('client_id') ?? '';
+    if (form.get('accept') === 'true' && callback.searchParams.has('code') && await env.AUTH_DB.prepare(`SELECT
+        NOT EXISTS (SELECT 1 FROM portal_mcp_grant WHERE userId=?1) AND EXISTS (SELECT 1 FROM portal_aimharder_connection WHERE userId=?1) AS first`)
+      .bind(session.user.id).first<number>('first'))
+      leave.headers.append('set-cookie', celebrationCookieHeader(request, clientId));
+    return leave;
   }
 
   if (request.method !== 'GET' || !['/api/portal/connections', '/connections', '/connections/revoke'].includes(path)) return new Response(null, { status: 405 });

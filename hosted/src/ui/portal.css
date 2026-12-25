@@ -137,8 +137,9 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
 .button[aria-busy=true] { cursor: progress; transform: none; }
 .button[aria-busy=true] .button-label { opacity: 0; }
 .button[aria-busy=true] .spinner { position: absolute; inset: 0; margin: auto; }
+/* Button State=Success (D1 success): solid green with the check, flat, in the action text color (white in Light, dark in Dark). */
 .button--success, .button--success:hover {
-  color: var(--color-text-success); background: var(--color-status-success-bg); border-color: var(--color-border-success); box-shadow: none;
+  color: var(--color-action-primary-text); background: var(--color-text-success); border-color: transparent; box-shadow: none;
 }
 .button-label { display: inline-flex; align-items: center; gap: var(--space-2); }
 /* Google's button keeps the light secondary look in every theme (.theme-light pins the Light color roles). */
@@ -184,6 +185,8 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
 /* An invalid field keeps its error border and still shows where focus is. */
 .field-input[aria-invalid=true]:focus-visible { box-shadow: var(--shadow-focus-ring), inset 0 0 0 var(--border-width-default) var(--color-border-error); }
 .field-input[readonly] { background: var(--color-disabled-bg); }
+/* D1 success keeps the fields as they were filled: read-only, but not drawn as disabled. */
+.form--settled .field-input[readonly] { background: var(--color-surface-raised); }
 .field-helper { font: var(--text-body-s); letter-spacing: var(--text-body-s-tracking); color: var(--color-text-secondary); }
 .field-error { display: flex; gap: var(--space-1); font: var(--text-body-s); color: var(--color-text-error); }
 .select { position: relative; display: flex; }
@@ -265,6 +268,8 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 .row-title--regular, .detail-row dt { font: var(--text-body-m); letter-spacing: var(--text-body-m-tracking); }
 .row-description { font: var(--text-body-s); color: var(--color-text-secondary); }
 .list-row > .icon:last-child { color: var(--color-icon-secondary); }
+/* The warning mark of a row that the notice above talks about (E9 index). */
+.row-attention { display: flex; color: var(--color-status-warning-icon); }
 .action-row {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
@@ -368,6 +373,16 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 /* A checkbox with its error below it (F8 refused without the box ticked). */
 .choice-field { display: flex; flex-direction: column; gap: var(--space-2); }
 .layer-image { width: calc(8 * var(--space-6) + var(--space-2)); height: auto; margin-inline: auto; }
+/*
+ * The celebration's Kettle stands in the 200 px square of .layer-image. Its
+ * stage is the frame of the Kettle module's `celebration` camera (240 × 320,
+ * the body's neutral pose at its bottom), so it overhangs the square by 20 px
+ * on each side and 112 px above for the spin's hop. The poster fills the
+ * stage, and the animated Kettle replaces it in the same place.
+ */
+.kettle { position: relative; aspect-ratio: 1; }
+.kettle-stage { position: absolute; left: -20px; right: -20px; top: -112px; height: 320px; pointer-events: none; }
+.kettle-stage > img { display: block; width: 100%; height: 100%; }
 
 /* FAQ */
 .faq { display: flex; flex-direction: column; border-bottom: var(--border-width-default) solid var(--color-border-subtle); }

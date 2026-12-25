@@ -1721,6 +1721,36 @@ Administration now has a way in from Settings for administrators only, an index 
 - The Empty frame of Invitations cannot be reached in a working deployment (see the ADR).
 - No real administrator used these pages on a deployed Worker.
 
+## First setup and the Settings index (#112, 2026-12-25)
+
+After sign-in, a person who never authorized an AI app goes through first setup: connect AimHarder (D1), the default gym only with several gyms (D3), choose and set up the app (D5, D6). The first authorization is celebrated once over the Settings index (D15), which is the landing from then on. See [first setup and the Settings index](adr/2026-12-25-first-setup-and-settings-index.md). Nothing was deployed; there was no request to AimHarder, Google, Resend or a production host.
+
+### Local evidence
+
+- `hosted/tests/first-setup.test.ts` runs the production Worker in the local runtime with a real account store, a synthetic AimHarder and the real MCP SDK as the AI app. It covers: where each combination of connection, gyms and authorizations lands, for `/` and every onboarding page; resuming at D5 while AimHarder does not answer, with no AimHarder request; D1's failure keeping only the email; D1's success as a GET page with `Refresh` and a Continue link, which asks AimHarder nothing when opened again; D3 with nothing preselected, its field error (400, nothing saved) and its save; D3 going on to D5 when AimHarder does not answer; the celebration cookie set only by the first authorization, D15 named from the person's own authorization with its CSP, shown once and cleared; a forged cookie showing nothing; revoking every app keeping the person in Settings with the notice; an app authorized before AimHarder (notice, no D15, cookie cleared); and Administration for administrators only. With the grant check limited to unrevoked grants, the revocation case failed; with the cookie cleared only after a shown celebration, the app-first case failed.
+- `hosted/tests/first-setup-browser.test.ts` runs the system Chromium. D1 moves on to D5 by the server's refresh, on a page with no script, and Back reaches D1's success page without posting again or showing the password; with the `Refresh` header removed it failed. D15 plays the Kettle with software WebGL without a CSP violation, and Done leads to `/aimharder` on a wide screen. Without WebGL, with reduced motion and with `celebration.js` blocked, the poster stays and Done works. Every new state meets WCAG AA contrast in Light and Dark, shows a focus indicator on every element reached by Tab (on D15 only Done), and keeps 200% text on a 320px phone in Spanish without sideways scrolling.
+- The celebration page downloaded 1,371,971 bytes before compression in round 1 and 1,120,686 after round 2: `celebration.js` 581,965 (about 151 KB with gzip -9), the Kettle body 414,243, the WebP poster 32,942 (the PNG was 284,610) and the page, stylesheet and fonts the rest. No other page loads any of it.
+- Screenshots of every state in English and Spanish, Light and Dark, 375px and 1440px, and of the whole access journey, were compared by eye with the Round 6, 7, 8 and 10 frames.
+- On the final code: root `pnpm typecheck`, `pnpm test` (21 files, 578 tests), `pnpm build` and `pnpm test:package` passed; hosted `pnpm typecheck` and `pnpm build` passed; kettle `pnpm test` passed 4 files, 43 tests. `pnpm exec vitest run --no-file-parallelism --testTimeout=30000` inside `unshare -rn` passed 35 files, 345 tests and 6 skipped (the opt-in screenshot runs). Inside that namespace Chromium did not hand the target of a form's redirect to the test's route handler, so `first-setup-browser.test.ts` also serves the Worker on an ephemeral local port mapped to the portal's host, as `access-browser.test.ts` does.
+- Tests that expected the old start page at `/` now expect a redirect to first setup (`portal.test.ts`, `google.test.ts`, `access-browser.test.ts`, `brand.test.ts`), and `administration-browser.test.ts` stores a revoked grant to show the Settings index to an administrator.
+
+### Round 2 (maintainer review)
+
+Each new check in `hosted/tests/first-setup.test.ts` failed with the rule it covers removed (one mutation at a time, then restored):
+
+- The account object remembers that AimHarder rejected the stored sign-in, and the index shows the frame's E9 notice without asking AimHarder. AimHarder not answering leaves it unset, a rejected new password leaves it set, an accepted password and a disconnection clear it. Failed when the flag was never stored, and when any failure stored it.
+- A D1 form from another person's session, or without a participant, sends nothing and goes to `/`; a D1 from an old tab after connecting goes to D5 and sends nothing; a D3 from an old tab after the first app goes to Settings and saves nothing. Failed without the participant check and without the step check.
+- The celebration cookie carries the client ID, is set only when AimHarder is connected at consent, shows nothing for an app the person has not authorized (or has revoked since), and is cleared by signing out. Failed when any authorized app was celebrated, and when the cookie was set without a connection.
+- `/aimharder` shows the not-connected explanation above its form while an app is authorized. Failed without it.
+- `hosted/tests/first-setup-browser.test.ts` now asserts that the Kettle moves and comes back to rest: it records when WebGL draws (the module draws only when the pose changes) and requires at least 12 separate draw moments over more than 1.2 s, then 1.5 s without one. With `play('tilted-spin')` removed it failed (2 draw moments). It also covers the index with a rejected sign-in and the AimHarder tab with an app waiting.
+- On the round 2 code: root `pnpm typecheck`, `pnpm test` (21 files, 578 tests), `pnpm build` and `pnpm test:package` passed; hosted `pnpm typecheck` and `pnpm build` passed; the hosted suite inside `unshare -rn` passed 35 files, 347 tests and 6 skipped (the screenshot runs).
+- D1 success keeps both fields as filled and shows the solid green Success button, and moves on after 2 s. The celebration poster is WebP (quality 85, 32,942 bytes); at twice the contrast the gradient shows no banding. three.js's licence is published with the build.
+
+### Not verified here
+
+- No real AI app, AimHarder account or GPU was used. The model terms behind the Kettle body were read on 2026-12-25: the free pilot can publish it ([Kettle asset](../design/assets/kettle/README.md#licenses)).
+- The deployed Worker still serves the previous pages.
+
 ## AI apps in Settings (#109, #110, 2026-12-25)
 
 Settings › AI apps lists the authorized apps (E13) and revokes one on its own confirmation page (F1). The chooser (D5) leads to the ChatGPT and Hermes guides (D6). Consent (D10) says in words what the request asks for. An app that is not set up (D11) and an expired request (D12) each end on their own page. See the [authorization runbook](hosted-mcp-authorization.md#boundary-and-behavior) and the consent-outcome amendment in the [authorization decision](adr/2026-10-18-hosted-mcp-client-authorization.md).

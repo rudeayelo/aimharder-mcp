@@ -30,7 +30,7 @@ function messageUrl(email: string, subject: string) {
 }
 /** A verification link the server refused: the browser is sent to its page, never shown JSON. */
 function refused(response: { status: number; headers: { get(name: string): string | null } }) {
-  return response.status === 303 && /^\/verification-result\?error=(ADMISSION_REQUIRED|USER_NOT_FOUND)$/.test(response.headers.get('location') ?? '');
+  return response.status === 303 && response.headers.get('location') === '/verification-result?result=ended';
 }
 function cookies(response: { headers: { getSetCookie(): string[] } }) {
   return response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
@@ -86,8 +86,9 @@ test('the invited owner verifies email before password sign-in, through maintain
   const signIn = await post('/api/auth/sign-in/email', { email: 'owner@example.invalid', password });
   expect(signIn.status).toBe(200);
   adminCookie = cookies(signIn);
-  const pageAfter = await worker.dispatchFetch(origin + '/', { headers: { cookie: adminCookie } });
-  expect(await pageAfter.text()).toContain('href="/admin"');
+  // Signed in for the first time: the landing sends the owner to the first setup step.
+  const pageAfter = await worker.dispatchFetch(origin + '/', { headers: { cookie: adminCookie }, redirect: 'manual' });
+  expect(pageAfter.headers.get('location')).toBe('/setup');
 });
 
 async function issueInvitation(email: string) {
@@ -377,8 +378,8 @@ test('public HTML forms complete enrollment, sign-in and sign-out, and reject cr
   const login = await form('/portal/sign-in', { email: 'forms@example.invalid', password });
   expect(login.status).toBe(303);
   const cookie = cookies(login);
-  const home = await worker.dispatchFetch(origin + '/', { headers: { cookie } });
-  expect(await home.text()).toContain('You are signed in');
+  const home = await worker.dispatchFetch(origin + '/', { headers: { cookie }, redirect: 'manual' });
+  expect(home.headers.get('location')).toBe('/setup');
   expect((await form('/portal/sign-out', {}, cookie)).status).toBe(303);
   const session = await worker.dispatchFetch(origin + '/api/auth/get-session', { headers: { cookie } });
   expect(await session.json()).toBe(null);

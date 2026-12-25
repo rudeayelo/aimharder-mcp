@@ -32,7 +32,7 @@ import { springBack } from './spring.ts';
 import { DEFAULT_TUNING, createClip, parseTuning, resolveTuning, type Tuning } from './tuning.ts';
 
 export type Surface = 'landing' | 'footer' | 'portal' | 'none';
-export type CameraPreset = 'front' | 'three-quarter' | 'side' | 'eye-detail' | 'stage';
+export type CameraPreset = 'front' | 'three-quarter' | 'side' | 'eye-detail' | 'stage' | 'celebration';
 
 export interface CameraView {
   /** Degrees around the body; 0 faces the Kettle. */
@@ -151,6 +151,10 @@ export const CAMERA_PRESETS: Record<CameraPreset, CameraView> = {
   side: { azimuth: 90, elevation: 4, distance: 4.4, targetY: 0.75, fov: 32 },
   'eye-detail': { azimuth: 16, elevation: 3, distance: 1.7, targetY: 0.42, fov: 32 },
   stage: { azimuth: 14, elevation: 5, distance: 4.2, targetY: 0.7, fov: 32 },
+  // The portal celebration (D15) on a 3:4 stage (240 × 320 px): the neutral body is
+  // about 173 × 198 px at the bottom, and every exposure of `tilted-spin` (its hop
+  // included) stays inside the stage.
+  celebration: { azimuth: 0, elevation: 4, distance: 3.1, targetY: 0.74, fov: 32 },
 };
 
 export interface SurfaceDefaults {

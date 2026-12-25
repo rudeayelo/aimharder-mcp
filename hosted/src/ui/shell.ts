@@ -16,7 +16,9 @@ declare const PORTAL_ASSETS: Record<string, string>;
 export const assets: Record<string, string> = typeof PORTAL_ASSETS === 'undefined' ? {} : PORTAL_ASSETS;
 
 export type Layout = 'access' | 'guide' | 'settings';
-export type PageScript = 'copy.js' | 'pending.js';
+export type PageScript = 'copy.js' | 'pending.js' | 'settings-wide.js' | 'celebration.js';
+/** Runs before the page is drawn (the Settings index opens the AimHarder connection on wide screens), so it is not deferred. */
+const blockingScripts: ReadonlySet<PageScript> = new Set(['settings-wide.js']);
 
 export type PageOptions = {
   /** Document title and, unless `heading` is false, the page title. */
@@ -61,13 +63,17 @@ export type PageOptions = {
   returnTo?: string | undefined;
 };
 
-/** The Content-Security-Policy of a page: own files only, no inline styles or scripts. */
-export function contentSecurityPolicy(options: { google?: boolean | undefined; mcpCallback?: string | undefined; scripts?: boolean | undefined }): string {
+/**
+ * The Content-Security-Policy of a page: own files only, no inline styles or
+ * scripts. `kettle`: the page shows the celebration, whose script fetches the
+ * Kettle's body from this origin (kettle/README.md › Content-Security-Policy).
+ */
+export function contentSecurityPolicy(options: { google?: boolean | undefined; mcpCallback?: string | undefined; scripts?: boolean | undefined; kettle?: boolean | undefined }): string {
   // Chrome applies form-action to the entire submission redirect chain.
   // Google forms opt into its fixed origin; MCP consent separately allows
   // only the exact registered callback of the client asking.
   const formAction = `'self'${options.google ? ' https://accounts.google.com' : ''}${options.mcpCallback ? ` ${options.mcpCallback}` : ''}`;
-  return `default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self';${options.scripts ? " script-src 'self';" : ''} form-action ${formAction}; frame-ancestors 'none'; base-uri 'none'`;
+  return `default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self';${options.scripts || options.kettle ? " script-src 'self';" : ''}${options.kettle ? " connect-src 'self';" : ''} form-action ${formAction}; frame-ancestors 'none'; base-uri 'none'`;
 }
 
 const nextTheme: Record<Theme, Theme> = { system: 'light', light: 'dark', dark: 'system' };
@@ -114,7 +120,7 @@ export function page(request: Request, options: PageOptions): Response {
   const faqNext = url.pathname === '/faq' && request.method === 'GET' ? safeReturnPath(url.searchParams.get('next'), url.origin) : next;
   const layout = options.layout ?? 'access';
   const title = options.title === brand.name ? escape(brand.name) : `${escape(options.title)} · ${escape(brand.name)}`;
-  const scripts = (options.scripts ?? []).map(name => `<script src="${escape(assets[name] ?? '')}" defer></script>`).join('');
+  const scripts = (options.scripts ?? []).map(name => `<script src="${escape(assets[name] ?? '')}"${blockingScripts.has(name) ? '' : ' defer'}></script>`).join('');
   const sectionTop = Boolean(options.tab) && !options.back && !options.inside;
   const intro = [
     options.tab ? tabBar(options.tab, preferences.locale, { administration: administrators.has(request) }) : '',
@@ -134,7 +140,7 @@ export function page(request: Request, options: PageOptions): Response {
       // Origin-only referrers keep capabilities private without causing browser
       // form POSTs to serialize their Origin as null under no-referrer.
       'referrer-policy': 'strict-origin', 'x-content-type-options': 'nosniff',
-      'content-security-policy': contentSecurityPolicy({ google: options.google, mcpCallback: options.mcpCallback, scripts: Boolean(options.scripts?.length) }),
+      'content-security-policy': contentSecurityPolicy({ google: options.google, mcpCallback: options.mcpCallback, scripts: Boolean(options.scripts?.length), kettle: options.scripts?.includes('celebration.js') }),
       // The page depends on the language and theme cookies and on Accept-Language.
       vary: 'Cookie, Accept-Language',
     },

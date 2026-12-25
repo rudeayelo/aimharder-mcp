@@ -163,7 +163,8 @@ test('an invited person accepts, verifies, signs in and resets the portal passwo
   await page.fill('input[name=email]', email);
   await page.fill('input[name=password]', password);
   await press(page, 'form[action="/portal/sign-in"] button');
-  expect(path(page)).toBe('/');
+  // Signing in lands on `/`, which sends someone who never authorized an app to first setup.
+  expect(path(page)).toBe('/setup');
   await context.close();
 
   // Forgot the password: the link from the email sets a new one.
@@ -184,17 +185,17 @@ test('an invited person accepts, verifies, signs in and resets the portal passwo
   await page.fill('input[name=email]', email);
   await page.fill('input[name=password]', 'synthetic-browser-new-password');
   await press(page, 'form[action="/portal/sign-in"] button');
-  expect(path(page)).toBe('/');
+  expect(path(page)).toBe('/setup');
   await context.close();
 
-  // Another invited person accepts with Google and lands on Home.
+  // Another invited person accepts with Google and lands on first setup.
   const googleEmail = person('google');
   const googleInvitation = await invite(googleEmail);
   ({ page, context, google } = await visit(open));
   await go(page, `/accept-invitation?token=${googleInvitation.token}`);
   google.account = googleEmail;
   await press(page, 'form[action="/portal/google"] button');
-  expect(page.url()).toBe(`${origin}/`);
+  expect(page.url()).toBe(`${origin}/setup`);
   await context.close();
 
   // An AI app opens its sign-in: a wrong password keeps the request, the right one continues to its consent.

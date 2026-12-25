@@ -17,6 +17,8 @@ The body alone does not show eyes. In iteration 1 the eyes were a separate proce
 
 `kettle-poster-front.png` is the neutral Kettle rendered by the Kettle module from this body: 512 × 512, transparent background, the module's `front` camera on a square canvas. The module shows it while the body loads and when WebGL is unavailable. Regenerate it with `pnpm poster` from `kettle/` after a change to the body, the eye rig or the `front` camera.
 
+`kettle-poster-celebration.webp` is the same neutral Kettle for the portal's celebration (D15): 720 × 960 (3x its 240 × 320 stage), transparent, the module's `celebration` camera, 32,942 bytes. The page shows it until the animation is ready, and instead of it without WebGL, with reduced motion or when the script fails. It is lossy WebP at quality 85; compared with the lossless render (284,610 bytes) at twice the contrast, the body's gradient shows no banding, only less of the splat grain. Regenerate it after a change to the body, the eye rig or that camera: `pnpm poster 720 960 celebration` from `kettle/` writes the lossless `kettle-poster-celebration.png` here; convert it with `magick kettle-poster-celebration.png -define webp:method=6 -define webp:use-sharp-yuv=true -define webp:alpha-quality=100 -quality 85 kettle-poster-celebration.webp` and delete the PNG.
+
 ## Provenance
 
 1. **Source image.** A single image of the blue kettlebell character (blue body, dark circular face, orange recessed eyes) from the iteration-1 identity studies, which were generated with GPT Image. Which exact image was given to IDOL is not recorded in the tag.
@@ -38,4 +40,12 @@ The licenses below were checked on 2026-11-24 from the public IDOL SDK repositor
 | GPT Image (OpenAI) | Generated the source image | OpenAI terms of use for outputs |
 | splat-transform | Tool for decimation and encoding only; no code ships in the asset | MIT |
 
-**Open question.** The licenses of DINOv3 and FLUX.2-dev, and OpenAI's output terms, were not checked for how they apply to IDOL outputs or to a public pilot or a later commercial agreement. Check them before the asset ships on a public page. The renderer libraries used in iteration 1 (Three.js, MIT; `@speridlabs/visus`, Apache-2.0) are not part of this file; production brings its own dependencies with their licenses.
+**How the model terms apply to the body.** Checked on 2026-12-25 by reading the published terms; this is not legal advice.
+
+- **FLUX.2-dev** ([FLUX [dev] Non-Commercial License](https://github.com/black-forest-labs/flux2/blob/main/model_licenses/LICENSE-FLUX-DEV)). IDOL uses only its autoencoder, to read the image. The license claims no ownership of outputs, does not treat them as derivatives, and allows them "for any purpose (including for commercial purposes)", except training a competing model. Running the model is limited to non-commercial purposes. It also asks for a review of the output before publishing (done: the Kettle is our own character) and for an AI disclosure where the law requires one.
+- **DINOv3** ([DINOv3 License](https://ai.meta.com/resources/models-and-libraries/dinov3-license)). Its conditions apply to whoever distributes the DINO Materials or derivative works of them. This asset distributes neither code nor weights.
+- **GPT Image** ([OpenAI terms of use](https://openai.com/policies/row-terms-of-use/); the EEA version was not read). OpenAI assigns its rights in the output to the user.
+
+The free pilot can publish the body, including on the portal's celebration over Settings (#112). Before a commercial version, regenerate the body with the autoencoder of [FLUX.2-klein-4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) (Apache-2.0), which the IDOL README names as a drop-in, so the non-commercial limit on running the model no longer applies.
+
+The renderer libraries used in iteration 1 (Three.js, MIT; `@speridlabs/visus`, Apache-2.0) are not part of this file; production brings its own dependencies with their licenses.
