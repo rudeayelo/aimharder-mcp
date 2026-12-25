@@ -74,7 +74,8 @@ export async function handleInvitations(request: Request, env: HostedEnvironment
       .bind(id, email, await digest(token), Date.now() + invitationLifetime, Date.now()).run();
     const url = new URL('/accept-invitation', env.BASE_URL);
     url.searchParams.set('token', token);
-    try { await sendPortalMail(env, { kind: 'invitation', to: email, url: url.href }); }
+    // In the portal language of the administrator who sends it.
+    try { await sendPortalMail(env, { kind: 'invitation', to: email, url: url.href, locale: preferencesOf(request).locale }); }
     catch {
       await env.AUTH_DB.prepare('UPDATE portal_invitation SET revokedAt=? WHERE id=? AND acceptedAt IS NULL').bind(Date.now(), id).run();
       return Response.json({ message: 'The invitation could not be delivered. Please try later.' }, { status: 503 });

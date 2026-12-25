@@ -7,7 +7,7 @@ import { buildWorker } from '../build.mjs';
 
 let worker: Miniflare;
 const origin = 'http://localhost:8787';
-const messages: { to: string; subject: string; text: string }[] = [];
+const messages: { to: string; subject: string; text: string; html: string; bytes: number }[] = [];
 const failedMailRecipients: string[] = [];
 let mailFails = false;
 let mailFailureStatus = 503;
@@ -39,10 +39,11 @@ beforeAll(async () => {
       if (request.url === 'https://api.resend.com/emails' && request.method === 'POST') {
         expect(request.headers.get('authorization')).toBe('Bearer synthetic-resend-key');
         expect(request.headers.get('content-type')).toBe('application/json');
-        const body = await request.json() as { from: string; to: string[]; subject: string; text: string };
+        const raw = await request.arrayBuffer();
+        const body = JSON.parse(new TextDecoder().decode(raw)) as { from: string; to: string[]; subject: string; text: string; html: string };
         expect(body.from).toBe('noreply@example.invalid');
         expect(body.to).toHaveLength(1);
-        const message = { ...body, to: body.to[0]! };
+        const message = { ...body, to: body.to[0]!, bytes: raw.byteLength };
         if (mailFails) {
           failedMailRecipients.push(message.to);
           return new Response('synthetic-private-provider-error', { status: mailFailureStatus,
@@ -215,6 +216,65 @@ test('verification and revoke races have one durable outcome, including simultan
   const attempts = await Promise.all([worker.dispatchFetch(url, { redirect: 'manual' }), worker.dispatchFetch(url, { redirect: 'manual' })]);
   expect(attempts.map(response => response.status)).toEqual([302, 302]);
   expect((await post('/api/auth/sign-in/email', { email: 'simultaneous@example.invalid', password })).status).toBe(200);
+});
+
+function form(path: string, fields: Record<string, string>, headers: Record<string, string> = {}) {
+  return worker.dispatchFetch(origin + path, { method: 'POST', redirect: 'manual',
+    headers: { origin, 'content-type': 'application/x-www-form-urlencoded', ...headers }, body: new URLSearchParams(fields).toString() });
+}
+
+test('each email is sent as HTML and plain text in the portal language of whoever asked for it, safe and within the request bound', async () => {
+  // An administrator whose portal is in Spanish invites; the invitee's browser is in English;
+  // the invitee later asks for a password reset from a portal set to Spanish.
+  expect((await form('/portal/invitations', { email: 'languages@example.invalid' }, { cookie: `${adminCookie}; portal_lang=es` })).status).toBe(303);
+  const invitation = messages.findLast(item => item.to === 'languages@example.invalid')!;
+  expect(invitation.subject).toBe(`Tu invitación a ${brand.name}`);
+  const token = new URL(invitation.text.match(/http\S+/)![0]!).searchParams.get('token')!;
+  expect(token).toHaveLength(72);
+  expect((await form('/portal/sign-up', { invitation: token, email: 'languages@example.invalid', name: 'Synthetic Languages', password },
+    { 'accept-language': 'en-GB,en;q=0.9,es;q=0.5' })).status).toBe(200);
+  const verification = messages.findLast(item => item.to === 'languages@example.invalid')!;
+  expect(verification.subject).toBe(`Verify your email for ${brand.name}`);
+  expect((await worker.dispatchFetch(verification.text.match(/http\S+/)![0]!, { redirect: 'manual' })).status).toBe(302);
+  expect((await form('/portal/recovery', { email: 'languages@example.invalid' }, { cookie: 'portal_lang=es' })).status).toBe(200);
+  const recovery = messages.findLast(item => item.to === 'languages@example.invalid')!;
+  expect(recovery.subject).toBe(`Restablece tu contraseña de ${brand.name}`);
+
+  for (const [message, locale, title, lifetime] of [
+    [invitation, 'es', 'Tienes una invitación', 'El enlace funciona durante 7 días.'],
+    [verification, 'en', 'Verify your email', 'The link works for 1 hour.'],
+    [recovery, 'es', 'Restablece la contraseña del portal', 'El enlace funciona durante 1 hora.'],
+  ] as const) {
+    const link = message.text.match(/http\S+/)![0]!;
+    // Plain text: subject first, the link alone on its line, the lifetime, support and disclosure.
+    expect(message.text.startsWith(`${message.subject}\n\n`), message.subject).toBe(true);
+    expect(message.text).toContain(`\n\n${link}\n\n${lifetime}\n\n`);
+    expect(message.text).toContain(`${brand.name} · ${brand.domain}`);
+    expect(message.text).toContain(brand.supportEmail);
+    expect(Math.max(...message.text.split('\n').filter(line => line !== link).map(line => line.length)), message.subject).toBeLessThanOrEqual(54);
+    // HTML: the same link in the button and the fallback, escaped; two logo images from BASE_URL.
+    const escaped = link.replaceAll('&', '&amp;');
+    expect(message.html).toContain(`<html lang="${locale}">`);
+    expect(message.html).toContain(`>${title}</h1>`);
+    expect(message.html.split(`href="${escaped}"`)).toHaveLength(3);
+    expect(message.html).toContain(`>${escaped}</a>`);
+    expect(message.html).toContain(`href="mailto:${brand.supportEmail}"`);
+    const images = [...message.html.matchAll(/<img\b[^>]*>/g)].map(match => match[0]);
+    expect(images).toHaveLength(2);
+    for (const image of images) {
+      expect(image).toContain(`alt="${brand.name}"`);
+      expect(image).toMatch(new RegExp(`src="${origin}/assets/email/logo-(light|dark)-2x\\.[0-9a-f]{12}\\.png"`));
+    }
+    // Nothing that runs, tracks or loads from elsewhere: every address is the link, BASE_URL or mailto.
+    expect(message.html).not.toMatch(/<script|@import|@font-face|url\(/i);
+    for (const [, address = ''] of message.html.matchAll(/(?:href|src)="([^"]+)"/g))
+      expect(address === escaped || address.startsWith(`${origin}/assets/email/`) || address.startsWith('mailto:'), address).toBe(true);
+    for (const [, set = ''] of message.html.matchAll(/srcset="([^"]+)"/g))
+      for (const candidate of set.split(', ')) expect(candidate.startsWith(`${origin}/assets/email/`), candidate).toBe(true);
+    // The provider request stays within its bound; the verification link, the longest real one, included.
+    expect(message.bytes, message.subject).toBeLessThanOrEqual(16_384);
+  }
+  expect(verification.text.match(/http\S+/)![0]!.length).toBeGreaterThan(invitation.text.match(/http\S+/)![0]!.length);
 });
 
 test('invitation and verification delivery failures report unavailable while recovery stays generic', async () => {

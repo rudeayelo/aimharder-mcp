@@ -7,6 +7,8 @@ import { admitVerifiedIdentity, claimInvitation, canRecover, denyAdmission, dige
 import { issueGrantClaim, readIssuingGrant } from './oauth-grants.js';
 import { mailConfigured, sendPortalMail } from './mail.js';
 import { brand } from './brand.js';
+import { defaultLocale, type Locale } from './ui/i18n.js';
+import { preferencesOf } from './ui/preferences.js';
 
 export interface HostedEnvironment extends TelemetryConfiguration {
   /** Invocation scoped; never persisted in account objects. */
@@ -40,6 +42,8 @@ export function createAuth(env: HostedEnvironment) {
   let authorizationSnapshot: { userId: string; generations: Map<string, number> } | undefined;
   let deliveryFailed = false;
   let issuingGrant: Awaited<ReturnType<typeof readIssuingGrant>> | undefined;
+  // Verification and recovery are written in the portal language of whoever asks for them.
+  const localeOf = (request?: Request): Locale => request ? preferencesOf(request).locale : defaultLocale;
   async function deliver(message: Parameters<typeof sendPortalMail>[1]) {
     try { await sendPortalMail(env, message); }
     catch { deliveryFailed = true; env.TELEMETRY?.httpOutcome({outcome:'technical_failure',code:'EMAIL_UNAVAILABLE'}); }
@@ -77,8 +81,8 @@ export function createAuth(env: HostedEnvironment) {
     emailAndPassword: {
       enabled: true, requireEmailVerification: true, autoSignIn: false,
       revokeSessionsOnPasswordReset: true,
-      sendResetPassword: async ({ user, url }) => {
-        if (await canRecover(env, user.id)) await deliver({ kind: 'recovery', to: user.email, url });
+      sendResetPassword: async ({ user, url }, request) => {
+        if (await canRecover(env, user.id)) await deliver({ kind: 'recovery', to: user.email, url, locale: localeOf(request) });
       },
     },
     emailVerification: {
@@ -98,7 +102,7 @@ export function createAuth(env: HostedEnvironment) {
         await env.AUTH_DB.prepare(
           'INSERT OR REPLACE INTO portal_verification_delivery (tokenDigest,userId,invitationId,expiresAt) VALUES (?,?,?,?)'
         ).bind(await digest(`${token}\0${delivery}`), user.id, invitation.id, Date.now() + verificationLifetimeSeconds * 1000).run();
-        await deliver({ kind: 'verification', to: user.email, url: deliveryUrl.href });
+        await deliver({ kind: 'verification', to: user.email, url: deliveryUrl.href, locale: localeOf(request) });
       },
       beforeEmailVerification: async (user, request) => {
         const query = request && new URL(request.url).searchParams;
