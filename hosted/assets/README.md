@@ -15,7 +15,7 @@ Page scripts are listed by the pages that load them (`scripts` in `src/ui/shell.
 | Path | What it does | Loaded by |
 | --- | --- | --- |
 | `copy.js` | The copy button next to a value | The AI app connection guide |
-| `pending.js` | On a form marked `data-pending`, the pressed button shows Loading and a second press does not post again | The AimHarder settings form; the administration send, save and confirmation forms |
+| `busy.js` | On a form marked `data-pending`, the pressed button shows Loading, a second press does not post again, and a page restored by Back is ready again | The AimHarder settings form; the administration send, save and confirmation forms |
 
 The Latin subset (U+0000–00FF and common punctuation) covers English and Spanish. The license files are published with the fonts.
 

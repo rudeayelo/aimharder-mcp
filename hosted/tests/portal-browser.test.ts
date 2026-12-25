@@ -125,6 +125,21 @@ test('a Settings section shows Back to Settings and its title on a phone and the
   }
 }, 120_000);
 
+test('the page title sits 24 px under Back, as the frames draw it, on a phone and on a wide screen', async () => {
+  for (const path of ['/account', '/account/change-password', '/admin/permissions', '/admin/participants']) for (const width of [375, 1440]) {
+    // A section's own page shows Back only on a phone.
+    if (path === '/account' && width > 600) continue;
+    const { page, context } = await open(path, { signedIn: true, width });
+    const gap = await page.evaluate(() => {
+      const visible = (element: Element) => { const box = element.getBoundingClientRect(); return box.width > 1 && box.height > 1; };
+      const back = [...document.querySelectorAll('.back')].find(visible)!;
+      return Math.round(document.querySelector('h1')!.getBoundingClientRect().top - back.getBoundingClientRect().bottom);
+    });
+    expect(gap, `${path} ${width}`).toBe(24);
+    await context.close();
+  }
+}, 120_000);
+
 test('rows and titles keep the frames\' measures: row names, row heights, separators and the text under a title', async () => {
   const { page, context } = await open('/gallery', { width: 375 });
   const measured = await page.evaluate(() => {
@@ -159,7 +174,8 @@ test('a confirmation layer keeps the keyboard inside it: the page beneath is ine
   try {
     for (const [path, controls] of [['/account/delete', ['checkbox', 'Delete account', 'Cancel']], ['/account/unlink-google', ['Unlink Google', 'Cancel']]] as const) {
       const { page, context } = await open(path, { signedIn: true, width: 375 });
-      expect(await page.evaluate(() => Boolean(document.activeElement?.closest('.layer'))), path).toBe(true);
+      // The browser applies autofocus at its next rendering step, not at load: wait for it (no page script is involved).
+      await page.waitForFunction(() => Boolean(document.activeElement?.closest('.layer')), undefined, { timeout: 5000 });
       const reached: string[] = [];
       for (let step = 0; step < 8; step++) {
         await page.keyboard.press('Tab');

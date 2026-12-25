@@ -92,7 +92,7 @@ test('connecting from Settings tells each failure apart, keeps only the email, a
   for (const href of ['/aimharder/password', '/aimharder/replace', '/aimharder/disconnect']) expect(html).toContain(`href="${href}"`);
   expect(html).not.toContain(password);
   // The settings form shows Saving while it posts; it is the only page here with a script.
-  expect(html).toMatch(/<script src="\/assets\/pending\.[0-9a-f]{12}\.js" defer><\/script>/);
+  expect(html).toMatch(/<script src="\/assets\/busy\.[0-9a-f]{12}\.js" defer><\/script>/);
   expect(settings.headers.get('content-security-policy')).toBe(csp(true));
   // Pages where a password is typed, and the confirmation, load no script.
   for (const path of ['/aimharder/password', '/aimharder/replace', '/aimharder/disconnect']) {

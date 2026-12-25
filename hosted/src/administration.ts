@@ -42,7 +42,8 @@ function frame(locale: Locale, tab: AdministrationTab, options: { covered?: bool
   const c = common(locale);
   const heading = options.covered ? 'p' : 'h1';
   const title = `<${heading} class="page-title"><span class="wide-only">${escape(t.administration)}</span><span class="narrow-only">${escape(t[tab])}</span></${heading}>`;
-  return `${backLink('/admin', locale, t.administration, 'back back--narrow')}<div class="wide-only">${backLink('/', locale, c.settings)}</div>`
+  // The narrow Back comes last so the title follows a Back in both sizes (the shell sets it 24 px under).
+  return `${backLink('/', locale, c.settings, 'back wide-only')}${backLink('/admin', locale, t.administration, 'back back--narrow')}`
     + (options.description ? `<div class="page-head">${title}<p class="page-description narrow-only">${escape(options.description)}</p></div>` : title)
     + administrationTabBar(tab, locale)
     + (options.description ? `<p class="text-secondary wide-only">${escape(options.description)}</p>` : '');
@@ -52,7 +53,7 @@ function frame(locale: Locale, tab: AdministrationTab, options: { covered?: bool
 function administrationPage(request: Request, options: { tab: AdministrationTab; body: string; description?: string | undefined; status?: number | undefined; layer?: LayerOptions | undefined }): Response {
   const { locale } = preferencesOf(request);
   return page(request, {
-    title: options.layer?.title ?? administration(locale)[options.tab], layout: 'settings', heading: false, status: options.status, scripts: ['pending.js'],
+    title: options.layer?.title ?? administration(locale)[options.tab], layout: 'settings', heading: false, status: options.status, scripts: ['busy.js'],
     returnTo: request.method === 'GET' ? undefined : administrationPaths[options.tab],
     body: `${frame(locale, options.tab, { covered: Boolean(options.layer), description: options.description })}${options.body}`, layer: options.layer,
   });

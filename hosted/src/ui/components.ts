@@ -240,7 +240,7 @@ export type LayerOptions = { kind: LayerKind; title: string; body?: string | und
  * by passing these options as the shell's `layer`: the shell renders the page
  * it covers as usual but inert, and this layer, which carries the page's h1,
  * after it. `modal` (set by the shell) puts the first focus inside the layer
- * without script. `confirm.pending` marks its form for pending.js, as `form`
+ * without script. `confirm.pending` marks its form for busy.js, as `form`
  * does.
  */
 export function layer(options: LayerOptions & { modal?: boolean | undefined }): string {
@@ -257,7 +257,7 @@ export function faq(items: FaqItem[]): string {
 /**
  * A form; `content` is markup built from the field and button functions.
  * `pending`: while the next page loads, the pressed button shows Loading. It
- * needs pending.js (the page passes `scripts: ['pending.js']`); without the
+ * needs busy.js (the page passes `scripts: ['busy.js']`); without the
  * script the form posts as usual. Never on a page where a password is typed.
  */
 export function form(action: string, content: string, options: { className?: string | undefined; pending?: boolean | undefined } = {}): string {

@@ -63,7 +63,7 @@ export function galleryPage(request: Request): Response {
     section('Settings group and detail rows', `${settingsGroup({ title: c.title, description: c.confirmationsNote, content: `<div class="prose"><p>${escape(c.aiAppsStay)}</p></div>` })}${settingsGroup({ title: c.title, icon: 'dumbbell', content: `<div class="prose"><p>${escape(c.aiAppsStay)}</p></div>` })}${settingsGroup({ title: acc.deleteAccount, description: acc.deleteAccountBody, plain: true, content: `<div class="cluster cluster--end">${button({ label: acc.deleteAccount, tone: 'destructive' })}</div>` })}${detailRows([{ label: a.email, value: 'participant@example.invalid' }, { label: c.defaultGym, value: 'Synthetic Gym' }])}`),
     // A detail row and a field inside one group, as on the AimHarder connection page.
     section('Detail row and field in a group', settingsGroup({ title: c.account, content: `${detailRow(c.email, 'participant@example.invalid')}${select({ label: c.defaultGym, name: 'gym-in-group', helper: c.defaultGymHelper, options: [{ value: 'a', label: 'Synthetic Gym', selected: true }] })}` })),
-    // A settings form: sections spaced like the page, its action at the end; while it saves, the pressed button shows Loading (pending.js).
+    // A settings form: sections spaced like the page, its action at the end; while it saves, the pressed button shows Loading (busy.js).
     section('Settings form', form('/gallery', `${settingsGroup({ title: c.confirmations, description: c.confirmationsNote, content: switchRow({ label: c.confirmBooking, name: 'form-on', checked: true }) })}<div class="cluster cluster--end">${button({ label: c.save })}</div><div class="cluster cluster--end">${button({ label: c.save, busy: true })}</div>`, { className: 'form form--sections', pending: true })),
     section('Tab bar (desktop breakpoint up)', `${tabBar('aimharder', locale)}${tabBar('ai-apps', locale, { administration: true })}${administrationTabBar('participants', locale)}`),
     // A section's own page: the tab bar from the breakpoint up; below it, Back to Settings and the title (shown here as a paragraph, the page has one h1).
@@ -83,5 +83,5 @@ export function galleryPage(request: Request): Response {
     section('Icons', row((Object.keys(lucide) as IconName[]).map(name => `<span title="${name}">${icon(name)}</span>`).join(''))),
     section('Client marks', row(`${mark('chatgpt')}${mark('hermes')}${mark('google')}`)),
   ].join('');
-  return page(request, { title: 'Component gallery', layout: 'settings', body, scripts: ['copy.js', 'pending.js'] });
+  return page(request, { title: 'Component gallery', layout: 'settings', body, scripts: ['copy.js', 'busy.js'] });
 }

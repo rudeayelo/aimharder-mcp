@@ -138,7 +138,7 @@ function connectionPage(request: Request, outcome: Outcome, options: ConnectionP
       : message({ tone: 'error', title: common(locale).somethingWentWrong, body: t.notRespondingBody });
     body = `${notice}${state}${manageSections(t)}`;
   }
-  return page(request, { title: t.title, description, status: options.status, layout: 'settings', tab: 'aimharder', returnTo: '/aimharder', body, scripts: settings ? ['pending.js'] : undefined });
+  return page(request, { title: t.title, description, status: options.status, layout: 'settings', tab: 'aimharder', returnTo: '/aimharder', body, scripts: settings ? ['busy.js'] : undefined });
 }
 
 /** A sub-page of the connection tab: Back, its title and one line, then `content`. */

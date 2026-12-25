@@ -16,7 +16,7 @@ declare const PORTAL_ASSETS: Record<string, string>;
 export const assets: Record<string, string> = typeof PORTAL_ASSETS === 'undefined' ? {} : PORTAL_ASSETS;
 
 export type Layout = 'access' | 'guide' | 'settings';
-export type PageScript = 'copy.js' | 'pending.js';
+export type PageScript = 'copy.js' | 'busy.js';
 
 export type PageOptions = {
   /** Document title and, unless `heading` is false, the page title. */
