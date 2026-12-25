@@ -339,10 +339,11 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
   display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4);
   background: var(--color-surface-sunken); border: var(--border-width-default) solid var(--color-border-default); border-radius: var(--radius-md);
 }
-.copy-block-box code { flex: 1; min-width: 0; }
+/* Code/M in the primary text color, as the frames set it, whatever the text around the block. */
+.copy-block-box code { flex: 1; min-width: 0; color: var(--color-text-primary); }
 /* A block of several lines keeps its copy button by the first line, as the Hermes config frame shows. */
 .copy-block--code .copy-block-box { align-items: flex-start; }
-.copy-block--code .copy-block-box code { overflow-x: auto; white-space: pre; overflow-wrap: normal; padding-block: var(--space-0-5); }
+.copy-block--code .copy-block-box code { overflow-x: auto; white-space: pre; overflow-wrap: normal; padding-block: var(--space-3); }
 .divider { display: flex; align-items: center; gap: var(--space-3); font: var(--text-caption); color: var(--color-text-secondary); }
 .divider::before, .divider::after { content: ""; flex: 1; border-top: var(--border-width-default) solid var(--color-border-subtle); }
 

@@ -61,6 +61,8 @@ async function open(state: State, options: Options = {}): Promise<{ page: Page; 
   const context = await browser.newContext({ viewport: { width, height: width < 600 ? 800 : 900 } });
   await context.route('**/*', async route => {
     const request = route.request();
+    // The app's callback is not the portal: a stand-in page records where the browser was sent.
+    if (new URL(request.url()).origin !== origin) return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Callback</title><h1>Callback</h1>' });
     const body = request.postDataBuffer();
     const response = await portal.worker.dispatchFetch(request.url(), { method: request.method(), headers: await request.allHeaders(), redirect: 'manual', ...(body ? { body } : {}) });
     const headers = Object.fromEntries([...response.headers].filter(([name]) => name !== 'set-cookie'));
@@ -90,6 +92,20 @@ test('every AI app state meets WCAG AA contrast in Light and Dark', async () => 
     await context.close();
   }
 }, 240_000);
+
+test('pressing Allow or Deny on the consent page takes the browser to the app’s registered callback, with a code or with access_denied', async () => {
+  const consent = states.find(state => state.name === 'd10-consent')!;
+  for (const [label, expected] of [['Allow', 'code'], ['Deny', 'error']] as const) {
+    const { page, context } = await open(consent);
+    // The form-action policy lets the redirect through only to this callback; a blocked one never navigates.
+    await Promise.all([page.waitForURL(url => url.origin !== origin), page.getByRole('button', { name: label }).click()]);
+    const callback = new URL(page.url());
+    expect(`${callback.origin}${callback.pathname}`, label).toBe(chatgpt.callback);
+    expect(callback.searchParams.has(expected), label).toBe(true);
+    if (label === 'Deny') expect(callback.searchParams.get('error')).toBe('access_denied');
+    await context.close();
+  }
+}, 120_000);
 
 test('every focusable element of every AI app state shows a focus indicator when reached by keyboard, and the revoke layer keeps the keyboard inside it', async () => {
   for (const state of states) {

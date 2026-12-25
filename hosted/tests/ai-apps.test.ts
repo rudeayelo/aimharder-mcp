@@ -7,7 +7,7 @@ import { get as httpGet } from 'node:http';
 import { afterAll, afterEach, beforeAll, expect, test } from 'vitest';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { SyntheticAimHarder, origin, portalPassword, startPortal, type Portal } from './aimharder-portal-fixture.js';
-import { App, allowApp, chatgpt, hermes, registerApps, scope, startAuthorization as startAuthorizationFor, workerFetch } from './ai-apps-fixture.js';
+import { App, allowApp, consentPage, pressInConsent, chatgpt, hermes, registerApps, scope, startAuthorization as startAuthorizationFor, workerFetch } from './ai-apps-fixture.js';
 
 const upstream = new SyntheticAimHarder();
 let portal: Portal;
@@ -38,8 +38,9 @@ async function allow(app: App, check?: (html: string, response: Response) => voi
   const consent = await startAuthorization(app);
   const screen = await fetch(consent, { headers: { cookie } });
   expect(screen.status).toBe(200);
-  check?.(await screen.text(), screen);
-  const decided = await submit('/portal/oauth/consent', { oauth_query: consent.search.slice(1), accept: 'true' });
+  const html = await screen.text();
+  check?.(html, screen);
+  const decided = await pressInConsent(portal, html, 'Allow', cookie);
   expect(decided.status).toBe(303);
   const callback = new URL(decided.headers.get('location')!);
   expect(`${callback.origin}${callback.pathname}`).toBe(app.redirectUrl);
@@ -90,7 +91,9 @@ test('a participant chooses an app, follows its guide, allows two apps and revok
   const chatgptApp = new App(chatgpt.id, chatgpt.callback);
   await allow(chatgptApp, (html, response) => {
     expect(html).toContain('<h1 class="page-title">Allow ChatGPT?</h1>');
-    expect(html).toContain('See your classes, bookings, workouts, activity and RMs');
+    // Consent never states less than mcp:access grants: both lines, posting included.
+    expect(html).toContain('<li class="text-row">See your classes, bookings, workouts, activity and RMs</li>');
+    expect(html).toContain('<li class="text-row">Book, cancel and post for you, following your confirmation settings</li>');
     expect(html).toContain('It never sees your AimHarder password.');
     expect(html).not.toContain('<script');
     expect(response.headers.get('content-security-policy')).toContain(`form-action 'self' ${chatgpt.callback};`);
@@ -184,8 +187,17 @@ test('an app that is not set up, an expired request, Deny and a callback no long
   expect(forgedDecision.status).toBe(400);
   expect(await forgedDecision.text()).toContain('Something went wrong');
 
+  // A request without mcp:access is shown without the account lines it does not ask for.
+  const identityOnly = new URL(app.authorizationUrl!);
+  identityOnly.searchParams.set('scope', 'openid profile offline_access');
+  const identityConsent = new URL((await (await fetch(identityOnly, { headers: { cookie: who, accept: 'application/json' } })).json() as { url: string }).url, origin);
+  expect(identityConsent.pathname).toBe('/consent');
+  const identityHtml = decode(await consentPage(portal, identityConsent, who));
+  expect(identityHtml).toContain('Allow Hermes?');
+  for (const line of ['Hermes can', 'See your classes', 'Book, cancel and post']) expect(identityHtml).not.toContain(line);
+
   // Deny returns to the registered callback with access_denied, and nothing is authorized.
-  const denied = await submit('/portal/oauth/consent', { oauth_query: consent.search.slice(1), accept: 'false' }, who);
+  const denied = await pressInConsent(portal, await consentPage(portal, consent, who), 'Deny', who);
   expect(denied.status).toBe(303);
   const deniedCallback = new URL(denied.headers.get('location')!);
   expect([`${deniedCallback.origin}${deniedCallback.pathname}`, deniedCallback.searchParams.get('error')]).toEqual([hermes.callback, 'access_denied']);
@@ -193,10 +205,10 @@ test('an app that is not set up, an expired request, Deny and a callback no long
 
   // The callback stops being registered between the page and the decision: the portal does not follow it.
   const database = await portal.worker.getD1Database('AUTH_DB');
-  const pending = await startAuthorization(app, who);
+  const pending = await consentPage(portal, await startAuthorization(app, who), who);
   await database.prepare('UPDATE oauthClient SET redirectUris=? WHERE clientId=?').bind(JSON.stringify(['http://127.0.0.1:8766/callback']), hermes.id).run();
   try {
-    const unfollowed = await submit('/portal/oauth/consent', { oauth_query: pending.search.slice(1), accept: 'false' }, who);
+    const unfollowed = await pressInConsent(portal, pending, 'Deny', who);
     expect([unfollowed.status, unfollowed.headers.get('location')]).toEqual([303, '/consent/unavailable']);
   } finally {
     await database.prepare('UPDATE oauthClient SET redirectUris=? WHERE clientId=?').bind(JSON.stringify([hermes.callback]), hermes.id).run();
@@ -217,8 +229,8 @@ test('an app’s request survives signing in: Allow after the session ended goes
   const app = new App(hermes.id, hermes.callback);
   const session = await portal.signIn('other@example.invalid');
   const consent = await startAuthorization(app, session);
-  const signedOut = await fetch(origin + '/portal/oauth/consent', { method: 'POST', headers: { origin, 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ oauth_query: consent.search.slice(1), accept: 'true' }).toString() });
+  // The page was open while signed in; its Allow is pressed once the session is gone.
+  const signedOut = await pressInConsent(portal, await consentPage(portal, consent, session), 'Allow', '');
   expect(signedOut.status).toBe(303);
   const signInPage = signedOut.headers.get('location')!;
   expect(new URL(signInPage, origin).pathname).toBe('/sign-in');
@@ -250,4 +262,43 @@ test('an app’s request survives signing in: Allow after the session ended goes
   forged.searchParams.set('prompt', 'none');
   const { next: skipped } = await signInAgain(forged.pathname + forged.search);
   expect([`${skipped.origin}${skipped.pathname}`, skipped.searchParams.has('code'), skipped.searchParams.has('error')]).toEqual([hermes.callback, false, true]);
+});
+
+test('the ChatGPT client gets no code at an unregistered chatgpt.com callback or with a wrong PKCE verifier, and another participant can neither see nor revoke it', async () => {
+  const owner = await portal.signIn('other@example.invalid');
+  const stranger = await portal.signIn('participant@example.invalid');
+
+  // A chatgpt.com callback this client has not registered: D11 at authorize, and a consent address naming it is never shown.
+  const app = new App(chatgpt.id, chatgpt.callback);
+  const consent = await startAuthorization(app, owner);
+  const unregistered = 'https://chatgpt.com/connector/oauth/synthetic-unregistered';
+  const request = new URL(app.authorizationUrl!);
+  request.searchParams.set('redirect_uri', unregistered);
+  expect(await navigate(request)).toEqual([303, '/consent/unavailable']);
+  const tampered = new URL(consent);
+  tampered.searchParams.set('redirect_uri', unregistered);
+  const tamperedPage = await fetch(tampered, { headers: { cookie: owner } });
+  expect([tamperedPage.status, tamperedPage.headers.get('location')]).toEqual([303, '/consent/unavailable']);
+
+  // Allowed through the page's own form, the code is useless without the app's PKCE verifier.
+  const decided = await pressInConsent(portal, await consentPage(portal, consent, owner), 'Allow', owner);
+  const callback = new URL(decided.headers.get('location')!);
+  expect(`${callback.origin}${callback.pathname}`).toBe(chatgpt.callback);
+  const exchange = (verifier: string) => fetch(origin + '/api/auth/oauth2/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'authorization_code', code: callback.searchParams.get('code')!, redirect_uri: chatgpt.callback, client_id: chatgpt.id, code_verifier: verifier, resource: origin + '/mcp' }) });
+  const wrong = await exchange('synthetic-wrong-verifier-synthetic-wrong-verifier-0123');
+  expect(wrong.status).toBe(400);
+  expect(await wrong.json()).not.toHaveProperty('access_token');
+
+  // Another participant: not in their list, no confirmation page, and their revoke leaves the owner's access working.
+  const owned = new App(chatgpt.id, chatgpt.callback);
+  await allowApp(portal, owned, owner);
+  expect((await (await get('/api/portal/connections', owner)).json() as { connections: unknown[] }).connections).toContainEqual({ clientId: chatgpt.id, name: 'ChatGPT' });
+  expect((await (await get('/api/portal/connections', stranger)).json() as { connections: { clientId: string }[] }).connections.map(app => app.clientId)).not.toContain(chatgpt.id);
+  const foreignConfirm = await get(`/connections/revoke?client=${chatgpt.id}`, stranger);
+  expect([foreignConfirm.status, foreignConfirm.headers.get('location')]).toEqual([303, '/connections']);
+  expect((await submit(`/portal/connections/${chatgpt.id}/revoke`, {}, stranger)).status).toBe(303);
+  // Still authorized: the call reaches the tool, which says this owner has not connected AimHarder (a revoked token gets 401).
+  expect(JSON.stringify((await accountContext(owned)).content)).toContain('not-connected');
+  expect((await (await get('/api/portal/connections', owner)).json() as { connections: unknown[] }).connections).toContainEqual({ clientId: chatgpt.id, name: 'ChatGPT' });
 });

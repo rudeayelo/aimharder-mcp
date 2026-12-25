@@ -53,12 +53,36 @@ export async function startAuthorization(portal: Portal, app: App, session: stri
   return target;
 }
 
+const unescape = (value: string) => value.replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+
+/**
+ * Presses Allow or Deny in the consent page's own form, as a browser does: its
+ * action, its hidden fields and the pressed button's name and value, read from the HTML.
+ */
+export function pressInConsent(portal: Portal, html: string, label: 'Allow' | 'Deny', session: string): Promise<Response> {
+  const form = /<form[^>]*method="post"[^>]*action="([^"]+)"[^>]*>([\s\S]*?)<\/form>/.exec(html);
+  expect(form, 'consent form').not.toBeNull();
+  const [, action, inner] = form!;
+  const fields = new URLSearchParams();
+  for (const [, name, value] of inner!.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)) fields.append(unescape(name!), unescape(value!));
+  const button = [...inner!.matchAll(/<button[^>]*name="([^"]+)"[^>]*value="([^"]+)"[^>]*>([\s\S]*?)<\/button>/g)].find(([, , , text]) => text!.replace(/<[^>]+>/g, '').trim() === label);
+  expect(button, `${label} button`).toBeDefined();
+  fields.append(button![1]!, button![2]!);
+  return workerFetch(portal)(origin + unescape(action!), { method: 'POST', headers: { origin, cookie: session, 'content-type': 'application/x-www-form-urlencoded' }, body: fields.toString() });
+}
+
+/** The consent page the provider sent the app to, as the signed-in person sees it. */
+export async function consentPage(portal: Portal, consent: URL, session: string): Promise<string> {
+  const screen = await workerFetch(portal)(consent, { headers: { cookie: session } });
+  expect(screen.status).toBe(200);
+  return screen.text();
+}
+
 /** Allows the app in the portal and finishes its authorization as the app does with the callback. */
 export async function allowApp(portal: Portal, app: App, session: string) {
   const fetch = workerFetch(portal);
   const consent = await startAuthorization(portal, app, session);
-  const decided = await fetch(origin + '/portal/oauth/consent', { method: 'POST', headers: { origin, cookie: session, 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ oauth_query: consent.search.slice(1), accept: 'true' }).toString() });
+  const decided = await pressInConsent(portal, await consentPage(portal, consent, session), 'Allow', session);
   expect(decided.status).toBe(303);
   await new StreamableHTTPClientTransport(new URL(origin + '/mcp'), { authProvider: app, fetch }).finishAuth(new URL(decided.headers.get('location')!).searchParams);
 }
