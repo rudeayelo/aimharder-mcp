@@ -2,7 +2,7 @@
 // an authorization through the real MCP SDK, for tests at the Worker boundary.
 import { expect } from 'vitest';
 import { auth as authorizeSdk, StreamableHTTPClientTransport, type OAuthClientProvider, type OAuthDiscoveryState, type StoredOAuthTokens } from '@modelcontextprotocol/client';
-import { origin, type Portal } from './aimharder-portal-fixture.js';
+import type { Portal } from './aimharder-portal-fixture.js';
 import { aiAppClients } from '../src/ai-app-clients.js';
 
 export const scope = 'openid profile offline_access mcp:access';
@@ -40,16 +40,16 @@ export async function registerApps(portal: Portal) {
   for (const client of [chatgpt, hermes]) await database.batch([
     database.prepare(`INSERT INTO oauthClient (id,clientId,name,redirectUris,tokenEndpointAuthMethod,applicationType,grantTypes,responseTypes,requirePKCE,scopes,skipConsent)
       VALUES (?,?,?,?,'none',?,'["authorization_code","refresh_token"]','["code"]',1,'["openid","profile","offline_access","mcp:access"]',0)`).bind(client.id, client.id, client.name, JSON.stringify([client.callback]), client === hermes ? 'native' : 'web'),
-    database.prepare('INSERT INTO oauthClientResource (id,clientId,resourceId) VALUES (?,?,?)').bind(`${client.id}-resource`, client.id, `${origin}/mcp`),
+    database.prepare('INSERT INTO oauthClientResource (id,clientId,resourceId) VALUES (?,?,?)').bind(`${client.id}-resource`, client.id, `${portal.origin}/mcp`),
   ]);
 }
 
 /** Starts an authorization from the app and returns the consent page's address the provider signed. */
 export async function startAuthorization(portal: Portal, app: App, session: string): Promise<URL> {
   const fetch = workerFetch(portal);
-  expect(await authorizeSdk(app, { serverUrl: origin + '/mcp', scope, fetchFn: fetch, forceReauthorization: true })).toBe('REDIRECT');
+  expect(await authorizeSdk(app, { serverUrl: portal.origin + '/mcp', scope, fetchFn: fetch, forceReauthorization: true })).toBe('REDIRECT');
   const response = await fetch(app.authorizationUrl!, { headers: { cookie: session, accept: 'application/json' } });
-  const target = new URL((await response.json() as { url: string }).url, origin);
+  const target = new URL((await response.json() as { url: string }).url, portal.origin);
   expect(target.pathname).toBe('/consent');
   return target;
 }
@@ -69,7 +69,7 @@ export function pressInConsent(portal: Portal, html: string, label: 'Allow' | 'D
   const button = [...inner!.matchAll(/<button[^>]*name="([^"]+)"[^>]*value="([^"]+)"[^>]*>([\s\S]*?)<\/button>/g)].find(([, , , text]) => text!.replace(/<[^>]+>/g, '').trim() === label);
   expect(button, `${label} button`).toBeDefined();
   fields.append(button![1]!, button![2]!);
-  return workerFetch(portal)(origin + unescape(action!), { method: 'POST', headers: { origin, cookie: session, 'content-type': 'application/x-www-form-urlencoded' }, body: fields.toString() });
+  return workerFetch(portal)(portal.origin + unescape(action!), { method: 'POST', headers: { origin: portal.origin, cookie: session, 'content-type': 'application/x-www-form-urlencoded' }, body: fields.toString() });
 }
 
 /** The consent page the provider sent the app to, as the signed-in person sees it. */
@@ -86,5 +86,5 @@ export async function allowApp(portal: Portal, app: App, session: string, observ
   const decided = await pressInConsent(portal, await consentPage(portal, consent, session), 'Allow', session);
   expect(decided.status).toBe(303);
   observe?.(decided);
-  await new StreamableHTTPClientTransport(new URL(origin + '/mcp'), { authProvider: app, fetch }).finishAuth(new URL(decided.headers.get('location')!).searchParams);
+  await new StreamableHTTPClientTransport(new URL(portal.origin + '/mcp'), { authProvider: app, fetch }).finishAuth(new URL(decided.headers.get('location')!).searchParams);
 }

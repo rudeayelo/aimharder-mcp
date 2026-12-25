@@ -1,22 +1,25 @@
 // The operator's offline registration (scripts/prepare-mcp-client.ts) against
-// what the guides tell a person to type: the generated SQL, applied to a real
-// account store, registers exactly the client ID, callback and scopes the
-// guides show, and applying it twice fails without changing anything.
+// what the guides tell a person to type: the SQL generated for the harness's own
+// origin, applied to its real account store, registers exactly the client ID,
+// callback and scopes the guides show, carries a real consent, code exchange and
+// refresh, and applying it twice fails without changing anything.
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { SyntheticAimHarder, origin, startPortal, type Portal } from './aimharder-portal-fixture.js';
-import { workerFetch } from './ai-apps-fixture.js';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { SyntheticAimHarder, startPortal, type Portal } from './aimharder-portal-fixture.js';
+import { App, allowApp, workerFetch } from './ai-apps-fixture.js';
 
 const deployment = 'https://portal.example.invalid';
 let portal: Portal;
 let cookie = '';
 let parent = '';
 beforeAll(async () => {
-  portal = await startPortal(new SyntheticAimHarder(), 'prepare-client-worker');
+  // The harness serves an HTTPS origin, as the script requires, and the SQL is generated for it.
+  portal = await startPortal(new SyntheticAimHarder(), 'prepare-client-worker', deployment);
   cookie = await portal.signIn('participant@example.invalid');
   parent = await mkdtemp(join(tmpdir(), 'prepare-client-'));
 }, 60_000);
@@ -25,7 +28,7 @@ afterAll(async () => { await portal?.dispose(); if (parent) await rm(parent, { r
 const prepare = (kind: string, out: string) => promisify(execFile)(process.execPath, ['scripts/prepare-mcp-client.ts'],
   { env: { PATH: process.env.PATH, MCP_CLIENT_KIND: kind, BASE_URL: deployment, MCP_CLIENT_OUTPUT_DIR: out } });
 const decode = (html: string) => html.replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
-const guide = async (app: string) => decode(await (await workerFetch(portal)(`${origin}/connect-clients/${app}`, { headers: { cookie } })).text());
+const guide = async (app: string) => decode(await (await workerFetch(portal)(`${deployment}/connect-clients/${app}`, { headers: { cookie } })).text());
 const copied = (html: string, label: string) => new RegExp(`<p class="field-label">${label}</p><div class="copy-block-box"><code>([^<]*)</code>`).exec(html)?.[1];
 
 type Registered = { clientId: string; userId: string | null; redirectUris: string; scopes: string; tokenEndpointAuthMethod: string; requirePKCE: number; skipConsent: number; resourceId: string };
@@ -53,7 +56,7 @@ test('the generated registration is exactly what the guides show, and applying i
   const chatgpt = await registered(copied(chatgptGuide, 'Client ID')!);
   expect(chatgpt).toMatchObject({ userId: null, redirectUris: JSON.stringify(['https://chatgpt.com/connector_platform_oauth_redirect']), tokenEndpointAuthMethod: 'none', requirePKCE: 1, skipConsent: 0, resourceId: `${deployment}/mcp` });
   expect((JSON.parse(chatgpt!.scopes) as string[]).join(' ')).toBe(copied(chatgptGuide, 'Scopes'));
-  expect(copied(chatgptGuide, 'Server URL')).toBe(`${origin}/mcp`);
+  expect(copied(chatgptGuide, 'Server URL')).toBe(`${deployment}/mcp`);
 
   // Hermes: what its config.yaml says, line by line.
   const config = (key: string) => new RegExp(`^ +${key}: (.+)$`, 'm').exec(copied(hermesGuide, 'config.yaml') ?? '')?.[1];
@@ -61,6 +64,18 @@ test('the generated registration is exactly what the guides show, and applying i
   expect(hermes).toMatchObject({ userId: null, tokenEndpointAuthMethod: config('token_endpoint_auth_method'), requirePKCE: 1, skipConsent: 0, resourceId: `${deployment}/mcp` });
   expect(JSON.parse(hermes!.redirectUris)).toEqual([`http://${JSON.parse(config('redirect_host')!)}:${config('redirect_port')}/callback`]);
   expect((JSON.parse(hermes!.scopes) as string[]).join(' ')).toBe(JSON.parse(config('scope')!));
+
+  // The registered rows carry a real authorization: consent, code exchange with PKCE, a tool call and a refresh.
+  const fetch = workerFetch(portal);
+  const app = new App(hermes!.clientId, JSON.parse(hermes!.redirectUris)[0] as string);
+  await allowApp(portal, app, cookie);
+  const client = new Client({ name: 'synthetic-hermes', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${deployment}/mcp`), { authProvider: app, fetch }));
+  try { expect(JSON.stringify((await client.callTool({ name: 'get_account_context', arguments: {} })).content)).toContain('not-connected'); } finally { await client.close(); }
+  const refreshed = await fetch(`${deployment}/api/auth/oauth2/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'refresh_token', client_id: app.id, refresh_token: app.savedTokens!.refresh_token!, resource: `${deployment}/mcp` }) });
+  expect(refreshed.status).toBe(200);
+  expect(await refreshed.json()).toHaveProperty('access_token');
 
   // Applying either a second time is refused and leaves every row as it was.
   const before = await snapshot();

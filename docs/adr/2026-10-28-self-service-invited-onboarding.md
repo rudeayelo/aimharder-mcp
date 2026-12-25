@@ -1,6 +1,6 @@
 # ADR: self-service onboarding after invitation
 
-Status: accepted product requirement on 2026-10-28. The client configuration is supplied by [one shared client per AI app](2026-12-25-one-shared-client-per-ai-app.md) (2026-12-25), verified locally; actual client journeys with it are pending. Amends the operator-registration workflow in the [hosted authorization decision](2026-10-18-hosted-mcp-client-authorization.md); no authentication or registration change has been implemented or deployed for this decision.
+Status: accepted product requirement on 2026-10-28. The client configuration is supplied by [one shared client per AI app](2026-12-25-one-shared-client-per-ai-app.md) (2026-12-25), verified locally; actual client journeys with it are pending. Amends the operator-registration workflow in the [hosted authorization decision](2026-10-18-hosted-mcp-client-authorization.md). Historical (2026-10-28): when this was accepted, a participant still got an operator-supplied client ID and no authentication or registration change had been made; the [shared-client decision](2026-12-25-one-shared-client-per-ai-app.md) replaces that.
 
 ## Context
 

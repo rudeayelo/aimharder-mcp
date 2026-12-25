@@ -90,9 +90,10 @@ test('a participant chooses an app, follows its guide, allows two apps and revok
   expect(hermesGuide).toContain('redirect_port: 8765');
   const spanish = decode(await (await get('/connect-clients/chatgpt', `${cookie}; portal_lang=es`)).text());
   expect(copied(spanish)).toEqual([['URL del servidor', `${origin}/mcp`], ['ID de cliente', chatgpt.id], ['Permisos', scope]]);
-  expect(decode(await (await get('/connect-clients/hermes', `${cookie}; portal_lang=es`)).text())).toContain(`client_id: "${hermes.id}"`);
+  const spanishHermes = decode(await (await get('/connect-clients/hermes', `${cookie}; portal_lang=es`)).text());
+  expect(spanishHermes).toContain(`client_id: "${hermes.id}"`);
   // The steps say nothing of support (the page's footer still gives its address).
-  for (const guide of [chatgptGuide, hermesGuide, spanish]) expect(guide.slice(guide.indexOf('<div class="guide">'), guide.lastIndexOf('</main>'))).not.toMatch(/support|soporte/i);
+  for (const guide of [chatgptGuide, hermesGuide, spanish, spanishHermes]) expect(guide.slice(guide.indexOf('<div class="guide">'), guide.lastIndexOf('</main>'))).not.toMatch(/support|soporte/i);
 
   // D10: what the app asks for in words, no script, and a form that may lead only to its registered callback.
   const chatgptApp = new App(chatgpt.id, chatgpt.callback);
@@ -312,33 +313,46 @@ test('the ChatGPT client gets no code at an unregistered chatgpt.com callback or
 
 test('two participants authorize the one Hermes client: each sees and revokes only their own access, and the other keeps working', async () => {
   const people = { ana: cookie, ben: await portal.signIn('other@example.invalid') };
-  // Explicit start: neither has Hermes authorized.
+  // Explicit start: Ana has her AimHarder account connected, Ben has none, and neither has Hermes authorized.
+  for (const session of Object.values(people)) await fetch(origin + '/api/portal/aimharder/disconnect', { method: 'POST', headers: { origin, cookie: session, 'content-type': 'application/json' }, body: '{}' });
+  expect((await submit('/portal/aimharder', { participant: 'portal-fixture', username: 'ana.synthetic@example.invalid', password: 'synthetic-aimharder-password' }, people.ana)).status).toBe(303);
+  expect(await (await get('/api/portal/aimharder', people.ben)).json()).toMatchObject({ status: 'not-connected' });
   for (const session of Object.values(people)) expect((await submit(`/portal/connections/${hermes.id}/revoke`, {}, session)).status).toBe(303);
   const ana = new App(hermes.id, hermes.callback);
   const ben = new App(hermes.id, hermes.callback);
   await allowApp(portal, ana, people.ana);
   await allowApp(portal, ben, people.ben);
-  // The call reaches the tool: Ana's account answers, Ben has not connected AimHarder (a revoked token gets 401).
-  const reaches = async (app: App) => /"authenticated":true|not-connected/.test(JSON.stringify(await accountContext(app)));
+  // Each token answers for its own person: Ana's gym, and Ben's missing AimHarder connection.
+  const answersForAna = async (app: App) => expect((await accountContext(app)).structuredContent).toMatchObject({ account: { authenticated: true }, selectedGym: { name: 'North Training' } });
+  const answersForBen = async (app: App) => expect(JSON.stringify((await accountContext(app)).content)).toContain('not-connected');
   const listed = async (session: string) => (await (await get('/api/portal/connections', session)).json() as { connections: { clientId: string }[] }).connections.filter(app => app.clientId === hermes.id);
   for (const session of Object.values(people)) expect(await listed(session)).toEqual([{ clientId: hermes.id, name: 'Hermes' }]);
+  await answersForAna(ana);
+  await answersForBen(ben);
 
-  // Ana revokes Hermes: her access ends, Ben's stays.
+  // Ana revokes Hermes: her access ends, Ben's stays and still answers for Ben.
   expect((await submit(`/portal/connections/${hermes.id}/revoke`, {}, people.ana)).status).toBe(303);
   expect((await probe(ana.savedTokens!.access_token)).status).toBe(401);
   expect((await refresh(ana)).status).toBe(400);
   expect(await listed(people.ana)).toEqual([]);
   expect(await listed(people.ben)).toEqual([{ clientId: hermes.id, name: 'Hermes' }]);
-  expect(await reaches(ben)).toBe(true);
+  await answersForBen(ben);
   expect((await refresh(ben)).status).toBe(200);
 
-  // Ana connects again: her new access works, her old one stays revoked, and Ben is untouched.
+  // Ana connects again: her new access answers for her, her old one stays revoked, and Ben is untouched.
   const again = new App(hermes.id, hermes.callback);
   await allowApp(portal, again, people.ana);
-  expect(await reaches(again)).toBe(true);
+  await answersForAna(again);
   expect((await probe(ana.savedTokens!.access_token)).status).toBe(401);
   expect(await listed(people.ben)).toEqual([{ clientId: hermes.id, name: 'Hermes' }]);
-  expect(await reaches(ben)).toBe(true);
+  await answersForBen(ben);
+
+  // Ben revokes Hermes: his access ends, Ana's stays and still answers for Ana.
+  expect((await submit(`/portal/connections/${hermes.id}/revoke`, {}, people.ben)).status).toBe(303);
+  expect((await probe(ben.savedTokens!.access_token)).status).toBe(401);
+  expect(await listed(people.ben)).toEqual([]);
+  expect(await listed(people.ana)).toEqual([{ clientId: hermes.id, name: 'Hermes' }]);
+  await answersForAna(again);
 });
 
 test('ChatGPT’s stable callback holds: the server names itself in its metadata and in every authorization response, after Allow, Deny and an error (RFC 9207)', async () => {
