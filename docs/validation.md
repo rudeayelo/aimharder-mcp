@@ -1602,7 +1602,7 @@ Invitation, verification and recovery emails now go out as HTML and plain text, 
 - All six plain texts were compared line by line with the approved copy (`138-notes/emails.md` §4) and match.
 - The 36 renders were compared by eye with the Round 9 frames: the layout, spacing, colors and logo position match. The text is in the fallback font stack, because Geist is not installed in the test Chromium, as the design anticipates.
 - `wrangler deploy --dry-run` with a copy of `hosted/wrangler.test.example.jsonc` (absolute paths, placeholder account) read 16 files from the assets directory, the four email logos included.
-- On the final code: root `pnpm typecheck`, `pnpm test`, `pnpm build` and `pnpm test:package`, hosted `pnpm typecheck` and `pnpm build`, and the hosted CI command inside `unshare -rn`; results are in the pull request.
+- On the final code: root `pnpm typecheck`, `pnpm test` (21 files, 578 tests), `pnpm build` and `pnpm test:package` passed. Hosted `pnpm typecheck` and `pnpm build` passed. The CI command `pnpm exec vitest run --no-file-parallelism --testTimeout=30000`, run inside `unshare -rn` with loopback up, passed 22 files, 261 tests and 1 skipped (the opt-in screenshot run).
 
 ### Not verified here
 
