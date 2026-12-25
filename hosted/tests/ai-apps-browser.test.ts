@@ -97,9 +97,15 @@ test('pressing Allow or Deny on the consent page takes the browser to the app’
   const consent = states.find(state => state.name === 'd10-consent')!;
   for (const [label, expected] of [['Allow', 'code'], ['Deny', 'error']] as const) {
     const { page, context } = await open(consent);
-    // The form-action policy lets the redirect through only to this callback; a blocked one never navigates.
-    await Promise.all([page.waitForURL(url => url.origin !== origin), page.getByRole('button', { name: label }).click()]);
-    const callback = new URL(page.url());
+    // Route handlers never see a redirect's target, so the browser goes offline:
+    // the portal is still answered by the handler, and the callback request stops at the network.
+    await context.setOffline(true);
+    // The form-action policy lets the redirect through only to this callback; a blocked one is never requested.
+    const leaving = page.waitForEvent('requestfailed', { predicate: request => new URL(request.url()).origin !== origin, timeout: 10_000 });
+    await page.getByRole('button', { name: label }).click();
+    const request = await leaving;
+    expect(request.failure()?.errorText, label).toBe('net::ERR_INTERNET_DISCONNECTED');
+    const callback = new URL(request.url());
     expect(`${callback.origin}${callback.pathname}`, label).toBe(chatgpt.callback);
     expect(callback.searchParams.has(expected), label).toBe(true);
     if (label === 'Deny') expect(callback.searchParams.get('error')).toBe('access_denied');
