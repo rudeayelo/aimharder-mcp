@@ -170,6 +170,50 @@ test('every focusable element shows a focus indicator, different from its restin
   }
 }, 120_000);
 
+test('a Settings section shows Back to Settings and its title on a phone and the tab bar on a wide screen; a page inside a section keeps its own Back and title', async () => {
+  for (const [path, inside] of [['/account', false], ['/connections', false], ['/account/change-password', true]] as const) for (const width of [375, 1440]) {
+    const { page, context } = await open(path, { signedIn: true, width });
+    const wide = width > 600;
+    const shown = await page.evaluate(() => {
+      const visible = (element: Element) => { const box = element.getBoundingClientRect(); return box.width > 1 && box.height > 1; };
+      return {
+        title: visible(document.querySelector('h1')!),
+        tabs: [...document.querySelectorAll('.tabs')].some(visible),
+        back: [...document.querySelectorAll('.back')].filter(visible).map(element => element.getAttribute('href')),
+      };
+    });
+    expect(shown, `${path} ${width}`).toEqual({ title: inside || !wide, tabs: wide, back: inside ? ['/account'] : wide ? [] : ['/'] });
+    // One h1, which assistive technology reads in both sizes.
+    expect(await page.getByRole('heading', { level: 1 }).count(), `${path} ${width}`).toBe(1);
+    await context.close();
+  }
+}, 120_000);
+
+test('rows and titles keep the frames\' measures: row names, row heights, separators and the text under a title', async () => {
+  const { page, context } = await open('/gallery', { width: 375 });
+  const measured = await page.evaluate(() => {
+    const box = (element: Element) => element.getBoundingClientRect();
+    const weight = (selector: string) => getComputedStyle(document.querySelector(selector)!).fontWeight;
+    const navigating = [...document.querySelectorAll('.list-row')].find(row => !row.querySelector('.row-description'))!;
+    const action = [...document.querySelectorAll('.action-row')].find(row => row.querySelector('.row-title--regular') && row.querySelector('.button'))!;
+    const separated = document.querySelector('.group-body > * + *')!;
+    const head = document.querySelector('.page-head')!;
+    const layerText = [...document.querySelectorAll('.layer-text')].find(text => text.querySelector('p'))!;
+    return {
+      singleLineName: weight('.action-row .row-title--regular'), secondLineName: weight('.action-row .row-title:not(.row-title--regular)'),
+      detailName: weight('.detail-row dt'), navigatingName: weight('.list-row .row-title'),
+      navigatingRow: Math.round(box(navigating).height), actionRow: Math.round(box(action).height),
+      actionEnd: Math.round(box(action).right - box(action.querySelector('.button')!).right),
+      separatorStart: Math.round(parseFloat(getComputedStyle(separated, '::before').left)),
+      underTitle: Math.round(box(head.querySelector('.page-description')!).top - box(head.querySelector('.page-title')!).bottom),
+      underLayerTitle: Math.round(box(layerText.querySelector('p')!).top - box(layerText.querySelector('.page-title')!).bottom),
+    };
+  });
+  expect(measured).toEqual({ singleLineName: '400', secondLineName: '500', detailName: '400', navigatingName: '500',
+    navigatingRow: 64, actionRow: 64, actionEnd: 16, separatorStart: 16, underTitle: 8, underLayerTitle: 12 });
+  await context.close();
+}, 60_000);
+
 test('200% text on a 320px phone keeps every page readable: no sideways scrolling, no clipped controls', async () => {
   for (const path of [...pages, '/account', '/account/change-password']) {
     const { page, context } = await open(path, { width: 320, textScale: 2, locale: 'es', signedIn: path.startsWith('/account') });

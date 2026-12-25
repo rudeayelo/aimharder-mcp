@@ -120,7 +120,7 @@ test('language follows the saved choice, then the browser, then English, and ret
   expect(cookieOf(signIn, 'portal_lang')).toBeUndefined();
   const signedIn = signIn.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
   const account = await (await get('/account', { cookie: `${signedIn}; ${spanish}` })).text();
-  expect(account).toContain('<h1 class="visually-hidden">Cuenta</h1>');
+  expect(account).toContain('<h1 class="page-title page-title--section">Cuenta</h1>');
   expect(account).toContain('Métodos de acceso');
   expect(account).toContain('aria-current="page">Cuenta</a>');
 });

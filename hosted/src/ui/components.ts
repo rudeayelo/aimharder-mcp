@@ -68,13 +68,18 @@ export function link(label: string, href: string, options: { external?: boolean 
 }
 
 /** Back: a secondary compact button that names where it goes for screen readers. */
-export function backLink(href: string, locale: Locale, place?: string): string {
+export function backLink(href: string, locale: Locale, place?: string, className = 'back'): string {
   const t = common(locale);
-  return button({ label: t.back, href, tone: 'secondary', compact: true, leadingIcon: 'chevron-left', className: 'back', ariaLabel: place ? t.backTo(place) : undefined });
+  return button({ label: t.back, href, tone: 'secondary', compact: true, leadingIcon: 'chevron-left', className, ariaLabel: place ? t.backTo(place) : undefined });
 }
 
-export function pageTitle(text: string): string {
-  return `<h1 class="page-title">${escape(text)}</h1>`;
+export function pageTitle(text: string, className = 'page-title'): string {
+  return `<h1 class="${className}">${escape(text)}</h1>`;
+}
+
+/** A page title with the text that sits right under it. */
+export function pageHead(text: string, description: string, className?: string): string {
+  return `<div class="page-head">${pageTitle(text, className)}<p class="page-description">${escape(description)}</p></div>`;
 }
 
 export type FieldOptions = {
@@ -146,7 +151,8 @@ export function listRow(options: { title: string; description?: string | undefin
  * an Account sign-in method shows «Not linked» with or without «Link Google».
  */
 export function actionRow(options: { title: string; line?: string | undefined; leadingHtml?: string | undefined; value?: string | undefined; actionHtml?: string | undefined }): string {
-  return `<div class="action-row">${options.leadingHtml ?? ''}<span class="row-text"><span class="row-title">${escape(options.title)}</span>${options.line ? `<span class="row-description">${escape(options.line)}</span>` : ''}</span>${options.value ? `<span class="row-value">${escape(options.value)}</span>` : ''}${options.actionHtml ?? ''}</div>`;
+  // A single line (with a value or an action) names itself in regular text; a row with a second line in the medium label.
+  return `<div class="action-row">${options.leadingHtml ?? ''}<span class="row-text"><span class="row-title${options.line ? '' : ' row-title--regular'}">${escape(options.title)}</span>${options.line ? `<span class="row-description">${escape(options.line)}</span>` : ''}</span>${options.value ? `<span class="row-value">${escape(options.value)}</span>` : ''}${options.actionHtml ?? ''}</div>`;
 }
 
 /**
@@ -211,7 +217,7 @@ export type LayerKind = 'confirmation' | 'destructive' | 'celebration';
  */
 export function layer(options: { kind: LayerKind; title: string; body?: string | undefined; confirm: { label: string; action: string; fieldsHtml?: string | undefined }; cancel?: { label: string; href: string }; imageHtml?: string | undefined }): string {
   const tone: ButtonTone = options.kind === 'destructive' ? 'destructive' : 'primary';
-  return `<div class="layer" role="dialog" aria-modal="true" aria-labelledby="layer-title"><div class="layer-content">${options.imageHtml ?? ''}<h1 class="page-title" id="layer-title">${escape(options.title)}</h1>${options.body ? `<p class="text-secondary">${escape(options.body)}</p>` : ''}<div class="layer-actions"><form method="post" action="${escape(options.confirm.action)}">${options.confirm.fieldsHtml ?? ''}${button({ label: options.confirm.label, tone, block: true })}</form>${options.cancel ? button({ label: options.cancel.label, href: options.cancel.href, tone: 'secondary', block: true }) : ''}</div></div></div>`;
+  return `<div class="layer" role="dialog" aria-modal="true" aria-labelledby="layer-title"><div class="layer-content">${options.imageHtml ?? ''}<div class="layer-text"><h1 class="page-title" id="layer-title">${escape(options.title)}</h1>${options.body ? `<p class="text-secondary">${escape(options.body)}</p>` : ''}</div><div class="layer-actions"><form method="post" action="${escape(options.confirm.action)}">${options.confirm.fieldsHtml ?? ''}${button({ label: options.confirm.label, tone, block: true })}</form>${options.cancel ? button({ label: options.cancel.label, href: options.cancel.href, tone: 'secondary', block: true }) : ''}</div></div></div>`;
 }
 
 export type FaqItem = { question: string; answer: string; linkHtml?: string | undefined };

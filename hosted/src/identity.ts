@@ -71,8 +71,6 @@ function accountPage(request: Request, env: HostedEnvironment, session: Session,
     : button({ label: t.addPortalPassword, tone: 'secondary', compact: true, href: '/account/add-password' }) });
   const body = [
     options.banner ?? '',
-    // The tab bar names the page; the heading is for screen readers. A layer brings its own.
-    options.overlay ? '' : `<h1 class="visually-hidden">${escape(t.account)}</h1>`,
     settingsGroup({ title: t.profile, id: 'profile', plain: true, content: detailRows([{ label: t.name, value: session.user.name }, { label: t.email, value: session.user.email }]) }),
     settingsGroup({ title: t.signInMethods, id: 'sign-in-methods', description: methods.password ? undefined : t.googleOnlyNote, content: `${googleRow}${passwordRow}` }),
     `<form class="cluster cluster--end" method="post" action="/portal/sign-out">${button({ label: t.signOut, tone: 'secondary', compact: true, leadingIcon: 'log-out' })}</form>`,
@@ -80,7 +78,7 @@ function accountPage(request: Request, env: HostedEnvironment, session: Session,
     options.overlay?.html ?? '',
   ].join('');
   return page(request, {
-    title: options.overlay?.title ?? t.account, layout: 'settings', tab: 'account', heading: false, status: options.status, returnTo: options.overlay?.path ?? '/account',
+    title: options.overlay?.title ?? t.account, layout: 'settings', tab: 'account', heading: !options.overlay, status: options.status, returnTo: options.overlay?.path ?? '/account',
     google: google && !methods.google, body,
   });
 }
@@ -110,7 +108,7 @@ function signInAgain(request: Request, env: HostedEnvironment, task: Task, optio
       : message({ tone: 'error', title: t.googleUnavailable, body: t.googleUnavailableBody })
     : `<div class="stack">${form('/portal/account/sign-in-again', `${hiddenFields({ task })}${textField({ label: t.emailField, name: 'email', type: 'email', required: true, autocomplete: 'username', value: options.email })}${textField({ label: t.portalPassword, name: 'password', type: 'password', required: true, autocomplete: 'current-password', helper: t.notAimHarderPassword })}${button({ label: t.signIn, block: true })}`)}${link(t.forgotPassword, '/recover')}</div>`;
   return page(request, {
-    title: t.signIn, layout: 'settings', tab: 'account', status: options.status ?? 200, returnTo: tasks[task],
+    title: t.signIn, layout: 'settings', tab: 'account', inside: true, status: options.status ?? 200, returnTo: tasks[task],
     google: withGoogle && google,
     before: options.failed ? message({ tone: 'error', title: t.incorrectTitle, body: t.incorrectBody }) : message({ tone: 'info', title: t.signInAgainTitle, body: t.signInAgainBody }),
     body,
