@@ -87,7 +87,7 @@ export function guideContent(locale: Locale, app: AiApp, options: GuideOptions):
   const steps: [string, string][] = app === 'chatgpt' ? [
     [t.openPluginsTitle, paragraph(t.openPluginsBody(strong))],
     [t.nameTitle, `${paragraph(t.nameBody(strong, escape(brand.name)))}${copyBlock({ label: t.serverUrl, value: options.serverUrl, locale })}`],
-    // Only the client ID: the scopes ChatGPT has active by default are the ones this client grants.
+    // Only the client ID: the scopes ChatGPT has active by default are within what this client grants.
     [t.oauthTitle, `${paragraph(t.oauthBody(strong))}${copyBlock({ label: t.clientId, value: aiAppClients.chatgpt.clientId, locale })}`],
     [t.createTitle, paragraph(t.createBody(strong))],
   ] : [
