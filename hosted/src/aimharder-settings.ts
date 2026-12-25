@@ -105,7 +105,8 @@ export function gymPage(request: Request, options: { step: ConnectStep; destinat
   const fields = options.gyms ? form('/portal/aimharder/settings', `${hiddenFields({ destination: options.destination, step: `${options.step.current}/${options.step.total}` })}${defaultGymSelect(t, options.gyms, { selected: options.selected, error: options.error, placeholder: t.chooseGym })}${button({ label: s.continue, block: true })}`, { pending: true, novalidate: true })
     : link(s.continue, options.destination);
   const notice = options.notice ?? (options.gyms ? '' : message({ tone: 'warning', title: t.unavailableTitle, body: t.notRespondingBody }));
-  return page(request, { title: s.gymTitle, heading: false, status: options.status, returnTo: '/setup/gym', scripts: options.gyms ? ['pending.js'] : undefined,
+  // Right after D1 the document title says it too, as D5's does: the first thing a screen reader reads.
+  return page(request, { title: options.announce ? `${options.announce} ${s.gymTitle}` : s.gymTitle, heading: false, status: options.status, returnTo: '/setup/gym', scripts: options.gyms ? ['pending.js'] : undefined,
     body: `${options.announce ? `<p class="visually-hidden">${escape(options.announce)}</p>` : ''}${stepIndicator(options.step.current, options.step.total, locale)}${notice}${pageHead(s.gymTitle, s.gymLater)}${fields}` });
 }
 

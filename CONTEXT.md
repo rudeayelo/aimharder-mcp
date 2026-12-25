@@ -12,6 +12,10 @@ _Avoid_: Gym administrator or another member's account holder as an implied role
 An invited participant's setup of their service access, AimHarder connection and AI app without administrator intervention after invitation.
 _Avoid_: Treating routine operator registration or private delivery of client configuration as self-service.
 
+**First setup**:
+The portal's guided steps after sign-in that carry out self-service onboarding: connect AimHarder, choose the default gym when there are several, and set up an AI app. It ends for good when any AI app has been authorized, even if every app is later revoked; from then on the participant lands on Settings.
+_Avoid_: Treating first setup as a stored progress record; it is read from the connection and the authorizations that exist.
+
 **Portal account**:
 A participant's identity in the hosted service, distinct from their AimHarder account and their identities in AI apps.
 _Avoid_: AimHarder account when referring to portal access.

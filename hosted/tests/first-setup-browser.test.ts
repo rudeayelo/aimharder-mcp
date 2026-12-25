@@ -7,6 +7,7 @@
 // With PORTAL_SCREENSHOTS=<directory> it also saves a screenshot of every
 // state, mobile and desktop, Light and Dark, English and Spanish.
 import { existsSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import { chromium, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from 'playwright-core';
@@ -23,7 +24,28 @@ const north = { role: 'client', gym: 'North Training', centre_url: 'north-traini
 const south = { role: 'client', gym: 'South Training', centre_url: 'south-training.aimharder.es', boid: 302 };
 let portal: Portal;
 let browser: Browser;
+let server: Server;
 let cookie = '';
+
+/**
+ * The Worker behind an ephemeral local port, for the requests the route handler
+ * below never sees: Chromium does not always hand it the target of a redirect.
+ */
+async function listen(): Promise<number> {
+  server = createServer(async (request, response) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk as Buffer);
+    const headers = Object.entries(request.headers).flatMap(([name, value]) => value === undefined ? [] : [[name, Array.isArray(value) ? value.join(', ') : value] as [string, string]]);
+    const answer = await portal.worker.dispatchFetch(origin + (request.url ?? '/'), { method: request.method ?? 'GET', headers, redirect: 'manual', ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) });
+    const body = Buffer.from(await answer.arrayBuffer());
+    const out: Record<string, string | string[]> = Object.fromEntries([...answer.headers].filter(([name]) => !['set-cookie', 'transfer-encoding', 'content-encoding', 'mf-content-encoding'].includes(name)));
+    if (answer.headers.getSetCookie().length) out['set-cookie'] = answer.headers.getSetCookie();
+    response.writeHead(answer.status, { ...out, 'content-length': String(body.length) });
+    response.end(body);
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  return (server.address() as { port: number }).port;
+}
 
 beforeAll(async () => {
   const executablePath = process.env.KETTLE_CHROMIUM ?? candidates.find(candidate => existsSync(candidate));
@@ -32,10 +54,14 @@ beforeAll(async () => {
   await registerApps(portal);
   cookie = await portal.signIn('participant@example.invalid');
   // Software WebGL, as in the Kettle checks, so the animation runs without a GPU.
-  browser = await chromium.launch({ executablePath, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const port = await listen();
+  browser = await chromium.launch({ executablePath, args: [
+    '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
+    `--host-resolver-rules=MAP ${new URL(origin).host} 127.0.0.1:${port}, MAP * ~NOTFOUND`,
+  ] });
   if (shots) await mkdir(shots, { recursive: true });
 }, 60_000);
-afterAll(async () => { await browser?.close(); await portal?.dispose(); expect(upstream.unexpected).toEqual([]); });
+afterAll(async () => { await browser?.close(); server?.close(); await portal?.dispose(); expect(upstream.unexpected).toEqual([]); });
 beforeEach(() => { upstream.down = false; });
 
 const post = (path: string, fields: Record<string, string>) => workerFetch(portal)(origin + path, {
@@ -123,17 +149,18 @@ async function openState(state: State, options: Options = {}) {
   return opened;
 }
 
-test('D1 moves on to the next step by itself with scripts off, and Back neither posts the form again nor shows the password', async () => {
+test('D1 moves on to the next step by itself without a script, and Back neither posts the form again nor shows the password', async () => {
   await firstSignIn();
   // `/` sends here (tests/first-setup.test.ts); a route handler never sees the target of a redirect Chromium navigated to itself.
-  const { page, context } = await open('/setup', { width: 375, context: { javaScriptEnabled: false } });
+  const { page, context } = await open('/setup', { width: 375 });
   await page.fill('#connect-username', email);
   await page.fill('#connect-password', password);
   await page.click('form button[type="submit"]');
   await page.waitForURL(`${origin}/setup/connected`);
   if (shots) await page.screenshot({ path: `${shots}/flow-d1-connected-mobile-en.png`, fullPage: true });
   const logins = upstream.calls.length;
-  // The server's refresh, not a script, moves on.
+  // The server's refresh moves on: the page loads no script.
+  expect(await page.locator('script').count()).toBe(0);
   await page.waitForURL(`${origin}/setup/app?connected=1`, { timeout: 10_000 });
   expect(await page.locator('p.visually-hidden', { hasText: 'AimHarder connected.' }).count()).toBe(1);
 

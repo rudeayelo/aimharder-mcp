@@ -112,6 +112,7 @@ test('with several gyms D3 comes between D1 and D5, preselects nothing, refuses 
   const d3Html = await d3.text();
   expect(steps(d3Html)).toBe('Step 2 of 3');
   expect(d3Html).toContain('<p class="visually-hidden">AimHarder connected.</p>');
+  expect(d3Html).toContain('<title>AimHarder connected. Choose your default gym');
   expect(d3Html).toContain('<option value="" selected disabled>Choose a gym</option>');
   expect(d3Html).not.toMatch(/<option value="[a-z-]+" selected>/);
   expect(d3Html).toContain('action="/portal/aimharder/settings"');
@@ -191,7 +192,10 @@ test('the first authorized app ends onboarding for good and is celebrated once o
 test('an app authorized before AimHarder is connected lands on Settings, which says what is missing instead of celebrating', async () => {
   await allowApp(portal, new App(chatgpt.id, chatgpt.callback), cookie);
   expect(await lands('/setup')).toBe('/');
-  const html = await (await get('/', { cookie: `${cookie}; portal_celebration=1` })).text();
+  const index = await get('/', { cookie: `${cookie}; portal_celebration=1` });
+  // Not celebrated now, nor once AimHarder is connected: the cookie is cleared.
+  expect(index.headers.getSetCookie()).toContain('portal_celebration=; Path=/; Max-Age=0; SameSite=Lax; HttpOnly');
+  const html = await index.text();
   expect(html).toContain('Your AI apps can’t reach your gym until you connect your AimHarder account.');
   expect(html).not.toContain('class="layer"');
 });

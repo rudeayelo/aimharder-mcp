@@ -30,7 +30,7 @@ function messageUrl(email: string, subject: string) {
 }
 /** A verification link the server refused: the browser is sent to its page, never shown JSON. */
 function refused(response: { status: number; headers: { get(name: string): string | null } }) {
-  return response.status === 303 && /^\/verification-result\?error=(ADMISSION_REQUIRED|USER_NOT_FOUND)$/.test(response.headers.get('location') ?? '');
+  return response.status === 303 && response.headers.get('location') === '/verification-result?result=ended';
 }
 function cookies(response: { headers: { getSetCookie(): string[] } }) {
   return response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');

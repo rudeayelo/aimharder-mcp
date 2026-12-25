@@ -21,9 +21,12 @@ Signing in landed on a list of links at `/`. The approved frames (Rounds 6, 7, 8
 ## Consequences
 
 - Where a person lands depends on stored state alone, so leaving and coming back resumes at the same step from any device and while AimHarder is down.
+- Leaving at D3 before choosing resumes at D5: nothing records that D3 was seen, and the first gym already is the default (as the Round 7 frame allows: «If the user leaves at D3, they keep the first gym and can change it in Settings»).
+- D1 says «Step 1 of 2» before AimHarder answers, because the number of gyms is not known yet; its success page and the later steps say «of 3» when there are several gyms.
+- Connecting from Settings (`/aimharder`) during onboarding stays on that page, as Settings always does; only the onboarding form moves on to the next step.
 - «Several gyms» is approximate: a person with one gym who saves the default gym in Settings before authorizing an app would see D3. The step is skippable and harmless; counting gyms on every page would need AimHarder.
 - A person who revokes every app stays in Settings for good; onboarding is not shown again unless a recovery restore removes the grant rows.
 - An administrator still in onboarding reaches Administration through its address only; the way in appears on the Settings index once onboarding ends.
-- D15 is not shown when the first app is authorized before AimHarder is connected; the index's notice takes its place.
+- D15 is not shown when the first app is authorized before AimHarder is connected; the index's notice takes its place, and the cookie is cleared so the celebration does not appear later.
 - The celebration page downloads about 1.4 MB uncompressed (the bundle is 0.58 MB, about 0.15 MB with gzip; the body 0.41 MB; the poster 0.28 MB); no other page loads any of it.
 - The Kettle body's third-party license check ([Kettle asset](../../design/assets/kettle/README.md#licenses)) must be closed before this ships on a public page.

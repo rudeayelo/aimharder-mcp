@@ -92,7 +92,8 @@ async function settingsIndex(request: Request, env: HostedEnvironment, actor: { 
     body: `${pageTitle(c.settings, 'visually-hidden')}${notice}${rows}${administrationGroup}`,
     layer: app ? { kind: 'celebration', title: s.appConnected(app), body: s.askAnything, confirm: { label: s.done, href: '/' }, imageHtml: kettle() } : undefined,
   });
-  if (app) response.headers.append('set-cookie', celebrationCookieHeader(request, false));
+  // Shown or not, the celebration is spent: an app authorized before AimHarder was connected is not celebrated later.
+  if (celebrating(request)) response.headers.append('set-cookie', celebrationCookieHeader(request, false));
   return response;
 }
 
