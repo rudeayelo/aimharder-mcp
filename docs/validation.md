@@ -1688,7 +1688,7 @@ Administration now has a way in from Settings for administrators only, an index 
 - On the final code:
   - Root `pnpm typecheck`, `pnpm test` (21 files, 578 tests), `pnpm build` and `pnpm test:package` passed.
   - Hosted `pnpm typecheck` and `pnpm build` passed.
-  - `pnpm exec vitest run --no-file-parallelism --testTimeout=30000`, inside `unshare -rn` with loopback up, passed 24 files: 266 tests, with 2 skipped (the opt-in screenshot runs).
+  - `pnpm exec vitest run --no-file-parallelism --testTimeout=30000`, inside `unshare -rn` with loopback up, passed 26 files: 285 tests, with 2 skipped (the opt-in screenshot runs), after the round 2 fixes and the rebase on `main` with #115 and #171.
 
 ### Round 2 (review fixes)
 
@@ -1697,6 +1697,7 @@ Administration now has a way in from Settings for administrators only, an index 
 - An email that fails while the invitation is accepted meanwhile answers «Delivery not confirmed» and does not claim it was revoked; the invitation stays unrevoked.
 - When the list or policy cannot be read after a known result (a sent invitation, a «Nothing changed», an incomplete permissions form), the page keeps the result, says that section didn't load and links to its GET page.
 - After a failed administration form (a cross-site form, or an exception the Worker answers with «Something went wrong»), Language and Theme return to that form's administration page.
+- After the rebase on `main`, the administration form sends the invitation email in the administrator's portal language like the JSON API (#171), and #171's language test now expects that form's 201 page instead of the old redirect.
 - These four new tests failed against the round 1 code for the expected reasons (200 instead of 403, the wrong reason, 500 instead of 201, `/aimharder` instead of `/admin/permissions`), and pass now.
 
 ### Not verified here

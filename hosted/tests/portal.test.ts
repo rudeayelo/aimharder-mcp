@@ -223,7 +223,8 @@ function form(path: string, fields: Record<string, string>, headers: Record<stri
 test('each email is sent as HTML and plain text in the portal language of whoever asked for it, with nothing that runs, tracks or loads from elsewhere', async () => {
   // An administrator whose portal is in Spanish invites; the invitee signs up from a Spanish
   // browser with no saved language; the invitee later asks for a password reset from a portal set to Spanish.
-  expect((await form('/portal/invitations', { email: 'languages@example.invalid' }, { cookie: `${adminCookie}; portal_lang=es` })).status).toBe(303);
+  // The administration form answers with the Invitations page and its «sent» message.
+  expect((await form('/portal/invitations', { email: 'languages@example.invalid' }, { cookie: `${adminCookie}; portal_lang=es` })).status).toBe(201);
   const invitation = messages.findLast(item => item.to === 'languages@example.invalid')!;
   expect(invitation.subject).toBe(`Tu invitación a ${brand.name}`);
   const token = new URL(invitation.text.match(/http\S+/)![0]!).searchParams.get('token')!;
