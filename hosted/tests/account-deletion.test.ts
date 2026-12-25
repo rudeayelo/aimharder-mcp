@@ -151,7 +151,9 @@ test('deleting a linked portal identity immediately denies cached sessions and M
 });
 
 test('deletion rejects missing confirmation and foreign origins without changing access',async()=>{
- expect((await post('/api/portal/account/delete',{confirmed:false},a())).status).toBe(400);
+ const refused=await post('/api/portal/account/delete',{confirmed:false},a());expect(refused.status).toBe(400);
+ // The API keeps its explanatory answer, not the browser dialog.
+ const explanation=await refused.text();expect(explanation).toContain('Confirm deletion from Account.');expect(explanation).not.toContain('Delete your account?');
  expect((await post('/api/portal/account/delete',{confirmed:true},a(),'https://foreign.invalid')).status).toBe(403);
  expect((await call(a(),'get_account_context')).structuredContent).toMatchObject({selectedGym:{name:'A gym'}});
 });
@@ -204,7 +206,7 @@ test('the Account page deletes after its checkbox confirmation and shows the sig
  expect(html).toContain('Delete your account?');
  expect(html).toMatch(/<form method="post" action="\/portal\/account\/delete"><label class="choice"><span class="checkbox"><input type="checkbox" name="confirmed" value="true" required>/);
  const unconfirmed=await deleteForm({},a());
- expect(unconfirmed.status).toBe(400);expect(await unconfirmed.text()).toContain('Delete your account?');
+ expect(unconfirmed.status).toBe(400);const refusedForm=await unconfirmed.text();expect(refusedForm).toContain('Delete your account?');expect(refusedForm).toContain('aria-describedby="field-confirmed-error"');expect(refusedForm).toContain('Tick this box to delete your account.');
  expect((await call(a(),'get_account_context')).structuredContent).toMatchObject({selectedGym:{name:'A gym'}});
  const deleted=await deleteForm({confirmed:'true'},a());
  expect(deleted.status).toBe(200);
@@ -383,6 +385,17 @@ test('restoration cannot re-enable password recovery after credential unlink and
  expect((await post('/api/auth/request-password-reset',{email:'participant@example.invalid',redirectTo:origin+'/reset-password'})).status).toBe(200);expect(mail).toHaveLength(before);
  expect(Boolean((await googleSignIn()).session)).toBe(true);
  expect((await post('/api/auth/sign-in/email',{email:'participant@example.invalid',password:'synthetic-portal-password'})).ok).toBe(false);
+});
+
+test('after a restoration the recovery marker is no password: Account offers no Unlink, the endpoint refuses it, and Google and email recovery still work',async()=>{
+ await worker.dispatchFetch(origin+'/__fixture/linked-google');await rollback(await backupFixture());
+ const google=await googleSignIn();expect(google.session).toMatchObject({user:{id:'portal-fixture'}});
+ const account=await (await worker.dispatchFetch(origin+'/account',{headers:{cookie:google.cookie}})).text();
+ expect(account).not.toContain('href="/account/unlink-google"');expect(account).toContain('Your only sign-in method');expect(account).toContain('href="/recover"');
+ expect((await worker.dispatchFetch(origin+'/account/unlink-google',{redirect:'manual',headers:{cookie:google.cookie}})).headers.get('location')).toBe('/account');
+ expect((await post('/api/auth/unlink-account',{accountId:'synthetic-google'},google.cookie)).status).toBe(403);
+ expect(Boolean((await googleSignIn()).session)).toBe(true);
+ const before=mail.length;expect((await post('/api/auth/request-password-reset',{email:'participant@example.invalid',redirectTo:origin+'/reset-password'})).status).toBe(200);expect(mail).toHaveLength(before+1);
 });
 
 test('scheduled tombstone purge removes abandoned dirty-restored payload without reopening or replaying',async()=>{

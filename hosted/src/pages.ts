@@ -22,6 +22,7 @@ export const portalPages: Readonly<Record<string, PageArea>> = {
   '/account/change-password': 'settings',
   '/account/add-password': 'settings',
   '/account/unlink-google': 'settings',
+  '/account/link-google': 'settings',
   '/account/delete': 'settings',
   '/aimharder': 'settings',
   '/connections': 'settings',

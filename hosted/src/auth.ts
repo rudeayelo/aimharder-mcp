@@ -5,6 +5,7 @@ import { mcp } from '@better-auth/mcp';
 import { APIError, createAuthMiddleware, addOAuthServerContext, getOAuthState, getSessionFromCtx } from 'better-auth/api';
 import { admitVerifiedIdentity, claimInvitation, canRecover, denyAdmission, digest, invited, participant, pendingInvitation, verificationLifetimeSeconds } from './admission.js';
 import { issueGrantClaim, readIssuingGrant } from './oauth-grants.js';
+import { canUnlinkGoogle, signInMethods } from './sign-in-methods.js';
 import { mailConfigured, sendPortalMail } from './mail.js';
 import { brand } from './brand.js';
 import { defaultLocale, type Locale } from './ui/i18n.js';
@@ -161,15 +162,13 @@ export function createAuth(env: HostedEnvironment) {
             linkSession: session?.session.id ?? null });
         }
         if (ctx.path === '/unlink-account') {
-          // Only Google can be unlinked, only while a portal password remains,
+          // Only Google can be unlinked, only while a portal password that signs in remains,
           // and only from a session at most five minutes old. Nothing removes a
           // password, so two concurrent requests can never remove the last method.
           if (!currentSession || Date.now() - new Date(currentSession.session.createdAt).getTime() > 5 * 60_000)
             throw new APIError('FORBIDDEN', { code: 'SESSION_NOT_FRESH', message: 'Sign in again within five minutes before unlinking Google.' });
-          const methods = (await env.AUTH_DB.prepare('SELECT id,providerId,password IS NOT NULL AS hasPassword FROM account WHERE userId=?')
-            .bind(currentSession.user.id).all<{ id: string; providerId: string; hasPassword: number }>()).results;
-          const target = methods.find(method => method.id === ctx.body?.accountId);
-          if (target?.providerId !== 'google' || !methods.some(method => method.providerId === 'credential' && method.hasPassword))
+          // A restored account's recovery marker is no password: it cannot sign in.
+          if (!canUnlinkGoogle(await signInMethods(env.AUTH_DB, currentSession.user.id), ctx.body?.accountId))
             throw new APIError('FORBIDDEN', { code: 'UNLINK_NOT_ALLOWED', message: 'Only Google can be unlinked, and only while a portal password remains.' });
         }
         if (['/sign-up/email', '/send-verification-email', '/request-password-reset'].includes(ctx.path) && !mailConfigured(env)) {

@@ -126,8 +126,11 @@ export function switchRow(options: { label: string; name: string; checked: boole
   return `<label class="choice switch"><span class="choice-text"><span>${escape(options.label)}</span>${options.description ? `<span class="choice-description">${escape(options.description)}</span>` : ''}</span><input type="checkbox" role="switch" name="${escape(options.name)}" value="${escape(options.value ?? 'true')}"${options.checked ? ' checked' : ''}${options.disabled ? ' disabled' : ''}></label>`;
 }
 
-export function checkbox(options: { label: string; name: string; value?: string | undefined; checked?: boolean | undefined; required?: boolean | undefined; description?: string | undefined }): string {
-  return `<label class="choice"><span class="checkbox"><input${attributes({ type: 'checkbox', name: options.name, value: options.value ?? 'true', checked: options.checked, required: options.required })}>${icon('check', 'sm')}</span><span class="choice-text"><span>${escape(options.label)}</span>${options.description ? `<span class="choice-description">${escape(options.description)}</span>` : ''}</span></label>`;
+/** A checkbox. `error` marks it invalid and says what is missing, as on a text field. */
+export function checkbox(options: { label: string; name: string; value?: string | undefined; checked?: boolean | undefined; required?: boolean | undefined; description?: string | undefined; error?: string | undefined }): string {
+  const errorId = `${fieldId(options.name)}-error`;
+  const choice = `<label class="choice"><span class="checkbox"><input${attributes({ type: 'checkbox', name: options.name, value: options.value ?? 'true', checked: options.checked, required: options.required, 'aria-invalid': options.error ? 'true' : undefined, 'aria-describedby': options.error ? errorId : undefined })}>${icon('check', 'sm')}</span><span class="choice-text"><span>${escape(options.label)}</span>${options.description ? `<span class="choice-description">${escape(options.description)}</span>` : ''}</span></label>`;
+  return options.error ? `<div class="choice-field">${choice}<p class="field-error" id="${errorId}">${icon('circle-alert', 'sm')}${escape(options.error)}</p></div>` : choice;
 }
 
 export type MessageTone = 'error' | 'success' | 'warning' | 'info';
@@ -209,15 +212,19 @@ export function divider(label: string): string {
 
 export type LayerKind = 'confirmation' | 'destructive' | 'celebration';
 
+export type LayerOptions = { kind: LayerKind; title: string; body?: string | undefined; confirm: { label: string; action: string; fieldsHtml?: string | undefined }; cancel?: { label: string; href: string }; imageHtml?: string | undefined };
+
 /**
  * A full-screen layer. Every layer is its own URL: confirm is a form POST,
- * Cancel a link back. `imageHtml` is the celebration poster. The layer carries
- * the page's h1, so its page passes `heading: false` to the shell and renders
- * the page it covers (if any) before it in `body`.
+ * Cancel a link back. `imageHtml` is the celebration poster. A page shows one
+ * by passing these options as the shell's `layer`: the shell renders the page
+ * it covers as usual but inert, and this layer, which carries the page's h1,
+ * after it. `modal` (set by the shell) puts the first focus inside the layer
+ * without script.
  */
-export function layer(options: { kind: LayerKind; title: string; body?: string | undefined; confirm: { label: string; action: string; fieldsHtml?: string | undefined }; cancel?: { label: string; href: string }; imageHtml?: string | undefined }): string {
+export function layer(options: LayerOptions & { modal?: boolean | undefined }): string {
   const tone: ButtonTone = options.kind === 'destructive' ? 'destructive' : 'primary';
-  return `<div class="layer" role="dialog" aria-modal="true" aria-labelledby="layer-title"><div class="layer-content">${options.imageHtml ?? ''}<div class="layer-text"><h1 class="page-title" id="layer-title">${escape(options.title)}</h1>${options.body ? `<p class="text-secondary">${escape(options.body)}</p>` : ''}</div><div class="layer-actions"><form method="post" action="${escape(options.confirm.action)}">${options.confirm.fieldsHtml ?? ''}${button({ label: options.confirm.label, tone, block: true })}</form>${options.cancel ? button({ label: options.cancel.label, href: options.cancel.href, tone: 'secondary', block: true }) : ''}</div></div></div>`;
+  return `<div class="layer" role="dialog" aria-modal="true" aria-labelledby="layer-title"${options.modal ? ' tabindex="-1" autofocus' : ''}><div class="layer-content">${options.imageHtml ?? ''}<div class="layer-text"><h1 class="page-title" id="layer-title">${escape(options.title)}</h1>${options.body ? `<p class="text-secondary">${escape(options.body)}</p>` : ''}</div><div class="layer-actions"><form method="post" action="${escape(options.confirm.action)}">${options.confirm.fieldsHtml ?? ''}${button({ label: options.confirm.label, tone, block: true })}</form>${options.cancel ? button({ label: options.cancel.label, href: options.cancel.href, tone: 'secondary', block: true }) : ''}</div></div></div>`;
 }
 
 export type FaqItem = { question: string; answer: string; linkHtml?: string | undefined };

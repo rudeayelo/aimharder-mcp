@@ -5,18 +5,19 @@
  * stay inside maintained auth: every change goes through a Better Auth
  * endpoint (`change-password`, `setPassword`, `link-social`, `unlink-account`).
  */
+import { canUnlinkGoogle, signInMethods, type SignInMethods } from './sign-in-methods.js';
 import { createAuth, googleConfigured, type HostedEnvironment } from './auth.js';
 import { participant } from './admission.js';
 import { account } from './messages/account.js';
 import { escape, hiddenFields } from './ui/html.js';
-import { actionRow, button, checkbox, detailRows, form, googleButton, layer, link, message, settingsGroup, textField } from './ui/components.js';
+import { actionRow, button, checkbox, detailRows, form, googleButton, link, message, settingsGroup, textField, type LayerOptions } from './ui/components.js';
 import { page, somethingWentWrong } from './ui/shell.js';
 import { preferencesOf } from './ui/preferences.js';
 
 type Text = ReturnType<typeof account>;
 type Auth = ReturnType<typeof createAuth>;
 type Session = NonNullable<Awaited<ReturnType<Auth['api']['getSession']>>>;
-type Methods = { google: { id: string } | undefined; password: boolean };
+type Methods = SignInMethods;
 
 /** Linking Google, adding a password and unlinking Google need a session at most this old. */
 const freshSessionMs = 5 * 60_000;
@@ -28,6 +29,8 @@ const fresh = (session: Session) => Date.now() - new Date(session.session.create
  */
 const tasks = { 'link-google': '/account', 'unlink-google': '/account/unlink-google', 'add-password': '/account/add-password' } as const;
 type Task = keyof typeof tasks;
+/** The GET page that shows each task's sign-in prompt again, for Language and Theme. */
+const prompts: Record<Task, string> = { 'link-google': '/account/link-google', 'unlink-google': '/account/unlink-google', 'add-password': '/account/add-password' };
 const isTask = (value: unknown): value is Task => typeof value === 'string' && Object.hasOwn(tasks, value);
 
 const redirect = (location: string) => new Response(null, { status: 303, headers: { location, 'cache-control': 'no-store' } });
@@ -37,12 +40,7 @@ function notice(request: Request, title: string, body: string, status: number, a
   return page(request, { title, status, returnTo, body: `${message({ tone, body })}${action ? link(action.label, action.href) : ''}` });
 }
 
-async function methodsOf(env: HostedEnvironment, userId: string): Promise<Methods> {
-  const rows = (await env.AUTH_DB.prepare('SELECT id,providerId,password IS NOT NULL AS hasPassword FROM account WHERE userId=?').bind(userId)
-    .all<{ id: string; providerId: string; hasPassword: number }>()).results;
-  const google = rows.find(row => row.providerId === 'google');
-  return { google: google && { id: google.id }, password: rows.some(row => row.providerId === 'credential' && row.hasPassword) };
-}
+const methodsOf = (env: HostedEnvironment, userId: string): Promise<Methods> => signInMethods(env.AUTH_DB, userId);
 
 async function signedIn(request: Request, env: HostedEnvironment, auth: Auth): Promise<Session | null> {
   const session = await auth.api.getSession({ headers: request.headers });
@@ -56,41 +54,43 @@ function signInRequired(request: Request, t: Text): Response {
 /**
  * E3, the Account page. `banner` is a message above it (a change that just
  * succeeded or failed); `overlay` is a confirmation layer (E4, F8) that
- * covers it and carries the page's heading.
+ * covers it, with the GET page that shows it again.
  */
-function accountPage(request: Request, env: HostedEnvironment, session: Session, methods: Methods, options: { banner?: string; overlay?: { title: string; html: string; path: string }; status?: number } = {}): Response {
+function accountPage(request: Request, env: HostedEnvironment, session: Session, methods: Methods, options: { banner?: string; overlay?: { layer: LayerOptions; path: string }; status?: number } = {}): Response {
   const t = account(preferencesOf(request).locale);
   const google = googleConfigured(env);
   const googleRow = methods.google
-    ? methods.password
+    ? canUnlinkGoogle(methods, methods.google.id)
       ? actionRow({ title: t.google, actionHtml: button({ label: t.unlink, tone: 'secondary', compact: true, href: '/account/unlink-google' }) })
       : actionRow({ title: t.google, value: t.onlyMethod })
     : actionRow({ title: t.google, value: t.notLinked, actionHtml: google ? `<form method="post" action="/portal/link-google">${button({ label: t.linkGoogle, tone: 'secondary', compact: true })}</form>` : undefined });
-  const passwordRow = actionRow({ title: t.password, actionHtml: methods.password
-    ? button({ label: t.changePassword, tone: 'secondary', compact: true, href: '/account/change-password' })
-    : button({ label: t.addPortalPassword, tone: 'secondary', compact: true, href: '/account/add-password' }) });
+  const passwordRow = actionRow({ title: t.password, actionHtml: {
+    usable: button({ label: t.changePassword, tone: 'secondary', compact: true, href: '/account/change-password' }),
+    // After a restoration only email recovery can set the password again.
+    recovery: button({ label: t.resetPassword, tone: 'secondary', compact: true, href: '/recover' }),
+    none: button({ label: t.addPortalPassword, tone: 'secondary', compact: true, href: '/account/add-password' }),
+  }[methods.password] });
   const body = [
     options.banner ?? '',
     settingsGroup({ title: t.profile, id: 'profile', plain: true, content: detailRows([{ label: t.name, value: session.user.name }, { label: t.email, value: session.user.email }]) }),
-    settingsGroup({ title: t.signInMethods, id: 'sign-in-methods', description: methods.password ? undefined : t.googleOnlyNote, content: `${googleRow}${passwordRow}` }),
+    settingsGroup({ title: t.signInMethods, id: 'sign-in-methods', description: methods.password === 'none' ? t.googleOnlyNote : undefined, content: `${googleRow}${passwordRow}` }),
     `<form class="cluster cluster--end" method="post" action="/portal/sign-out">${button({ label: t.signOut, tone: 'secondary', compact: true, leadingIcon: 'log-out' })}</form>`,
     settingsGroup({ title: t.deleteAccount, id: 'delete-account', description: t.deleteAccountBody, plain: true, content: `<div class="cluster cluster--end">${button({ label: t.deleteAccount, tone: 'destructive', compact: true, href: '/account/delete' })}</div>` }),
-    options.overlay?.html ?? '',
   ].join('');
   return page(request, {
-    title: options.overlay?.title ?? t.account, layout: 'settings', tab: 'account', heading: !options.overlay, status: options.status, returnTo: options.overlay?.path ?? '/account',
+    title: options.overlay?.layer.title ?? t.account, layout: 'settings', tab: 'account', layer: options.overlay?.layer, status: options.status, returnTo: options.overlay?.path ?? '/account',
     google: google && !methods.google, body,
   });
 }
 
-/** F8: the deletion confirmation over the Account page. Exported for a refused deletion form. */
-export async function deletionConfirmation(request: Request, env: HostedEnvironment, session: Session, status = 200): Promise<Response> {
+/** F8: the deletion confirmation over the Account page. A refused form (`unconfirmed`) shows the error on its checkbox. */
+export async function deletionConfirmation(request: Request, env: HostedEnvironment, session: Session, options: { unconfirmed?: boolean } = {}): Promise<Response> {
   const t = account(preferencesOf(request).locale);
-  return accountPage(request, env, session, await methodsOf(env, session.user.id), { status, overlay: { title: t.deleteTitle, path: '/account/delete', html: layer({
+  return accountPage(request, env, session, await methodsOf(env, session.user.id), { status: options.unconfirmed ? 400 : 200, overlay: { path: '/account/delete', layer: {
     kind: 'destructive', title: t.deleteTitle, body: t.deleteBody,
-    confirm: { label: t.deleteAccount, action: '/portal/account/delete', fieldsHtml: checkbox({ label: t.confirmDeletion, name: 'confirmed', value: 'true', required: true }) },
+    confirm: { label: t.deleteAccount, action: '/portal/account/delete', fieldsHtml: checkbox({ label: t.confirmDeletion, name: 'confirmed', value: 'true', required: true, error: options.unconfirmed ? t.confirmDeletionRequired : undefined }) },
     cancel: { label: t.cancel, href: '/account' },
-  }) } });
+  } } });
 }
 
 /**
@@ -105,10 +105,11 @@ function signInAgain(request: Request, env: HostedEnvironment, task: Task, optio
   const body = withGoogle
     ? google
       ? `<form method="post" action="/portal/google">${hiddenFields({ task })}${googleButton(t.continueWithGoogle)}</form>`
-      : message({ tone: 'error', title: t.googleUnavailable, body: t.googleUnavailableBody })
+      // Only Google can prove this account: no other method to suggest.
+      : message({ tone: 'error', title: t.googleUnavailable, body: t.googleUnavailableRetry })
     : `<div class="stack">${form('/portal/account/sign-in-again', `${hiddenFields({ task })}${textField({ label: t.emailField, name: 'email', type: 'email', required: true, autocomplete: 'username', value: options.email })}${textField({ label: t.portalPassword, name: 'password', type: 'password', required: true, autocomplete: 'current-password', helper: t.notAimHarderPassword })}${button({ label: t.signIn, block: true })}`)}${link(t.forgotPassword, '/recover')}</div>`;
   return page(request, {
-    title: t.signIn, layout: 'settings', tab: 'account', inside: true, status: options.status ?? 200, returnTo: tasks[task],
+    title: t.signIn, layout: 'settings', tab: 'account', inside: true, status: options.status ?? 200, returnTo: prompts[task],
     google: withGoogle && google,
     before: options.failed ? message({ tone: 'error', title: t.incorrectTitle, body: t.incorrectBody }) : message({ tone: 'info', title: t.signInAgainTitle, body: t.signInAgainBody }),
     body,
@@ -120,9 +121,12 @@ type PasswordProblem = 'wrong' | 'short' | 'long' | 'failed';
 const passwordProblem = (code: unknown): PasswordProblem =>
   code === 'INVALID_PASSWORD' ? 'wrong' : code === 'PASSWORD_TOO_SHORT' ? 'short' : code === 'PASSWORD_TOO_LONG' ? 'long' : 'failed';
 
+/** Better Auth's password policy, as the forms state it. */
+const maxPasswordLength = 128;
+
 function newPasswordField(t: Text, name: string, problem?: PasswordProblem) {
   const error = problem === 'short' ? t.tooShort : problem === 'long' ? t.tooLong : undefined;
-  return textField({ label: t.newPassword, name, type: 'password', required: true, minlength: 8, maxlength: 128, autocomplete: 'new-password', helper: error ? undefined : t.atLeastEight, error });
+  return textField({ label: t.newPassword, name, type: 'password', required: true, minlength: 8, maxlength: maxPasswordLength, autocomplete: 'new-password', helper: error ? undefined : t.atLeastEight, error });
 }
 
 /** E3 › Change password, with its errors. */
@@ -145,7 +149,7 @@ function addPasswordPage(request: Request, problem?: PasswordProblem, status = 2
 }
 
 const accountForms = new Set(['/portal/google', '/portal/link-google', '/portal/add-password', '/api/portal/password', '/portal/account/change-password', '/portal/account/unlink-google', '/portal/account/sign-in-again']);
-const accountPages = new Set(['/google-result', '/account', '/account/change-password', '/account/add-password', '/account/unlink-google', '/account/delete']);
+const accountPages = new Set(['/google-result', '/account', '/account/change-password', '/account/add-password', '/account/unlink-google', '/account/link-google', '/account/delete']);
 
 /** Browser account-method management; credentials stay inside maintained auth. */
 export async function handleIdentity(request: Request, env: HostedEnvironment, auth: Auth): Promise<Response | null> {
@@ -167,7 +171,11 @@ export async function handleIdentity(request: Request, env: HostedEnvironment, a
       const response = await maintained('sign-in/email', { email, password: String(fields.get('password') ?? '') });
       if (response.status === 401) return signInAgain(request, env, task, { email, failed: true, status: 401 });
       if (!response.ok) return somethingWentWrong(request, 'settings', response.status);
-      return withCookies(redirect(tasks[task]), response);
+      // The task continues only for the account that asked for it; another valid
+      // login ends in its own Account page.
+      const before = await auth.api.getSession({ headers: request.headers });
+      const signedInAs = (await response.clone().json().catch(() => null) as { user?: { id?: unknown } } | null)?.user?.id;
+      return withCookies(redirect(before && signedInAs === before.user.id ? tasks[task] : '/account'), response);
     }
 
     if (url.pathname === '/portal/add-password' || url.pathname === '/api/portal/password') {
@@ -176,9 +184,11 @@ export async function handleIdentity(request: Request, env: HostedEnvironment, a
       if (!await participant(env, session.user.id)) return api ? new Response(null, { status: 403 }) : signInRequired(request, t);
       if (!fresh(session)) return api ? new Response(null, { status: 403 }) : signInAgain(request, env, 'add-password', { email: session.user.email, status: 403 });
       const methods = await methodsOf(env, session.user.id);
-      if (methods.password) return api ? new Response(null, { status: 409 }) : redirect('/account');
+      if (methods.password !== 'none') return api ? new Response(null, { status: 409 }) : redirect('/account');
       if (!methods.google) return api ? new Response(null, { status: 403 }) : redirect('/account');
-      const body = api ? await request.json().catch(() => ({})) as { newPassword?: unknown } : { newPassword: (await request.formData()).get('password') };
+      // Any JSON value may arrive, `null` included: read the field only from an object.
+      const json: unknown = api ? await request.json().catch(() => null) : null;
+      const body = api ? { newPassword: json && typeof json === 'object' ? (json as { newPassword?: unknown }).newPassword : undefined } : { newPassword: (await request.formData()).get('password') };
       if (typeof body.newPassword !== 'string') return api ? new Response(null, { status: 400 }) : addPasswordPage(request, 'short', 400);
       try {
         // This maintained endpoint is deliberately server-only. The public adapter
@@ -187,7 +197,7 @@ export async function handleIdentity(request: Request, env: HostedEnvironment, a
       } catch (error) {
         if (api) return new Response(null, { status: 400 });
         // A concurrent request may have added the password first.
-        if ((await methodsOf(env, session.user.id)).password) return redirect('/account');
+        if ((await methodsOf(env, session.user.id)).password !== 'none') return redirect('/account');
         return addPasswordPage(request, passwordProblem((error as { body?: { code?: unknown } }).body?.code), 400);
       }
       return api ? Response.json({ status: true })
@@ -200,25 +210,31 @@ export async function handleIdentity(request: Request, env: HostedEnvironment, a
       const methods = await methodsOf(env, session.user.id);
       if (url.pathname === '/portal/account/change-password') {
         // A Google-only account has no password to change; it adds one instead.
-        if (!methods.password) return redirect('/account');
+        if (methods.password !== 'usable') return redirect('/account');
         const fields = await request.formData();
+        const currentPassword = String(fields.get('currentPassword') ?? ''), newPassword = String(fields.get('newPassword') ?? '');
         const response = await maintained('change-password', {
-          currentPassword: String(fields.get('currentPassword') ?? ''), newPassword: String(fields.get('newPassword') ?? ''),
+          currentPassword, newPassword,
           // Other portal sessions end; this browser gets a new session. AI app grants are separate and stay.
           revokeOtherSessions: true,
         });
         if (!response.ok) {
-          const problem = passwordProblem((await response.json().catch(() => null) as { code?: unknown } | null)?.code);
-          // D1 has no transactions: a storage failure after Better Auth ended the
-          // sessions leaves the password as it was and this browser signed out.
+          let problem = passwordProblem((await response.json().catch(() => null) as { code?: unknown } | null)?.code);
+          // Better Auth checks the new password's length first, then the current one's:
+          // no password longer than the policy was ever set, so it is not the current one.
+          if (problem === 'long' && newPassword.length <= maxPasswordLength && currentPassword.length > maxPasswordLength) problem = 'wrong';
+          // D1 has no transactions: Better Auth ends the sessions, writes the new
+          // password, then creates this browser's session. A failure that already
+          // ended this session may come before or after the write, so the page
+          // says only what is known and offers both ways back in.
           if (problem === 'failed' && !await auth.api.getSession({ headers: request.headers }))
-            return page(request, { title: t.passwordNotChanged, status: response.status, returnTo: '/sign-in',
-              body: `${message({ tone: 'error', title: t.passwordNotChanged, body: t.signedOutEverywhere })}${link(t.signIn, '/sign-in')}` });
+            return page(request, { title: t.changeUnconfirmedTitle, status: response.status, returnTo: '/sign-in',
+              body: `${message({ tone: 'error', body: t.changeUnconfirmedBody })}<div class="stack stack--tight">${link(t.signIn, '/sign-in')}${link(t.forgotPassword, '/recover')}</div>` });
           return changePasswordPage(request, problem, problem === 'failed' ? response.status : 400);
         }
         return withCookies(accountPage(request, env, session, methods, { banner: message({ tone: 'success', title: t.passwordChanged }) }), response);
       }
-      if (!methods.google || !methods.password) return redirect('/account');
+      if (!methods.google || !canUnlinkGoogle(methods, methods.google.id)) return redirect('/account');
       if (!fresh(session)) return signInAgain(request, env, 'unlink-google', { email: session.user.email, status: 403 });
       const response = await maintained('unlink-account', { accountId: methods.google.id });
       if (!response.ok) return accountPage(request, env, session, await methodsOf(env, session.user.id), {
@@ -233,13 +249,19 @@ export async function handleIdentity(request: Request, env: HostedEnvironment, a
       const session = await signedIn(request, env, auth);
       if (session && !fresh(session) && googleConfigured(env)) return signInAgain(request, env, 'link-google', { email: session.user.email, status: 403 });
     }
-    if (!googleConfigured(env)) {env.TELEMETRY?.httpOutcome({outcome:'denied',code:'GOOGLE_UNAVAILABLE'});return notice(request, t.googleUnavailable, t.googleUnavailableBody, 503, undefined, 'error', linking ? '/account' : '/sign-in');}
     const fields = await request.formData();
+    if (!googleConfigured(env)) {
+      env.TELEMETRY?.httpOutcome({outcome:'denied',code:'GOOGLE_UNAVAILABLE'});
+      const addingPassword = !linking && fields.get('task') === 'add-password';
+      return notice(request, t.googleUnavailable, addingPassword ? t.googleUnavailableRetry : t.googleUnavailableBody, 503, undefined, 'error', linking ? '/account' : addingPassword ? tasks['add-password'] : '/sign-in');
+    }
     const continuation = new URLSearchParams(String(fields.get('oauth_query') ?? ''));
     const addingPassword = !linking && fields.get('task') === 'add-password';
     // Resume only the maintained authorization endpoint; it owns signature,
     // registered-client and redirect validation. Never accept a general return URL.
-    const callbackURL = addingPassword ? `${env.BASE_URL}${tasks['add-password']}`
+    // Adding a password resumes only for the account that asked: the form checks the account on return.
+    const asking = addingPassword ? await auth.api.getSession({ headers: request.headers }) : null;
+    const callbackURL = addingPassword ? `${env.BASE_URL}${tasks['add-password']}${asking ? `?${new URLSearchParams({ account: asking.user.id })}` : ''}`
       : !linking && continuation.has('client_id') ? `${env.BASE_URL}/api/auth/oauth2/authorize?${continuation}` : `${env.BASE_URL}/account`;
     if (!linking && typeof fields.get('invitation') === 'string') headers.set('x-portal-invitation', String(fields.get('invitation')));
     const response = await maintained(linking ? 'link-social' : 'sign-in/social', { provider: 'google', callbackURL, errorCallbackURL: `${env.BASE_URL}/google-result` });
@@ -255,17 +277,23 @@ export async function handleIdentity(request: Request, env: HostedEnvironment, a
   const methods = await methodsOf(env, session.user.id);
   switch (url.pathname) {
     case '/account/change-password':
-      return methods.password ? changePasswordPage(request) : redirect('/account');
+      return methods.password === 'usable' ? changePasswordPage(request) : redirect('/account');
     case '/account/add-password':
-      if (methods.password || !methods.google) return redirect('/account');
+      // Back from Google as another account: that account's own page, never this task.
+      if (url.searchParams.has('account') && url.searchParams.get('account') !== session.user.id) return redirect('/account');
+      if (methods.password !== 'none' || !methods.google) return redirect('/account');
       return fresh(session) ? addPasswordPage(request) : signInAgain(request, env, 'add-password', { email: session.user.email });
     case '/account/unlink-google':
-      if (!methods.google || !methods.password) return redirect('/account');
+      if (!methods.google || !canUnlinkGoogle(methods, methods.google.id)) return redirect('/account');
       if (!fresh(session)) return signInAgain(request, env, 'unlink-google', { email: session.user.email });
-      return accountPage(request, env, session, methods, { overlay: { title: t.unlinkTitle, path: '/account/unlink-google', html: layer({
+      return accountPage(request, env, session, methods, { overlay: { path: '/account/unlink-google', layer: {
         kind: 'destructive', title: t.unlinkTitle, body: t.unlinkBody,
         confirm: { label: t.unlinkGoogle, action: '/portal/account/unlink-google' }, cancel: { label: t.cancel, href: '/account' },
-      }) } });
+      } } });
+    case '/account/link-google':
+      // The Link Google prompt, kept open across Language and Theme; linking itself is a POST from Account.
+      if (methods.google || !googleConfigured(env) || fresh(session)) return redirect('/account');
+      return signInAgain(request, env, 'link-google', { email: session.user.email });
     case '/account/delete':
       return deletionConfirmation(request, env, session);
     default:

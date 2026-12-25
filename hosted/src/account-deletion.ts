@@ -4,8 +4,7 @@ import { participant } from './admission.js';
 import { recordDeletion,recordDeletionPending,recordDeletionPurged,recordDeletedMemoryErased } from './recovery-authority.js';
 import { eraseDeletedAccountMemory } from './account-connection.js';
 import { account } from './messages/account.js';
-import { escape } from './ui/html.js';
-import { link } from './ui/components.js';
+import { link, message } from './ui/components.js';
 import { deletionConfirmation } from './identity.js';
 import { page } from './ui/shell.js';
 import { preferencesOf } from './ui/preferences.js';
@@ -42,7 +41,7 @@ export async function eraseDeletedProjection(env: HostedEnvironment, subject:str
 }
 /** F9 and F10: signed-out pages with a title and one paragraph; Language and Theme lead to Sign in. */
 function signedOutNotice(request:Request,title:string,body:string,status:number):Response{
-  return page(request,{title,status,returnTo:'/sign-in',body:`<div class="prose text-secondary"><p>${escape(body)}</p></div>`});
+  return page(request,{title,status,returnTo:'/sign-in',description:body,body:''});
 }
 export async function handleAccountDeletion(request:Request,env:HostedEnvironment,auth:ReturnType<typeof createAuth>):Promise<Response|null> {
   const path=new URL(request.url).pathname;
@@ -54,7 +53,10 @@ export async function handleAccountDeletion(request:Request,env:HostedEnvironmen
   if(!session||!await participant(env,session.user.id))return page(request,{title:t.signInRequired,status:401,returnTo:'/sign-in',body:link(t.signIn,'/sign-in')});
   const json=request.headers.get('content-type')?.includes('application/json');
   const body=json?await request.json().catch(()=>null):Object.fromEntries(await request.formData());
-  if(!(json?z.object({confirmed:z.literal(true)}).strict():z.object({confirmed:z.literal('true')}).strict()).safeParse(body).success)return deletionConfirmation(request,env,session,400);
+  if(!(json?z.object({confirmed:z.literal(true)}).strict():z.object({confirmed:z.literal('true')}).strict()).safeParse(body).success)return path.startsWith('/api/')
+    // The API's explanatory 400, as before #172; the browser form shows the error on its checkbox.
+    ?page(request,{title:t.confirmAccountDeletion,status:400,returnTo:'/account',body:`${message({tone:'error',body:t.confirmFromAccount})}${link(t.account,'/account')}`})
+    :deletionConfirmation(request,env,session,{unconfirmed:true});
   const invitations=(await env.AUTH_DB.prepare('SELECT id FROM portal_invitation WHERE acceptedUserId=? OR email=?').bind(session.user.id,session.user.email).all<{id:string}>()).results.map(row=>row.id);
   await recordDeletion(env,session.user.id,invitations);
   try{

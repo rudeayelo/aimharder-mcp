@@ -214,6 +214,34 @@ test('rows and titles keep the frames\' measures: row names, row heights, separa
   await context.close();
 }, 60_000);
 
+test('a confirmation layer keeps the keyboard inside it: the page beneath is inert and focus starts in the layer', async () => {
+  const database = await worker.getD1Database('AUTH_DB');
+  const cookie = session.map(item => `${item.name}=${item.value}`).join('; ');
+  const userId = (await (await worker.dispatchFetch(`${origin}/api/auth/get-session`, { headers: { cookie } })).json() as { user: { id: string } }).user.id;
+  // Unlinking Google needs it next to the password.
+  await database.prepare("INSERT INTO account (id,accountId,providerId,userId,createdAt,updatedAt) VALUES ('browser-google','browser-google-subject','google',?,?,?)").bind(userId, Date.now(), Date.now()).run();
+  try {
+    for (const [path, controls] of [['/account/delete', ['checkbox', 'Delete account', 'Cancel']], ['/account/unlink-google', ['Unlink Google', 'Cancel']]] as const) {
+      const { page, context } = await open(path, { signedIn: true, width: 375 });
+      expect(await page.evaluate(() => Boolean(document.activeElement?.closest('.layer'))), path).toBe(true);
+      const reached: string[] = [];
+      for (let step = 0; step < 8; step++) {
+        await page.keyboard.press('Tab');
+        const focused = await page.evaluate(() => {
+          const element = document.activeElement;
+          if (!element || element === document.body) return null;
+          return { inLayer: Boolean(element.closest('.layer')), name: element instanceof HTMLInputElement ? element.type : element.textContent!.trim() };
+        });
+        if (!focused) continue;
+        expect(focused.inLayer, `${path} reached ${focused.name}`).toBe(true);
+        reached.push(focused.name);
+      }
+      expect([...new Set(reached)], path).toEqual(controls);
+      await context.close();
+    }
+  } finally { await database.prepare("DELETE FROM account WHERE id='browser-google'").run(); }
+}, 120_000);
+
 test('200% text on a 320px phone keeps every page readable: no sideways scrolling, no clipped controls', async () => {
   for (const path of [...pages, '/account', '/account/change-password']) {
     const { page, context } = await open(path, { width: 320, textScale: 2, locale: 'es', signedIn: path.startsWith('/account') });

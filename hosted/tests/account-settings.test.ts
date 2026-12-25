@@ -172,6 +172,30 @@ test('changing the portal password refuses a wrong current or short new password
   expect(await aiAppWorks(app)).toEqual({ tools: true, refresh: 200 });
 });
 
+test('an overlong current password is reported on its own field, and a change that fails after the new password was written says only what the portal knows', async () => {
+  const email = 'change-unconfirmed@example.invalid';
+  const cookie = await passwordParticipant(email);
+  const long = await (await form('/portal/account/change-password', { currentPassword: 'x'.repeat(129), newPassword: 'synthetic-new-password' }, cookie)).text();
+  expect(long).toContain('id="field-currentPassword-error"');
+  expect(long).not.toContain('id="field-newPassword-error"');
+
+  // A storage fault after the password write: this browser's replacement session cannot be created.
+  const userId = (await (await get('/api/auth/get-session', cookie)).json() as { user: { id: string } }).user.id;
+  const db = await worker.getD1Database('AUTH_DB');
+  await db.exec(`CREATE TRIGGER synthetic_session_fault BEFORE INSERT ON session WHEN NEW.userId='${userId}' BEGIN SELECT RAISE(ABORT, 'synthetic session fault'); END`);
+  try {
+    const failed = await form('/portal/account/change-password', { currentPassword: password, newPassword: 'synthetic-new-password' }, cookie);
+    expect(failed.status).toBeGreaterThanOrEqual(500);
+    const html = await failed.text();
+    expect(html).toContain('Password change not confirmed');
+    expect(html).toContain('href="/sign-in"');
+    expect(html).toContain('href="/recover"');
+    expect(html).not.toContain('Nothing was changed');
+  } finally { await db.exec('DROP TRIGGER synthetic_session_fault'); }
+  // The new password was saved: the page did not claim otherwise.
+  expect((await signIn(email, 'synthetic-new-password')).status).toBe(200);
+});
+
 test('a Google-only account never sees the change form, and adds a password only after a fresh Google sign-in that returns to the form without adding it', async () => {
   const email = 'google-only@example.invalid';
   let cookie = await googleParticipant(email);
@@ -192,12 +216,23 @@ test('a Google-only account never sees the change form, and adds a password only
   expect(stale.status).toBe(403);
   expect(await stale.text()).toContain('Continue with Google');
 
+  // Picking another Google account that has its own portal account ends in that account's Account page.
+  const other = 'google-only-other@example.invalid';
+  await googleParticipant(other);
+  const elsewhere = await throughGoogle(await form('/portal/google', { task: 'add-password' }, cookie), other, cookie);
+  const resumed = new URL(elsewhere.headers.get('location')!);
+  expect(resumed.pathname).toBe('/account/add-password');
+  expect((await get(resumed.pathname + resumed.search, jar(cookie, elsewhere))).headers.get('location')).toBe('/account');
+
   const back = await throughGoogle(await form('/portal/google', { task: 'add-password' }, cookie), email, cookie);
-  expect(back.headers.get('location')).toBe(origin + '/account/add-password');
+  const location = new URL(back.headers.get('location')!);
+  expect(location.pathname).toBe('/account/add-password');
   cookie = jar(cookie, back);
-  expect(await (await get('/account/add-password', cookie)).text()).toContain('name="password"');
+  expect(await (await get(location.pathname + location.search, cookie)).text()).toContain('name="password"');
   expect((await signIn(email)).status).toBe(401);
 
+  // Any JSON value may reach the API: `null` gets the same 400 as a missing password.
+  expect((await post('/api/portal/password', null, cookie)).status).toBe(400);
   const short = await form('/portal/add-password', { password: 'short' }, cookie);
   expect(short.status).toBe(400);
   expect(await short.text()).toContain('Use at least 8 characters.');
@@ -217,6 +252,9 @@ test('linking and unlinking Google ask for a fresh password sign-in that returns
   expect(stale.status).toBe(403);
   const again = await stale.text();
   expect(again).toContain('<input type="hidden" name="task" value="link-google">');
+  // Language and Theme return to the prompt, which stays open.
+  expect(again).toContain(`href="/lang/es?next=${encodeURIComponent('/account/link-google')}"`);
+  expect(await (await get('/account/link-google', cookie)).text()).toContain('<input type="hidden" name="task" value="link-google">');
   expect(again).toContain('name="password"');
   expect(again).not.toContain('Continue with Google');
   const failed = await form('/portal/account/sign-in-again', { task: 'link-google', email, password: 'not-the-password' }, cookie);
@@ -233,6 +271,12 @@ test('linking and unlinking Google ask for a fresh password sign-in that returns
 
   await age(cookie);
   expect(await (await get('/account/unlink-google', cookie)).text()).toContain('<input type="hidden" name="task" value="unlink-google">');
+  // Another valid portal login continues in its own account, never in this task.
+  const other = 'unlink-other@example.invalid';
+  await passwordParticipant(other);
+  const elsewhere = await form('/portal/account/sign-in-again', { task: 'unlink-google', email: other, password }, cookie);
+  expect(elsewhere.headers.get('location')).toBe('/account');
+  expect((await (await get('/api/auth/get-session', jar(cookie, elsewhere))).json() as { user: { email: string } }).user.email).toBe(other);
   const back = await form('/portal/account/sign-in-again', { task: 'unlink-google', email, password }, cookie);
   expect(back.headers.get('location')).toBe('/account/unlink-google');
   cookie = jar(cookie, back);
