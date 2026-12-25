@@ -1,12 +1,12 @@
+import type { Brand } from '../brand.js';
 import { messages } from '../ui/i18n.js';
 
 /**
  * Texts of the invitation, verification and recovery emails (Figma «Emails ·
  * Round 9»). The plain-text lines are written out as approved, at most 54
  * characters each; only the brand name, domain, support address and the link
- * are filled in.
+ * are filled in. The HTML disclosure is the portal's (messages/common.ts).
  */
-type Brand = { name: string; domain: string; supportEmail: string };
 type Email = {
   subject: (name: string) => string;
   preheader: string;
@@ -26,7 +26,6 @@ export const email = messages({
   en: {
     hint: 'If the button does not work, copy and paste this link into your browser:',
     support: 'Questions? Write to',
-    disclosure: 'Independent project. Not affiliated with or endorsed by AimHarder.',
     textFooter: (b: Brand) => `Questions? Write to ${b.supportEmail}\n\n${b.name} · ${b.domain}\nIndependent project. Not affiliated with or endorsed\nby AimHarder.`,
     invitation: {
       subject: name => `Your ${name} invitation`,
@@ -65,7 +64,6 @@ export const email = messages({
   es: {
     hint: 'Si el botón no funciona, copia y pega este enlace en tu navegador:',
     support: '¿Preguntas? Escribe a',
-    disclosure: 'Proyecto independiente. No está afiliado a AimHarder ni cuenta con su respaldo.',
     textFooter: (b: Brand) => `¿Preguntas? Escribe a ${b.supportEmail}\n\n${b.name} · ${b.domain}\nProyecto independiente. No está afiliado a AimHarder\nni cuenta con su respaldo.`,
     invitation: {
       subject: name => `Tu invitación a ${name}`,

@@ -16,6 +16,7 @@
  * are Static Assets under `/assets/email/`, addressed from BASE_URL.
  */
 import { brand } from './brand.js';
+import { common } from './messages/common.js';
 import { email } from './messages/email.js';
 import { attributes, escape } from './ui/html.js';
 import type { Locale } from './ui/i18n.js';
@@ -80,9 +81,9 @@ export function renderEmail(kind: EmailKind, locale: Locale, url: string, baseUR
   const m = t[kind];
   const { Light: light, Dark: dark } = colors();
   const subject = m.subject(brand.name);
-  const text = (size: number, line: number) => `font-family:${ui};font-size:${size}px;line-height:${line}px`;
+  const font = (size: number, line: number) => `font-family:${ui};font-size:${size}px;line-height:${line}px`;
   const paragraph = (className: string, color: string, content: string, margin = '0') =>
-    `<p class="${className}" style="margin:${margin};${text(14, 20)};color:${color}">${content}</p>`;
+    `<p class="${className}" style="margin:${margin};${font(14, 20)};color:${color}">${content}</p>`;
   const href = escape(url);
   const html = `<!DOCTYPE html><html lang="${locale}"><head><meta charset="utf-8">`
     + `<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">`
@@ -100,9 +101,9 @@ export function renderEmail(kind: EmailKind, locale: Locale, url: string, baseUR
     // Content: title, one paragraph, one button and the fallback link, 20 apart.
     + `<tr><td class="content" style="padding:32px;background-color:${light.page}">`
     + `<h1 class="text" style="margin:0 0 20px;font-family:${ui};font-size:24px;line-height:32px;font-weight:600;letter-spacing:-0.2px;color:${light.text}">${escape(m.title)}</h1>`
-    + `<p class="text" style="margin:0 0 20px;${text(16, 24)};color:${light.text}">${escape(m.body)}</p>`
+    + `<p class="text" style="margin:0 0 20px;${font(16, 24)};color:${light.text}">${escape(m.body)}</p>`
     + `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td class="button" style="border-radius:10px;background-color:${light.button}">`
-    + `<a class="button-label" href="${href}" style="display:inline-block;padding:12px 24px;${text(16, 24)};font-weight:500;color:${light.buttonText};text-decoration:none;border-radius:10px">${escape(m.button)}</a>`
+    + `<a class="button-label" href="${href}" style="display:inline-block;padding:12px 24px;${font(16, 24)};font-weight:500;color:${light.buttonText};text-decoration:none;border-radius:10px">${escape(m.button)}</a>`
     + `</td></tr></table>`
     + paragraph('muted', light.muted, escape(t.hint), '20px 0 4px')
     + `<p style="margin:0;font-family:${mono};font-size:14px;line-height:20px;word-break:break-all;overflow-wrap:anywhere">`
@@ -113,7 +114,7 @@ export function renderEmail(kind: EmailKind, locale: Locale, url: string, baseUR
     + paragraph('muted', light.muted, `<span class="text" style="font-weight:500;color:${light.text}">${escape(brand.name)}</span> · ${escape(brand.domain)}`)
     + paragraph('muted', light.muted, `${escape(t.support)} <a class="link" href="mailto:${escape(brand.supportEmail)}" style="color:${light.link};text-decoration:none">${escape(brand.supportEmail)}</a>`, '8px 0 0')
     + paragraph('muted', light.muted, escape(m.reason), '8px 0 0')
-    + paragraph('muted', light.muted, escape(t.disclosure), '8px 0 0')
+    + paragraph('muted', light.muted, escape(common(locale).disclosure), '8px 0 0')
     + `</td></tr></table></td></tr></table></body></html>`;
   const plain = [subject, m.textIntro, url, m.textLifetime, m.textReason, t.textFooter(brand)].join('\n\n');
   return { subject, html, text: `${plain}\n` };

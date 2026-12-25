@@ -7,7 +7,7 @@ import { buildWorker } from '../build.mjs';
 
 let worker: Miniflare;
 const origin = 'http://localhost:8787';
-const messages: { to: string; subject: string; text: string; html: string; bytes: number }[] = [];
+const messages: { to: string; subject: string; text: string; html: string }[] = [];
 const failedMailRecipients: string[] = [];
 let mailFails = false;
 let mailFailureStatus = 503;
@@ -39,11 +39,10 @@ beforeAll(async () => {
       if (request.url === 'https://api.resend.com/emails' && request.method === 'POST') {
         expect(request.headers.get('authorization')).toBe('Bearer synthetic-resend-key');
         expect(request.headers.get('content-type')).toBe('application/json');
-        const raw = await request.arrayBuffer();
-        const body = JSON.parse(new TextDecoder().decode(raw)) as { from: string; to: string[]; subject: string; text: string; html: string };
+        const body = await request.json() as { from: string; to: string[]; subject: string; text: string; html: string };
         expect(body.from).toBe('noreply@example.invalid');
         expect(body.to).toHaveLength(1);
-        const message = { ...body, to: body.to[0]!, bytes: raw.byteLength };
+        const message = { ...body, to: body.to[0]! };
         if (mailFails) {
           failedMailRecipients.push(message.to);
           return new Response('synthetic-private-provider-error', { status: mailFailureStatus,
@@ -223,7 +222,7 @@ function form(path: string, fields: Record<string, string>, headers: Record<stri
     headers: { origin, 'content-type': 'application/x-www-form-urlencoded', ...headers }, body: new URLSearchParams(fields).toString() });
 }
 
-test('each email is sent as HTML and plain text in the portal language of whoever asked for it, safe and within the request bound', async () => {
+test('each email is sent as HTML and plain text in the portal language of whoever asked for it, with nothing that runs, tracks or loads from elsewhere', async () => {
   // An administrator whose portal is in Spanish invites; the invitee's browser is in English;
   // the invitee later asks for a password reset from a portal set to Spanish.
   expect((await form('/portal/invitations', { email: 'languages@example.invalid' }, { cookie: `${adminCookie}; portal_lang=es` })).status).toBe(303);
@@ -271,10 +270,17 @@ test('each email is sent as HTML and plain text in the portal language of whoeve
       expect(address === escaped || address.startsWith(`${origin}/assets/email/`) || address.startsWith('mailto:'), address).toBe(true);
     for (const [, set = ''] of message.html.matchAll(/srcset="([^"]+)"/g))
       for (const candidate of set.split(', ')) expect(candidate.startsWith(`${origin}/assets/email/`), candidate).toBe(true);
-    // The provider request stays within its bound; the verification link, the longest real one, included.
-    expect(message.bytes, message.subject).toBeLessThanOrEqual(16_384);
   }
-  expect(verification.text.match(/http\S+/)![0]!.length).toBeGreaterThan(invitation.text.match(/http\S+/)![0]!.length);
+});
+
+test('the longest real link, a verification for a 254-character address, still fits the 16 KiB provider request', async () => {
+  // The signed verification token carries the address, so the longest address gives the longest link.
+  const email = `${'l'.repeat(64)}@${'a'.repeat(63)}.${'b'.repeat(63)}.${'c'.repeat(53)}.invalid`;
+  expect(email).toHaveLength(254);
+  const invite = await issueInvitation(email);
+  expect((await signup(email, invite.token)).status).toBe(200);
+  // mail.ts refuses to send a request over the bound, so a delivered and working link proves it fits.
+  expect((await worker.dispatchFetch(messageUrl(email, `Verify your email for ${brand.name}`), { redirect: 'manual' })).status).toBe(302);
 });
 
 test('invitation and verification delivery failures report unavailable while recovery stays generic', async () => {
