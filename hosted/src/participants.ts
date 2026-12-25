@@ -1,10 +1,12 @@
 import { createAuth, type HostedEnvironment } from './auth.js';
 import { participant } from './admission.js';
-import { page } from './portal.js';
+import { administration } from './messages/administration.js';
+import { labelOf } from './ui/i18n.js';
+import { escape } from './ui/html.js';
+import { button, link, message, table } from './ui/components.js';
+import { page } from './ui/shell.js';
+import { preferencesOf } from './ui/preferences.js';
 
-function escape(value: string): string {
-  return value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
-}
 /** Administration projects configuration presence only; it never opens an upstream connection. */
 export async function handleParticipants(request: Request, env: HostedEnvironment, auth: ReturnType<typeof createAuth>): Promise<Response | null> {
   const path = new URL(request.url).pathname;
@@ -12,9 +14,10 @@ export async function handleParticipants(request: Request, env: HostedEnvironmen
   if (!api && path !== '/admin/participants' && !path.startsWith('/portal/participants/')) return null;
   const session = await auth.api.getSession({ headers: request.headers });
   const actor = session && await participant(env, session.user.id);
-  const reply = (message: string, status: number) => api
-    ? Response.json({ message }, { status, headers: { 'cache-control': 'no-store' } })
-    : page('Participant administration', `<p>${escape(message)}</p><a href="/admin/participants">Manage participants</a>`, status);
+  const t = administration(preferencesOf(request).locale);
+  const reply = (text: keyof typeof t.replies, status: number) => api
+    ? Response.json({ message: text }, { status, headers: { 'cache-control': 'no-store' } })
+    : page(request, { title: t.participantAdministration, status, layout: 'settings', body: `${message({ tone: 'error', body: t.replies[text] })}${link(t.manageParticipants, '/admin/participants')}` });
   if (actor?.role !== 'admin') return reply('Administrator access required.', session ? 403 : 401);
   if (request.method === 'GET' && (path === '/api/portal/participants' || path === '/admin/participants')) {
     const { results } = await env.AUTH_DB.prepare(`SELECT p.userId,u.name,u.email,p.role,p.status,
@@ -22,7 +25,11 @@ export async function handleParticipants(request: Request, env: HostedEnvironmen
       FROM portal_participant p JOIN user u ON u.id=p.userId LEFT JOIN portal_aimharder_connection c ON c.userId=p.userId
       ORDER BY p.admittedAt,p.userId LIMIT 100`).all<{userId:string;name:string;email:string;role:string;status:string;connectionStatus:string}>();
     if (api) return Response.json({ participants: results }, { headers: { 'cache-control': 'no-store' } });
-    return page('Manage participants', `<p>Connection status shows whether configuration is saved. It does not test upstream access. Suspension retains configuration and blocks portal and MCP use. Reactivation requires a new MCP authorization.</p><table><thead><tr><th>Participant</th><th>Role</th><th>Status</th><th>AimHarder connection</th><th>Action</th></tr></thead><tbody>${results.map(item => `<tr><td>${escape(item.name)}<br>${escape(item.email)}</td><td>${escape(item.role)}</td><td>${escape(item.status)}</td><td>${escape(item.connectionStatus)}</td><td>${item.userId === actor.userId ? '' : `<form method="post" action="/portal/participants/${encodeURIComponent(item.userId)}/${item.status === 'active' ? 'suspend' : 'reactivate'}"><button>${item.status === 'active' ? 'Suspend' : 'Reactivate'}</button></form>`}</td></tr>`).join('')}</tbody></table><a href="/admin/invitations">Manage invitations</a>`);
+    const rows = results.map(item => [
+      `${escape(item.name)}<br>${escape(item.email)}`, escape(labelOf(t.roles, item.role)), escape(labelOf(t.participantStatus, item.status)), escape(labelOf(t.connectionStatus, item.connectionStatus)),
+      item.userId === actor.userId ? '' : `<form method="post" action="/portal/participants/${encodeURIComponent(item.userId)}/${item.status === 'active' ? 'suspend' : 'reactivate'}">${button({ label: item.status === 'active' ? t.suspend : t.reactivate, tone: item.status === 'active' ? 'destructive' : 'secondary', compact: true })}</form>`,
+    ]);
+    return page(request, { title: t.manageParticipants, layout: 'settings', body: `<p>${escape(t.participantsIntro)}</p>${table([t.participant, t.role, t.status, t.aimharderConnection, t.action], rows)}${link(t.manageInvitations, '/admin/invitations')}` });
   }
   if (request.method !== 'POST') return reply('Request unavailable.', 405);
   if (request.headers.get('origin') !== new URL(env.BASE_URL).origin) return reply('Request origin rejected.', 403);

@@ -1,0 +1,52 @@
+// Dense pure logic: the token stylesheet against Figma's own resolved values.
+import { readFile } from 'node:fs/promises';
+import { expect, test } from 'vitest';
+import { brand } from '../src/brand.js';
+import { cssName, figmaTokens, tokenStylesheet } from '../src/ui/tokens.js';
+
+/** Declarations of the block that starts with `selector{`, by property, each name counted. */
+function block(css: string, selector: string) {
+  const start = css.indexOf(`${selector}{`);
+  const body = css.slice(start + selector.length + 1, css.indexOf('}', start));
+  const values: Record<string, string> = {};
+  const counts: Record<string, number> = {};
+  for (const declaration of body.split(';')) {
+    const at = declaration.indexOf(':');
+    if (at < 0) continue;
+    const name = declaration.slice(0, at).trim();
+    values[name] = declaration.slice(at + 1).trim();
+    counts[name] = (counts[name] ?? 0) + 1;
+  }
+  return { values, counts };
+}
+
+test('every color role equals Figma in Light and Dark, with the brand values from brand.ts', () => {
+  const css = tokenStylesheet(brand);
+  const light = block(css, ':root');
+  const dark = block(css, ':root[data-theme=dark]');
+  const systemDark = block(css, '@media (prefers-color-scheme:dark){:root:not([data-theme=light])');
+  const roles = Object.entries(figmaTokens.collections.Color!.variables) as [string, { web?: string; resolved?: Record<'Light' | 'Dark', string> }][];
+  expect(roles.length).toBeGreaterThan(80);
+  for (const [name, variable] of roles) {
+    const property = cssName(name, variable as never);
+    expect(light.values[property], `${name} Light`).toBe(variable.resolved!.Light.toLowerCase());
+    expect(dark.values[property], `${name} Dark`).toBe(variable.resolved!.Dark.toLowerCase());
+    expect(systemDark.values[property], `${name} system Dark`).toBe(variable.resolved!.Dark.toLowerCase());
+  }
+  // brand.ts is the copy of Figma's Brand collection that the product reads.
+  const brandCollection = figmaTokens.collections.Brand!.variables;
+  for (const [name, value] of [['brand/name', brand.name], ['brand/wordmark-lead', brand.wordmark.lead], ['brand/wordmark-rest', brand.wordmark.rest]] as const)
+    expect(Object.values(brandCollection[name]!.values)[0], name).toBe(value);
+});
+
+test('each token is declared once, and every token the component rules use exists', async () => {
+  const tokens = tokenStylesheet(brand);
+  const components = await readFile('src/ui/portal.css', 'utf8');
+  for (const selector of [':root', ':root[data-theme=dark]'])
+    for (const [name, count] of Object.entries(block(tokens, selector).counts)) expect(count, `${selector} ${name}`).toBe(1);
+  const defined = new Set([...`${tokens}\n${components}`.matchAll(/(--[a-z0-9-]+)\s*:/g)].map(match => match[1]));
+  const used = new Set([...`${tokens}\n${components}`.matchAll(/var\((--[a-z0-9-]+)/g)].map(match => match[1]));
+  expect([...used].filter(name => !defined.has(name))).toEqual([]);
+  // Component rules carry no raw color or font family; sizes come from tokens or the layout constants.
+  expect(components).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|font-family\s*:/i);
+});

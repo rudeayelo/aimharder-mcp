@@ -1,10 +1,14 @@
 {
   // Copy outside the checkout. Resolve the operational IDs there, and make
-  // main/migrations_dir absolute before using the external config file.
+  // main/assets.directory/migrations_dir absolute before using the external config file.
   "name": "aimharder-mcp-pilot-test",
   "account_id": "REPLACE_WITH_ACCOUNT_ID",
   "main": "./dist/worker.js",
   "no_bundle": true,
+  // The portal's stylesheet, fonts and scripts, built with the bundle by build.mjs.
+  // Static Assets answers /assets/* (with dist-assets/worker/_headers) before the
+  // Worker runs; every other path, and any missing file, reaches the Worker.
+  "assets": { "directory": "./dist-assets/worker" },
   "compatibility_date": "2026-10-12",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": false,

@@ -75,14 +75,19 @@ function brandSwap(brandModule?: string): Plugin[] {
 const fixtureModule = fileURLToPath(new URL('./brand-fixture.ts', import.meta.url));
 
 type Mail = { to: string; subject: string; text: string };
-type Surfaces = { pages: Record<string, string>; server: unknown; resourceLabel: string | undefined; mail: Mail[] };
+type Surfaces = { pages: Record<string, string>; stylesheet: string; server: unknown; resourceLabel: string | undefined; mail: Mail[] };
+
+/** Every color value of a brand, nested depth stops included. */
+const colorValues = (colors: Brand['colors']): string[] => Object.values(colors).flatMap(value =>
+  typeof value === 'string' ? [value] : Object.values(value).flatMap(stops => Object.values(stops)));
 
 /** Bundles the real Worker, optionally with another brand module, and walks what a participant sees. */
 async function renderSurfaces(variant: string, brandModule?: string): Promise<Surfaces> {
   const script = `dist/brand-${variant}-worker.js`;
-  await buildWorker('tests/mcp-auth-fixture-worker.ts', script, { plugins: brandSwap(brandModule) });
+  const { assetsDirectory } = await buildWorker('tests/mcp-auth-fixture-worker.ts', script, { plugins: brandSwap(brandModule) });
   const mail: Mail[] = [];
   const worker: Miniflare = new Miniflare(convertV4MiniflareOptions({ modules: true, scriptPath: script,
+    assets: { directory: assetsDirectory, routerConfig: { has_user_worker: true } },
     compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'], d1Databases: ['AUTH_DB', 'RECOVERY_DB'],
     bindings: { RECOVERY_AUTHORITY_ID: 'synthetic-authority', AUTH_SECRET: 'synthetic-auth-secret-with-at-least-thirty-two-characters',
       BASE_URL: origin, MAIL_FROM: 'noreply@example.invalid', RESEND_API_KEY: 'synthetic-resend-key' },
@@ -108,12 +113,22 @@ async function renderSurfaces(variant: string, brandModule?: string): Promise<Su
   expect(signIn.status).toBe(200);
   const cookie = signIn.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
   const pages: Record<string, string> = {};
-  for (const [path, signedIn] of [['/', false], ['/sign-in', false], ['/accept-invitation?token=synthetic', false], ['/recover', false],
+  // There is no public home: signed out, the portal starts at Sign in.
+  const signedOutHome = await fetch(origin + '/', { redirect: 'manual' });
+  expect([signedOutHome.status, signedOutHome.headers.get('location')], '/ signed out').toEqual([303, '/sign-in']);
+  for (const [path, signedIn] of [['/sign-in', false], ['/accept-invitation?token=synthetic', false], ['/recover', false],
     ['/', true], ['/account', true], ['/aimharder', true], ['/connections', true], ['/connect-clients', true]] as const) {
     const response = await fetch(origin + path, signedIn ? { headers: { cookie } } : {});
     expect(response.status, path).toBe(200);
     pages[`${path}${signedIn ? ' (signed in)' : ''}`] = await response.text();
   }
+  // The one stylesheet every page links, served by Static Assets from the same build.
+  const stylesheetPath = /<link rel="stylesheet" href="(\/assets\/portal\.[0-9a-f]{12}\.css)">/.exec(pages['/sign-in']!)?.[1];
+  expect(stylesheetPath, 'stylesheet link').toBeDefined();
+  for (const [path, html] of Object.entries(pages)) expect(html, `${path} stylesheet`).toContain(`<link rel="stylesheet" href="${stylesheetPath}">`);
+  const stylesheetResponse = await fetch(origin + stylesheetPath!);
+  expect(stylesheetResponse.status).toBe(200);
+  const stylesheet = await stylesheetResponse.text();
 
   // OAuth consent and the MCP server description, through the SDK a client uses.
   const sdk = new ParticipantClient();
@@ -144,7 +159,7 @@ async function renderSurfaces(variant: string, brandModule?: string): Promise<Su
     callbackURL: origin + '/verification-result' }, { 'x-portal-invitation': invitation })).status).toBe(200);
   expect((await post('/api/auth/request-password-reset', { email: 'participant@example.invalid', redirectTo: origin + '/reset-password' })).status).toBe(200);
   expect(mail).toHaveLength(3);
-  return { pages, server, resourceLabel, mail };
+  return { pages, stylesheet, server, resourceLabel, mail };
 }
 
 /** Runs the operator's offline client-registration script and returns the resource label its SQL would store. */
@@ -163,16 +178,16 @@ async function preparedResourceLabel(variant: string, brandModule?: string): Pro
   } finally { await rm(parent, { recursive: true, force: true }); }
 }
 
-/** The declarations of the page's inline stylesheet, by selector and property. */
-function styleRules(html: string): Record<string, Record<string, string>> {
-  const rules: Record<string, Record<string, string>> = {};
-  for (const [, selectors, body] of (/<style>([^<]*)<\/style>/.exec(html)?.[1] ?? '').matchAll(/([^{}]+)\{([^}]*)\}/g))
-    for (const selector of selectors!.split(',').map(item => item.trim()))
-      for (const declaration of body!.split(';')) {
-        const at = declaration.indexOf(':');
-        if (at > 0) (rules[selector] ??= {})[declaration.slice(0, at).trim()] = declaration.slice(at + 1).trim();
-      }
-  return rules;
+/** The declarations of one token block of the stylesheet (`:root` for Light, `:root[data-theme=dark]` for Dark). */
+function tokenBlock(css: string, selector: string): Record<string, string> {
+  const start = css.indexOf(`${selector}{`);
+  const declarations: Record<string, string> = {};
+  if (start < 0) return declarations;
+  for (const declaration of css.slice(start + selector.length + 1, css.indexOf('}', start)).split(';')) {
+    const at = declaration.indexOf(':');
+    if (at > 0) declarations[declaration.slice(0, at).trim()] = declaration.slice(at + 1).trim();
+  }
+  return declarations;
 }
 
 /** Each branded field on its own, so a single field that stops reading the module fails by name. */
@@ -181,17 +196,23 @@ function expectBranded(surfaces: Surfaces, b: Brand, other: Brand) {
     const title = /<title>([^<]*)<\/title>/.exec(html)?.[1];
     if (path.startsWith('/ ') || path === '/') expect(title, `${path} title`).toBe(b.name);
     else expect(title, `${path} title`).toMatch(new RegExp(` · ${b.name}$`));
-    expect(html, `${path} nav`).toContain(`<nav><a href="/">${b.name}</a></nav>`);
-    const rules = styleRules(html);
-    for (const [selector, property, value] of [['body', 'color', b.colors.ink], ['body', 'background', b.colors.surface],
-      ['button', 'background', b.colors.primary], ['button', 'color', b.colors.onPrimary], ['a', 'color', b.colors.primary],
-      ['.confirmation-switch input', 'background', b.colors.track], ['.confirmation-switch input', 'border', `1px solid ${b.colors.border}`],
-      ['.confirmation-switch input::before', 'background', b.colors.thumb],
-      ['.confirmation-switch input:checked', 'background', b.colors.primary], ['.confirmation-switch input:checked', 'border-color', b.colors.primary],
-      ['.confirmation-switch input:focus-visible', 'outline', `3px solid ${b.colors.ink}`]] as const)
-      expect(rules[selector]?.[property], `${path} ${selector} { ${property} }`).toBe(value);
-    for (const color of Object.values(other.colors)) expect(html, `${path} colors`).not.toContain(color);
+    expect(html, `${path} logo`).toContain(`<a class="logo" href="/" aria-label="${b.name}"><span class="logo-lead" aria-hidden="true">${b.wordmark.lead}</span><span class="logo-rest" aria-hidden="true">${b.wordmark.rest}</span></a>`);
+    expect(html, `${path} support address`).toContain(`<a href="mailto:${b.supportEmail}">${b.supportEmail}</a>`);
+    for (const color of colorValues(other.colors)) expect(html, `${path} colors`).not.toContain(color);
   }
+  // Each brand color reaches the stylesheet through a color role Figma derives from it.
+  const light = tokenBlock(surfaces.stylesheet, ':root');
+  const dark = tokenBlock(surfaces.stylesheet, ':root[data-theme=dark]');
+  const { colors } = b;
+  for (const [role, mode, value] of [['--color-logo-lead', light, colors.primary], ['--color-surface-selected', light, colors.primary50],
+    ['--color-text-link', dark, colors.primary300], ['--color-action-primary-bg', dark, colors.primary400],
+    ['--color-action-primary-bg', light, colors.primary700], ['--color-text-link-hover', light, colors.primary800],
+    ['--color-text-link-pressed', light, colors.primary900], ['--color-surface-selected', dark, colors.primary950],
+    ['--color-accent-bg', light, colors.accent], ['--color-surface-accent', light, colors.accent100], ['--color-surface-accent', dark, colors.accent900],
+    ['--button-depth-primary-top', light, colors.buttonDepthPrimary.light.top], ['--button-depth-primary-bottom', light, colors.buttonDepthPrimary.light.bottom],
+    ['--button-depth-primary-top', dark, colors.buttonDepthPrimary.dark.top], ['--button-depth-primary-bottom', dark, colors.buttonDepthPrimary.dark.bottom]] as const)
+    expect(mode[role], `${mode === light ? 'Light' : 'Dark'} ${role}`).toBe(value);
+  for (const color of colorValues(other.colors)) expect(surfaces.stylesheet.toLowerCase(), 'stylesheet colors').not.toContain(color.toLowerCase());
   expect(surfaces.pages['/connect-clients (signed in)'], 'Hermes command').toContain(`<code>hermes mcp login ${b.slug}</code>`);
   expect(surfaces.pages['/consent (signed in)'], 'consent sentence').toContain(`requests access to your ${b.name} portal account.`);
   expect(surfaces.server, 'MCP server info').toMatchObject({ name: b.slug, title: b.name });
@@ -225,7 +246,7 @@ test('changing the brand module changes every field', async () => {
 // Backstop only: the two tests above are the contract. This catches a retired name or a
 // copied brand value typed whole into hosted source; it does not try to catch split strings.
 test('no hosted source outside the brand module names the product, its domain, support address or colors', async () => {
-  const values = [brand.name, brand.domain, brand.supportEmail, ...Object.values(brand.colors)];
+  const values = [brand.name, brand.domain, brand.supportEmail, ...colorValues(brand.colors)];
   const offenders: string[] = [];
   for (const directory of ['src', 'scripts']) for (const file of await readdir(directory, { recursive: true })) {
     const path = `${directory}/${file}`;

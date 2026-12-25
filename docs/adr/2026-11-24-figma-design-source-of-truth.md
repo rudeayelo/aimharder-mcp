@@ -4,6 +4,8 @@ Status: accepted on 2026-11-24 by the maintainer as decision 4 of the [#95 spec]
 
 Superseded in part, 2026-11-25: the product name AIHarder used below is superseded by AskHarder in the [provisional product name and domain decision](2026-11-24-provisional-product-name-and-domain.md#amendment-askharder-and-askhardercom). The Figma file titles «AIHarder» and «AIHarder — Design» are the files' names and stay as written. The Figma decision itself is unchanged.
 
+Amended in part, 2026-12-25: the hosted portal keeps one generated export of the Figma variables as the source of its CSS tokens, as decided in [portal shell, static files, page CSP, language and theme](2026-12-25-portal-shell-assets-csp-and-preferences.md). Figma stays the source of truth; the export is regenerated from it, never edited by hand.
+
 ## Context
 
 Design iteration 1 started in pen.dev (`design/ahmcp.pen`) with HTML prototypes for motion and interaction, then moved to the Figma file [AIHarder — Design](https://www.figma.com/design/9jDoWpeUEGTbtMoENvbzAB) on 2026-11-05. That file carries the landing study, the Kettle and the logo, but also dozens of near-duplicate components, provisional foundations and incomplete journey screens. Building the redesign on top of it would inherit that debt. Keeping pen.dev, Figma and HTML studies as parallel sources left no single place to check what is current.
@@ -20,5 +22,5 @@ Design iteration 1 started in pen.dev (`design/ahmcp.pen`) with HTML prototypes 
 
 - Implementation tickets map screens to named Figma components and variables, not to `.pen` frames or prototype HTML. Tickets #106–#117 that still cite pen.dev get updated in the #95 handover.
 - Kettle motion is specified in the decision record (trigger, duration, easing, reduced-motion behavior) and rebuilt in implementation with npm dependencies; the iteration-1 prototype code is not reused directly.
-- Figma is a hosted third-party tool outside the repository. The repository does not mirror Figma content, so a design change does not show up in `git diff`; reviews rely on the screenshot sheets each #95 phase posts in its issue.
+- Figma is a hosted third-party tool outside the repository. The repository does not mirror Figma content, so a design change does not show up in `git diff`; reviews rely on the screenshot sheets each #95 phase posts in its issue. Exception since 2026-12-25: the variables export in `hosted/src/ui/figma-tokens.json` (see the amendment above).
 - Recovering anything from iteration 1 means reading the tag, never merging it.

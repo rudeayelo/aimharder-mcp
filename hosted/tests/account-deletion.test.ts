@@ -301,7 +301,7 @@ test('restore preserves later suspension and role policy while discarding a disc
  const count=mail.length;expect((await post('/api/auth/request-password-reset',{email:'other@example.invalid',redirectTo:origin+'/reset-password'})).status).toBe(200);expect(mail.length).toBe(count);
  const admin=await freshB('participant@example.invalid');
  const participants=await worker.dispatchFetch(origin+'/api/portal/participants',{headers:{cookie:admin}});expect(await participants.json()).toMatchObject({participants:expect.arrayContaining([expect.objectContaining({userId:'other-participant',status:'suspended',connectionStatus:'not-connected'})])});
- const policyHtml=await worker.dispatchFetch(origin+'/admin/activity-access',{headers:{cookie:admin}}).then(r=>r.text());expect(policyHtml).toMatch(/user: Activity publication<select name="enabled"><option value="1">Enabled<\/option><option value="0" selected>/);
+ const policyHtml=await worker.dispatchFetch(origin+'/admin/activity-access',{headers:{cookie:admin}}).then(r=>r.text());expect(policyHtml).toMatch(/user: Activity publication<\/span><span class="select"><select name="enabled"><option value="1">Enabled<\/option><option value="0" selected>/);
  expect((await post('/api/portal/participants/other-participant/reactivate',{},admin)).status).toBe(204);
  const fresh=await freshB();expect(JSON.stringify(await call(fresh,'get_account_context'))).toContain('not-connected');
 });

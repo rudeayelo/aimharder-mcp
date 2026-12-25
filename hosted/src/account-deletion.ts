@@ -3,7 +3,10 @@ import type { HostedEnvironment, createAuth } from './auth.js';
 import { participant } from './admission.js';
 import { recordDeletion,recordDeletionPending,recordDeletionPurged,recordDeletedMemoryErased } from './recovery-authority.js';
 import { eraseDeletedAccountMemory } from './account-connection.js';
-import { page } from './portal.js';
+import { account } from './messages/account.js';
+import { link, message } from './ui/components.js';
+import { page } from './ui/shell.js';
+import { preferencesOf } from './ui/preferences.js';
 
 /** Global pending-auth invalidation must not erase another deleted owner's
  * only residual evidence before that owner's pending flag is acknowledged. */
@@ -40,11 +43,12 @@ export async function handleAccountDeletion(request:Request,env:HostedEnvironmen
   if(!['/api/portal/account/delete','/portal/account/delete'].includes(path))return null;
   if(request.method!=='POST')return new Response(null,{status:405});
   if(request.headers.get('origin')!==new URL(env.BASE_URL).origin)return new Response(null,{status:403});
+  const t=account(preferencesOf(request).locale);
   const session=await auth.api.getSession({headers:request.headers});
-  if(!session||!await participant(env,session.user.id))return page('Sign in required','<a href="/sign-in">Sign in</a>',401);
+  if(!session||!await participant(env,session.user.id))return page(request,{title:t.signInRequired,status:401,body:link(t.signIn,'/sign-in')});
   const json=request.headers.get('content-type')?.includes('application/json');
   const body=json?await request.json().catch(()=>null):Object.fromEntries(await request.formData());
-  if(!(json?z.object({confirmed:z.literal(true)}).strict():z.object({confirmed:z.literal('true')}).strict()).safeParse(body).success)return page('Confirm account deletion','<p>Confirm deletion from Account access.</p>',400);
+  if(!(json?z.object({confirmed:z.literal(true)}).strict():z.object({confirmed:z.literal('true')}).strict()).safeParse(body).success)return page(request,{title:t.confirmAccountDeletion,status:400,body:`${message({tone:'error',body:t.confirmFromAccount})}${link(t.accountAccess,'/account')}`});
   const invitations=(await env.AUTH_DB.prepare('SELECT id FROM portal_invitation WHERE acceptedUserId=? OR email=?').bind(session.user.id,session.user.email).all<{id:string}>()).results.map(row=>row.id);
   await recordDeletion(env,session.user.id,invitations);
   try{
@@ -54,5 +58,5 @@ export async function handleAccountDeletion(request:Request,env:HostedEnvironmen
   await eraseDeletedAccountMemory(env,session.user.id);
   await recordDeletedMemoryErased(env,session.user.id);
   }catch{return Response.json({message:'Deletion is recorded and access is blocked. Active-data cleanup needs operator maintenance.'},{status:503});}
-  return path.startsWith('/api/')?new Response(null,{status:204}):page('Portal account deleted','<p>Portal access, MCP authorizations and active service data have been removed. Your AimHarder bookings and activity were not changed. Earlier encrypted backups expire within the documented recovery limit, no later than 30 days after deletion.</p>');
+  return path.startsWith('/api/')?new Response(null,{status:204}):page(request,{title:t.accountDeleted,body:message({tone:'success',body:t.accountDeletedBody})});
 }

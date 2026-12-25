@@ -1,0 +1,73 @@
+// Development only: every portal component and state on one page. It is
+// served by scripts/gallery-worker.ts and the browser check, never by the
+// deployed Worker (src/worker.ts does not import it). Switch language and
+// theme with the footer controls, as on any portal page.
+import { common } from '../src/messages/common.js';
+import { access } from '../src/messages/access.js';
+import { aimharderConnection } from '../src/messages/aimharder-connection.js';
+import { aiApps } from '../src/messages/ai-apps.js';
+import { account } from '../src/messages/account.js';
+import { escape } from '../src/ui/html.js';
+import { lucide, type IconName } from '../src/ui/icons.js';
+import {
+  actionRow, backLink, button, checkbox, copyBlock, detailRows, divider, faq, form, googleButton, guideStep, icon, iconButton,
+  layer, link, listRow, mark, message, pageTitle, select, settingsGroup, stepIndicator, switchRow, tabBar, textField,
+} from '../src/ui/components.js';
+import { page } from '../src/ui/shell.js';
+import { preferencesOf } from '../src/ui/preferences.js';
+
+const section = (title: string, content: string) => `<section class="gallery-section"><h2 class="section-title">${escape(title)}</h2>${content}</section>`;
+const row = (content: string) => `<div class="gallery-row">${content}</div>`;
+
+export function galleryPage(request: Request): Response {
+  const { locale } = preferencesOf(request);
+  const t = common(locale);
+  const a = access(locale);
+  const c = aimharderConnection(locale);
+  const apps = aiApps(locale);
+  const acc = account(locale);
+  const tones = ['primary', 'secondary', 'destructive'] as const;
+  const body = [
+    section('Page title and back', `${backLink('/gallery', locale, t.settings)}${pageTitle(a.commonQuestions)}`),
+    section('Buttons', tones.map(tone => row([
+      button({ label: a.signInAction, tone }), button({ label: a.signInAction, tone, compact: true }),
+      button({ label: a.signInAction, tone, disabled: true }), button({ label: a.signInAction, tone, busy: true }),
+    ].join(''))).join('') + row(`${button({ label: t.connected, success: true })}${button({ label: a.continueWithGoogle, tone: 'secondary', trailingIcon: 'external-link' })}`)
+      + button({ label: acc.addPasswordHint, block: true })),
+    section('Google sign-in button', googleButton(a.continueWithGoogle)),
+    section('Icon button and link', row(`${iconButton({ icon: 'copy', label: t.copy })}${iconButton({ icon: 'x', label: t.back })}${link(a.forgotPassword, '/gallery')}${link(a.faqOtherLink, 'https://example.invalid', { external: true })}`)),
+    section('Text fields', form('/gallery', [
+      textField({ label: a.email, name: 'email', type: 'email', autocomplete: 'off' }),
+      textField({ label: a.portalPassword, name: 'password', type: 'password', helper: a.notAimHarderPassword, autocomplete: 'off' }),
+      textField({ label: a.email, name: 'invalid', type: 'email', value: 'participant@example', error: a.incorrectTitle, id: 'gallery-invalid' }),
+      textField({ label: apps.serverUrl, name: 'readonly', value: 'https://portal.example.invalid/mcp', readonly: true }),
+    ].join(''))),
+    section('Select', select({ label: c.defaultGym, name: 'gym', options: [{ value: '', label: c.chooseGym, selected: true, disabled: true }, { value: 'a', label: c.gym('Synthetic Box', '1001') }] })),
+    section('Switches and checkbox', `<div class="group-body">${switchRow({ label: c.confirmBooking, name: 'on', checked: true })}${switchRow({ label: c.confirmPublication, name: 'off', checked: false, description: c.preferencesNote })}${switchRow({ label: c.confirmBooking, name: 'disabled', checked: false, disabled: true })}</div>${checkbox({ label: acc.confirmDeletion, name: 'confirm' })}${checkbox({ label: acc.confirmDeletion, name: 'confirmed', checked: true })}`),
+    section('Inline messages', [
+      message({ tone: 'error', title: a.incorrectTitle, body: a.incorrectBody }),
+      message({ tone: 'error', title: t.somethingWentWrong, bodyHtml: `<p>${escape(t.notCompletedSettings)}</p>${link(t.backToSettings, '/gallery')}` }),
+      message({ tone: 'success', body: acc.passwordAddedBody }),
+      message({ tone: 'warning', body: c.membershipsChanged }),
+      message({ tone: 'info', body: c.preferencesNote }),
+      message({ tone: 'info', body: c.preferencesNote, banner: true }),
+    ].join('')),
+    section('List and action rows', `<div class="rows">${listRow({ title: a.accountAccess, description: acc.methodsIntro, href: '/gallery' })}${listRow({ title: a.connectClients, href: '/gallery' })}</div><div class="group-body">${actionRow({ title: 'ChatGPT', line: apps.connectedClients, leadingHtml: mark('chatgpt'), actionHtml: button({ label: apps.revoke, tone: 'secondary', compact: true }) })}${actionRow({ title: 'Hermes', leadingHtml: mark('hermes'), actionHtml: button({ label: t.connected, compact: true, success: true }) })}</div>`),
+    section('Settings group and detail rows', `${settingsGroup({ title: c.title, icon: 'dumbbell', content: `<div class="prose"><p>${escape(c.credentialsNote)}</p></div>` })}${detailRows([{ label: a.email, value: 'participant@example.invalid' }, { label: c.defaultGym, value: 'Synthetic Box' }])}`),
+    section('Tab bar', `${tabBar('aimharder', locale)}${tabBar('ai-apps', locale)}`),
+    section('Step indicator and guide steps', `${stepIndicator(2, 4, locale, ['One', 'Two', 'Three', 'Four'])}${guideStep(1, apps.connectClients, `<p>${escape(apps.chatgpt)}</p>`)}${guideStep(2, apps.authorizeClient, `<p>${escape(apps.consentReview)}</p>`)}`),
+    section('Copy blocks', `${copyBlock({ label: apps.serverUrl, value: 'https://portal.example.invalid/mcp', locale })}${copyBlock({ label: 'Hermes', value: 'hermes mcp login portal --server https://portal.example.invalid/mcp', code: true, locale })}`),
+    section('Divider with label', divider(t.or)),
+    section('FAQ', faq([{ question: a.faqWhatTitle, answer: a.faqWhat }, { question: a.faqDataTitle, answer: a.faqData, linkHtml: link(a.faqDataLink, '/gallery') }]).replace('<details class="faq-item">', '<details class="faq-item" open>')),
+    section('Layers', ['confirmation', 'destructive', 'celebration'].map(kind => `<div class="gallery-layer">${layer({
+      kind: kind as 'confirmation' | 'destructive' | 'celebration',
+      title: kind === 'destructive' ? acc.deleteAccount : kind === 'celebration' ? t.connected : c.disconnect,
+      body: kind === 'destructive' ? acc.deleteAccountBody : kind === 'celebration' ? apps.consentReview : c.disconnectBody,
+      confirm: { label: kind === 'destructive' ? acc.deleteAccount : kind === 'celebration' ? t.settings : c.disconnect, action: '/gallery' },
+      ...(kind === 'celebration' ? {} : { cancel: { label: t.back, href: '/gallery' } }),
+    }).replace('id="layer-title"', `id="layer-title-${kind}"`).replace('aria-labelledby="layer-title"', `aria-labelledby="layer-title-${kind}"`).replace('<h1 class="page-title"', '<h2 class="page-title"').replace('</h1>', '</h2>')}</div>`).join('')),
+    section('Icons', row((Object.keys(lucide) as IconName[]).map(name => `<span title="${name}">${icon(name)}</span>`).join(''))),
+    section('Client marks', row(`${mark('chatgpt')}${mark('hermes')}${mark('google')}`)),
+  ].join('');
+  return page(request, { title: 'Component gallery', layout: 'settings', body, scripts: ['copy.js'] });
+}

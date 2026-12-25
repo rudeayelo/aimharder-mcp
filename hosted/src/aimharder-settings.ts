@@ -4,7 +4,13 @@ import type { HostedEnvironment } from './auth.js';
 import { createAuth } from './auth.js';
 import { participant } from './admission.js';
 import { accountOperation } from './account-connection.js';
-import { page } from './portal.js';
+import { aimharderConnection } from './messages/aimharder-connection.js';
+import { escape, hiddenFields } from './ui/html.js';
+import { button, form, link, message, select, settingsGroup, switchRow, textField } from './ui/components.js';
+import { page } from './ui/shell.js';
+import { preferencesOf } from './ui/preferences.js';
+
+type Text = ReturnType<typeof aimharderConnection>;
 
 /** Only the private account object's known envelope is classified. Failure to
  * observe it must never change the original API response or portal behavior. */
@@ -15,14 +21,16 @@ async function observeAccountResponse(env:HostedEnvironment,response:Response){
     env.TELEMETRY.httpOutcome(classifyAccountContext(envelope,response.status));
   }catch{env.TELEMETRY.httpOutcome({outcome:'unclassified'});}
 }
-function escape(value: string) {
-  return value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
+function replacementForm(t: Text): string {
+  return settingsGroup({ title: t.updatePassword, content: `<div class="prose"><p>${escape(t.updatePasswordBody)}</p></div>${form('/portal/aimharder/password', `${textField({ label: t.newPassword, name: 'password', id: 'update-password', type: 'password', required: true, autocomplete: 'off', maxlength: 4096 })}${button({ label: t.updatePassword, tone: 'secondary' })}`)}` })
+    + settingsGroup({ title: t.replace, content: `<div class="prose"><p>${escape(t.replaceBody)}</p></div>${form('/portal/aimharder/replace', `${textField({ label: t.newEmail, name: 'username', id: 'replace-username', type: 'email', required: true, autocomplete: 'off', maxlength: 512 })}${textField({ label: t.newPassword, name: 'password', id: 'replace-password', type: 'password', required: true, autocomplete: 'off', maxlength: 4096 })}${button({ label: t.replace, tone: 'secondary' })}`)}` })
+    + settingsGroup({ title: t.disconnect, content: `<div class="prose"><p>${escape(t.disconnectBody)}</p></div>${form('/portal/aimharder/disconnect', button({ label: t.disconnect, tone: 'destructive' }))}` });
 }
-function replacementForm(): string {
-  return `<h2>Update AimHarder password</h2><p>Keep the same verified AimHarder identity, gym settings and AI client authorizations. Old sessions and prepared actions are discarded.</p><form method="post" action="/portal/aimharder/password"><label>New AimHarder password<input name="password" type="password" required autocomplete="off" maxlength="4096"></label><button>Update AimHarder password</button></form><h2>Replace AimHarder account</h2><p>Verify the new account before replacing the current connection. Existing AI client authorizations are retained. Previous sessions and prepared actions are discarded. Earlier operations finish against their original account before this change completes.</p><form method="post" action="/portal/aimharder/replace"><label>New AimHarder email<input name="username" type="email" required autocomplete="off" maxlength="512"></label><label>New AimHarder password<input name="password" type="password" required autocomplete="off" maxlength="4096"></label><button>Replace AimHarder account</button></form><h2>Disconnect AimHarder</h2><p>Remove stored AimHarder credentials, sessions and preparations. This does not cancel bookings or delete activity. Your portal account and AI client authorizations are retained.</p><form method="post" action="/portal/aimharder/disconnect"><button>Disconnect AimHarder</button></form>`;
-}
-function settingsForm(gyms: Gym[], connected: boolean, selected?: string, replacing = false, policy = { bookingCreation: true, activityPublication: true }): string {
-  return `<form method="post" action="/portal/aimharder${connected ? '/settings' : replacing ? '/replace' : ''}">${connected ? '' : '<label>AimHarder email<input name="username" type="email" required autocomplete="off" maxlength="512"></label><label>AimHarder password<input name="password" type="password" required autocomplete="off" maxlength="4096"></label>'}${gyms.length ? `<label>Default gym<select name="defaultGym" required>${selected ? '' : '<option value="" selected disabled>Choose a default gym</option>'}${gyms.map(gym => `<option value="${escape(gym.id)}"${gym.id === selected ? ' selected' : ''}>${escape(gym.name)} (${escape(gym.id)})</option>`).join('')}</select></label>` : ''}<input type="hidden" name="bookingConfirmationPresent" value="1"><input type="hidden" name="publicationConfirmationPresent" value="1"><label class="confirmation-switch"><span>Ask for confirmation when making a reservation</span><input type="checkbox" role="switch" name="requireBookingConfirmation" value="true"${policy.bookingCreation ? ' checked' : ''}></label><label class="confirmation-switch"><span>Ask for confirmation when posting a new workout</span><input type="checkbox" role="switch" name="requirePublicationConfirmation" value="true"${policy.activityPublication ? ' checked' : ''}></label><p>These preferences apply to all your MCP clients. Cancellations and deletions always require confirmation.</p><button>${connected ? 'Save settings' : replacing ? 'Replace AimHarder account' : 'Connect AimHarder'}</button></form>`;
+function settingsForm(t: Text, gyms: Gym[], connected: boolean, selected?: string, replacing = false, policy = { bookingCreation: true, activityPublication: true }): string {
+  const credentials = connected ? '' : `${textField({ label: t.email, name: 'username', type: 'email', required: true, autocomplete: 'off', maxlength: 512 })}${textField({ label: t.password, name: 'password', type: 'password', required: true, autocomplete: 'off', maxlength: 4096 })}`;
+  const gymFields = gyms.length ? `${select({ label: t.defaultGym, name: 'defaultGym', required: true, options: [...(selected ? [] : [{ value: '', label: t.chooseGym, selected: true, disabled: true }]), ...gyms.map(gym => ({ value: gym.id, label: t.gym(gym.name, gym.id), selected: gym.id === selected }))] })}` : '';
+  const confirmations = `${hiddenFields({ bookingConfirmationPresent: '1', publicationConfirmationPresent: '1' })}<div class="group-body">${switchRow({ label: t.confirmBooking, name: 'requireBookingConfirmation', checked: policy.bookingCreation })}${switchRow({ label: t.confirmPublication, name: 'requirePublicationConfirmation', checked: policy.activityPublication })}</div><p class="field-helper">${escape(t.preferencesNote)}</p>`;
+  return form(`/portal/aimharder${connected ? '/settings' : replacing ? '/replace' : ''}`, `${credentials}${gymFields}${confirmations}${button({ label: connected ? t.save : replacing ? t.replace : t.connect })}`);
 }
 async function boundedText(request: Request): Promise<string> {
   if (Number(request.headers.get('content-length') ?? 0) > 16_384 || !request.body) throw new Error('Invalid body');
@@ -66,14 +74,16 @@ export async function handleAimHarderSettings(request: Request, env: HostedEnvir
     if (result.ok) return new Response(null, { status: 303, headers: { location: '/aimharder', 'cache-control': 'no-store' } });
     const outcome = await result.json() as { status: string; gyms?: Gym[]; writeConfirmationPolicy?: { bookingCreation: boolean; activityPublication: boolean } };
     const retainedConnection = path.endsWith('/settings');
-    return page('Connection not saved', outcome.status === 'default-gym-required'
-      ? `<p>${retainedConnection ? 'Select a verified default gym. Your stored credentials are retained.' : 'Select a verified default gym and submit your credentials again. The submitted credentials have not been stored; any existing connection is retained.'}</p>${settingsForm(outcome.gyms ?? [], retainedConnection, undefined, path.endsWith('/replace'), outcome.writeConfirmationPolicy ?? { bookingCreation: true, activityPublication: true })}`
-      : '<p>Check your credentials and gym settings. Your existing connection is retained when a change fails.</p><a href="/aimharder">Connection settings</a>', result.status);
+    const t = aimharderConnection(preferencesOf(request).locale);
+    return page(request, { title: t.notSaved, status: result.status, layout: 'settings', tab: 'aimharder', body: outcome.status === 'default-gym-required'
+      ? `${message({ tone: 'warning', body: retainedConnection ? t.selectGymRetained : t.selectGymResubmit })}${settingsForm(t, outcome.gyms ?? [], retainedConnection, undefined, path.endsWith('/replace'), outcome.writeConfirmationPolicy ?? { bookingCreation: true, activityPublication: true })}`
+      : `${message({ tone: 'error', body: t.checkCredentials })}${link(t.connectionSettings, '/aimharder')}` });
   }
   const result = await accountOperation(env, session.user.id, { kind: 'status' }).then(response => new Response(response.body, response));
   await observeAccountResponse(env,result);
   result.headers.set('cache-control', 'no-store');
   if (path === '/api/portal/aimharder') return result;
   const outcome = await result.json() as { status: string; gyms?: Gym[]; selectedGym?: Gym; writeConfirmationPolicy?: { bookingCreation: boolean; activityPublication: boolean } };
-  return page('AimHarder connection', `<p>Status: ${escape(outcome.status)}.</p>${outcome.gyms ? `<ul>${outcome.gyms.map(gym => `<li>${escape(gym.name)} (${escape(gym.id)})</li>`).join('')}</ul>` : ''}${outcome.status === 'selection-required' ? '<p>Your memberships changed. Select a current default gym. Your stored AimHarder credentials are retained.</p>' : ''}${outcome.status === 'connected' || outcome.status === 'selection-required' ? settingsForm(outcome.gyms ?? [], true, outcome.selectedGym?.id, false, outcome.writeConfirmationPolicy ?? { bookingCreation: true, activityPublication: true }) + replacementForm() : outcome.status === 'not-connected' ? `<p>Your AimHarder email may differ from your portal email. Credentials are encrypted and recoverable by the service. AI clients do not receive them.</p>${settingsForm([], false)}` : '<p>Account access could not be verified. Check your AimHarder access or contact the service operator.</p>' + replacementForm()}`);
+  const t = aimharderConnection(preferencesOf(request).locale);
+  return page(request, { title: t.title, layout: 'settings', tab: 'aimharder', body: `<p>${escape(t.status(outcome.status))}</p>${outcome.gyms ? `<ul class="prose">${outcome.gyms.map(gym => `<li>${escape(t.gym(gym.name, gym.id))}</li>`).join('')}</ul>` : ''}${outcome.status === 'selection-required' ? message({ tone: 'warning', body: t.membershipsChanged }) : ''}${outcome.status === 'connected' || outcome.status === 'selection-required' ? settingsForm(t, outcome.gyms ?? [], true, outcome.selectedGym?.id, false, outcome.writeConfirmationPolicy ?? { bookingCreation: true, activityPublication: true }) + replacementForm(t) : outcome.status === 'not-connected' ? `<p>${escape(t.credentialsNote)}</p>${settingsForm(t, [], false)}` : message({ tone: 'error', body: t.notVerified }) + replacementForm(t)}` });
 }
