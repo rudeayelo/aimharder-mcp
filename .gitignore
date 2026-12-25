@@ -11,6 +11,7 @@
 # Dependencies and generated output
 node_modules/
 dist/
+dist-assets/
 coverage/
 *.tsbuildinfo
 *.log

@@ -1,0 +1,118 @@
+/**
+ * The page shell: document head, header (logo only), page column and footer
+ * (FAQ, support, disclosure, copyright, Language and Theme), plus the
+ * response headers every portal page shares, including its CSP.
+ */
+import { brand } from '../brand.js';
+import type { PageArea } from '../pages.js';
+import { common } from '../messages/common.js';
+import { escape, hiddenFields } from './html.js';
+import { icon, message, link, pageTitle, backLink, tabBar, type SettingsTab } from './components.js';
+import { localeNames, locales, type Locale } from './i18n.js';
+import { preferencesOf, returnPathOf, safeReturnPath, type Preferences, type Theme } from './preferences.js';
+
+declare const PORTAL_ASSETS: Record<string, string>;
+/** Logical asset name → public hashed path, injected by build.mjs. */
+export const assets: Record<string, string> = typeof PORTAL_ASSETS === 'undefined' ? {} : PORTAL_ASSETS;
+
+export type Layout = 'access' | 'guide' | 'settings';
+export type PageScript = 'copy.js';
+
+export type PageOptions = {
+  /** Document title and, unless `heading` is false, the page title. */
+  title: string;
+  body: string;
+  status?: number | undefined;
+  layout?: Layout | undefined;
+  /** Settings pages show the tab bar, first and full width, with this tab current. */
+  tab?: SettingsTab | undefined;
+  heading?: boolean | undefined;
+  /** Markup above the page title, such as the message that explains why the page is shown again. */
+  before?: string | undefined;
+  back?: { href: string; place?: string | undefined };
+  /** The page posts a form to Google's sign-in (CSP form-action). */
+  google?: boolean | undefined;
+  /** MCP consent: the registered client's callback origin (CSP form-action). */
+  mcpCallbackOrigin?: string | undefined;
+  /** Scripts the page needs; pages where a password is typed or an app is authorized take none. */
+  scripts?: PageScript[] | undefined;
+  /**
+   * The GET page Language, Theme and FAQ return to. A page rendered in answer
+   * to a POST passes one: the form page to retry from, with its query (such as
+   * a signed authorization request), never a password or an email. Without
+   * it, a GET page returns to itself and any other page to `/`.
+   */
+  returnTo?: string | undefined;
+};
+
+/** The Content-Security-Policy of a page: own files only, no inline styles or scripts. */
+export function contentSecurityPolicy(options: { google?: boolean | undefined; mcpCallbackOrigin?: string | undefined; scripts?: boolean | undefined }): string {
+  // Chrome applies form-action to the entire submission redirect chain.
+  // Google forms opt into its fixed origin; MCP consent separately allows
+  // only the exact registered client's supported callback origin.
+  const formAction = `'self'${options.google ? ' https://accounts.google.com' : ''}${options.mcpCallbackOrigin ? ` ${options.mcpCallbackOrigin}` : ''}`;
+  return `default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self';${options.scripts ? " script-src 'self';" : ''} form-action ${formAction}; frame-ancestors 'none'; base-uri 'none'`;
+}
+
+const nextTheme: Record<Theme, Theme> = { system: 'light', light: 'dark', dark: 'system' };
+const themeIcon = { system: 'sun-moon', light: 'sun', dark: 'moon' } as const;
+
+function logo(): string {
+  return `<a class="logo" href="/" aria-label="${escape(brand.name)}"><span class="logo-lead" aria-hidden="true">${escape(brand.wordmark.lead)}</span><span class="logo-rest" aria-hidden="true">${escape(brand.wordmark.rest)}</span></a>`;
+}
+
+function languageMenu(locale: Locale, next: string): string {
+  const t = common(locale);
+  const items = locales.map(code => `<a href="/lang/${code}?${new URLSearchParams({ next })}" lang="${code}" hreflang="${code}"${code === locale ? ' aria-current="true"' : ''}>${escape(localeNames[code])}${code === locale ? icon('check', 'sm') : ''}</a>`).join('');
+  return `<details class="language"><summary aria-label="${escape(`${t.language}: ${localeNames[locale]}`)}">${icon('languages', 'sm')}<span>${escape(localeNames[locale])}</span>${icon('chevron-down', 'sm')}</summary><nav class="language-menu" aria-label="${escape(t.language)}">${items}</nav></details>`;
+}
+
+function themeToggle(preferences: Preferences, next: string): string {
+  const t = common(preferences.locale);
+  const label = { light: t.switchToLight, dark: t.switchToDark, system: t.useSystemTheme }[nextTheme[preferences.theme]];
+  return `<form class="theme-toggle" method="post" action="/preferences/theme">${hiddenFields({ theme: nextTheme[preferences.theme], next })}<button type="submit" aria-label="${escape(label)}">${icon(themeIcon[preferences.theme])}</button></form>`;
+}
+
+function footer(preferences: Preferences, next: string, faqNext: string): string {
+  const t = common(preferences.locale);
+  // Privacy is linked once its page exists (#139); no link may lead to a missing page.
+  return `<footer class="shell-footer"><nav class="footer-links" aria-label="${escape(brand.name)}"><a href="/faq?${new URLSearchParams({ next: faqNext })}">${escape(t.faq)}</a><a href="mailto:${escape(brand.supportEmail)}">${escape(brand.supportEmail)}</a></nav><p class="footer-disclosure">${escape(t.disclosure)}</p><div class="footer-bottom"><p>${escape(t.copyright(brand.name, new Date().getUTCFullYear()))}</p><div class="footer-preferences">${languageMenu(preferences.locale, next)}${themeToggle(preferences, next)}</div></div></footer>`;
+}
+
+export function page(request: Request, options: PageOptions): Response {
+  const preferences = preferencesOf(request);
+  const url = new URL(request.url);
+  const next = options.returnTo !== undefined ? safeReturnPath(options.returnTo, url.origin) : request.method === 'GET' ? returnPathOf(request) : '/';
+  // On the FAQ, its own link keeps the page the reader came from instead of nesting another return path.
+  const faqNext = url.pathname === '/faq' && request.method === 'GET' ? safeReturnPath(url.searchParams.get('next'), url.origin) : next;
+  const layout = options.layout ?? 'access';
+  const title = options.title === brand.name ? escape(brand.name) : `${escape(options.title)} · ${escape(brand.name)}`;
+  const scripts = (options.scripts ?? []).map(name => `<script src="${escape(assets[name] ?? '')}" defer></script>`).join('');
+  const intro = `${options.tab ? tabBar(options.tab, preferences.locale) : ''}${options.before ?? ''}${options.back ? backLink(options.back.href, preferences.locale, options.back.place) : ''}${options.heading === false ? '' : pageTitle(options.title)}`;
+  const html = `<!doctype html><html lang="${preferences.locale}"${preferences.theme === 'system' ? '' : ` data-theme="${preferences.theme}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><link rel="stylesheet" href="${escape(assets['portal.css'] ?? '')}">${scripts}</head><body><div class="shell"><header class="shell-header">${logo()}</header><main class="shell-main shell-main--${layout}">${intro}${options.body}</main>${footer(preferences, next, faqNext)}</div></body></html>`;
+  return new Response(html, {
+    status: options.status ?? 200,
+    headers: {
+      'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
+      // Origin-only referrers keep capabilities private without causing browser
+      // form POSTs to serialize their Origin as null under no-referrer.
+      'referrer-policy': 'strict-origin', 'x-content-type-options': 'nosniff',
+      'content-security-policy': contentSecurityPolicy({ google: options.google, mcpCallbackOrigin: options.mcpCallbackOrigin, scripts: Boolean(options.scripts?.length) }),
+      // The page depends on the language and theme cookies and on Accept-Language.
+      vary: 'Cookie, Accept-Language',
+    },
+  });
+}
+
+/**
+ * Something went wrong: the request was not completed. `area` picks where the
+ * reader goes back to; it never blames the reader.
+ */
+export function somethingWentWrong(request: Request, area: PageArea, status: number): Response {
+  const t = common(preferencesOf(request).locale);
+  const settings = area === 'settings';
+  return page(request, {
+    title: settings ? t.settings : t.signIn, status, layout: settings ? 'settings' : 'access', returnTo: settings ? '/aimharder' : '/sign-in',
+    body: message({ tone: 'error', title: t.somethingWentWrong, bodyHtml: `<p>${escape(settings ? t.notCompletedSettings : t.notCompletedAccess)}</p>${link(settings ? t.backToSettings : t.backToSignIn, settings ? '/aimharder' : '/sign-in')}` }),
+  });
+}

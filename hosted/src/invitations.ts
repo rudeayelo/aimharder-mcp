@@ -3,6 +3,12 @@ import type { HostedEnvironment } from './auth.js';
 import { createAuth } from './auth.js';
 import { digest, invitationLifetime, normalizeEmail, participant } from './admission.js';
 import { mailConfigured, sendPortalMail } from './mail.js';
+import { administration } from './messages/administration.js';
+import { labelOf } from './ui/i18n.js';
+import { escape } from './ui/html.js';
+import { button, form, link, message, table, textField } from './ui/components.js';
+import { page } from './ui/shell.js';
+import { preferencesOf } from './ui/preferences.js';
 
 export async function listInvitations(env: HostedEnvironment) {
   const { results } = await env.AUTH_DB.prepare(
@@ -10,6 +16,41 @@ export async function listInvitations(env: HostedEnvironment) {
   ).bind(Date.now()).all<{ id: string; email: string; expiresAt: number; status: string }>();
   return results;
 }
+/**
+ * Administrator-only page; anybody else is told what access it needs.
+ * `adminPage` is the page that was asked for, which Language and Theme return to.
+ */
+export function administratorRequired(request: Request, status: number, adminPage: string): Response {
+  const t = administration(preferencesOf(request).locale);
+  return page(request, { title: t.adminRequired, status, returnTo: adminPage, body: link(t.signIn, '/sign-in') });
+}
+
+export function invitationUnavailable(request: Request, status: number): Response {
+  const t = administration(preferencesOf(request).locale);
+  return page(request, {
+    title: t.invitationUnavailable, status, layout: 'settings', returnTo: '/admin/invitations',
+    body: `${message({ tone: 'error', body: t.invitationUnavailableBody })}${link(t.manageInvitations, '/admin/invitations')}`,
+  });
+}
+
+/** `GET /admin/invitations`: issue and revoke invitations. */
+export async function handleInvitationsPage(request: Request, env: HostedEnvironment, auth: ReturnType<typeof createAuth>): Promise<Response | null> {
+  if (request.method !== 'GET' || new URL(request.url).pathname !== '/admin/invitations') return null;
+  const session = await auth.api.getSession({ headers: request.headers });
+  const actor = session && await participant(env, session.user.id);
+  if (actor?.role !== 'admin') return administratorRequired(request, session ? 403 : 401, '/admin/invitations');
+  const t = administration(preferencesOf(request).locale);
+  const invitations = await listInvitations(env);
+  const rows = invitations.map(item => [
+    escape(item.email), escape(labelOf(t.invitationStatus, item.status)), new Date(item.expiresAt).toISOString().slice(0, 10),
+    item.status === 'pending' ? `<form method="post" action="/portal/invitations/${escape(item.id)}/revoke">${button({ label: t.revoke, tone: 'secondary', compact: true })}</form>` : '',
+  ]);
+  return page(request, {
+    title: t.manageInvitations, layout: 'settings',
+    body: `<p>${escape(t.invitePrompt)}</p>${form('/portal/invitations', `${textField({ label: t.participantEmail, name: 'email', type: 'email', required: true })}${button({ label: t.sendInvitation })}`)}${table([t.email, t.status, t.expires, t.action], rows)}`,
+  });
+}
+
 export async function handleInvitations(request: Request, env: HostedEnvironment, auth: ReturnType<typeof createAuth>): Promise<Response | null> {
   const path = new URL(request.url).pathname;
   if (!path.startsWith('/api/portal/invitations')) return null;

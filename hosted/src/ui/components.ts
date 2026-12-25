@@ -1,0 +1,224 @@
+/**
+ * Portal components: plain functions that return HTML strings. Text
+ * parameters are escaped here; parameters named `…Html`, `body` or `content`
+ * take markup the caller built from these functions or escaped itself.
+ * Class names match src/ui/portal.css.
+ */
+import { attributes, escape } from './html.js';
+import { lucide, marks, type IconName, type MarkName } from './icons.js';
+import { common } from '../messages/common.js';
+import type { Locale } from './i18n.js';
+
+export function icon(name: IconName, size: 'sm' | 'md' | 'lg' = 'md'): string {
+  return `<svg class="icon${size === 'md' ? '' : ` icon--${size}`}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${lucide[name]}</svg>`;
+}
+
+/** A client mark (ChatGPT, Hermes, Google). Decorative: the client's name is always next to it. */
+export function mark(name: MarkName): string {
+  const { viewBox, body } = marks[name];
+  return `<svg class="mark" viewBox="${viewBox}" aria-hidden="true" focusable="false">${body}</svg>`;
+}
+
+export function spinner(): string {
+  return `<svg class="spinner" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 3a9 9 0 0 1 9 9"/></svg>`;
+}
+
+export type ButtonTone = 'primary' | 'secondary' | 'destructive';
+export type ButtonOptions = {
+  label: string;
+  tone?: ButtonTone | undefined;
+  compact?: boolean | undefined;
+  block?: boolean | undefined;
+  /** A link styled as a button. */
+  href?: string | undefined;
+  type?: 'submit' | 'button' | undefined;
+  name?: string | undefined;
+  value?: string | undefined;
+  disabled?: boolean | undefined;
+  /** Loading: the label stays for screen readers, a spinner shows instead. */
+  busy?: boolean | undefined;
+  /** Success: a check and the label, after an action completed. */
+  success?: boolean | undefined;
+  leadingIcon?: IconName | undefined;
+  trailingIcon?: IconName | undefined;
+  ariaLabel?: string | undefined;
+  className?: string | undefined;
+};
+
+export function button(options: ButtonOptions): string {
+  const { label, tone = 'primary', compact, block, href, type = 'submit', name, value, disabled, busy, success, leadingIcon, trailingIcon, ariaLabel, className } = options;
+  const classes = ['button', `button--${tone}`, compact && 'button--compact', block && 'button--block', success && 'button--success', className].filter(Boolean).join(' ');
+  const inner = `<span class="button-label">${success ? icon('check') : leadingIcon ? icon(leadingIcon, compact ? 'sm' : 'md') : ''}${escape(label)}${trailingIcon ? icon(trailingIcon, compact ? 'sm' : 'md') : ''}</span>${busy ? spinner() : ''}`;
+  if (href) return `<a${attributes({ class: classes, href, 'aria-label': ariaLabel })}>${inner}</a>`;
+  return `<button${attributes({ class: classes, type, name, value, disabled: disabled || busy, 'aria-busy': busy ? 'true' : undefined, 'aria-label': ariaLabel })}>${inner}</button>`;
+}
+
+/** Google's sign-in button: the light secondary button with the G mark, in every theme. */
+export function googleButton(label: string): string {
+  return `<button class="button button--secondary button--block button--google theme-light" type="submit"><span class="button-label">${mark('google')}${escape(label)}</span></button>`;
+}
+
+export function iconButton(options: { icon: IconName; label: string; type?: 'submit' | 'button' | undefined; name?: string | undefined; value?: string | undefined; attributes?: Record<string, string | boolean> }): string {
+  return `<button${attributes({ class: 'icon-button', type: options.type ?? 'button', name: options.name, value: options.value, 'aria-label': options.label, ...options.attributes })}>${icon(options.icon)}</button>`;
+}
+
+/** A standalone link: label and arrow, no underline. */
+export function link(label: string, href: string, options: { external?: boolean | undefined } = {}): string {
+  return `<a class="link" href="${escape(href)}"${options.external ? ' rel="noreferrer"' : ''}>${escape(label)}${icon(options.external ? 'external-link' : 'arrow-right', 'sm')}</a>`;
+}
+
+/** Back: a secondary compact button that names where it goes for screen readers. */
+export function backLink(href: string, locale: Locale, place?: string): string {
+  const t = common(locale);
+  return button({ label: t.back, href, tone: 'secondary', compact: true, leadingIcon: 'chevron-left', className: 'back', ariaLabel: place ? t.backTo(place) : undefined });
+}
+
+export function pageTitle(text: string): string {
+  return `<h1 class="page-title">${escape(text)}</h1>`;
+}
+
+export type FieldOptions = {
+  label: string;
+  name: string;
+  /** Needed when a page has two fields with the same name (in different forms). */
+  id?: string | undefined;
+  type?: 'text' | 'email' | 'password' | undefined;
+  value?: string | undefined;
+  autocomplete?: string | undefined;
+  required?: boolean | undefined;
+  minlength?: number | undefined;
+  maxlength?: number | undefined;
+  readonly?: boolean | undefined;
+  helper?: string | undefined;
+  error?: string | undefined;
+};
+
+const fieldId = (name: string) => `field-${name.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+
+export function textField(options: FieldOptions): string {
+  const id = options.id ?? fieldId(options.name);
+  const describedBy = [options.error && `${id}-error`, options.helper && `${id}-helper`].filter(Boolean).join(' ') || undefined;
+  const input = `<input${attributes({
+    class: 'field-input', id, name: options.name, type: options.type ?? 'text', value: options.value, autocomplete: options.autocomplete,
+    required: options.required, minlength: options.minlength, maxlength: options.maxlength, readonly: options.readonly,
+    'aria-invalid': options.error ? 'true' : undefined, 'aria-describedby': describedBy,
+  })}>`;
+  return `<div class="field"><label class="field-label" for="${id}">${escape(options.label)}</label>${input}${options.error ? `<p class="field-error" id="${id}-error">${icon('circle-alert', 'sm')}${escape(options.error)}</p>` : ''}${options.helper ? `<p class="field-helper" id="${id}-helper">${escape(options.helper)}</p>` : ''}</div>`;
+}
+
+export type SelectOption = { value: string; label: string; selected?: boolean | undefined; disabled?: boolean | undefined };
+
+/** A native select. `error` marks it invalid and names what to fix, as on a text field. */
+export function select(options: { label: string; name: string; options: SelectOption[]; required?: boolean | undefined; helper?: string | undefined; error?: string | undefined }): string {
+  const choices = options.options.map(option => `<option${attributes({ value: option.value, selected: option.selected, disabled: option.disabled })}>${escape(option.label)}</option>`).join('');
+  const id = fieldId(options.name);
+  const describedBy = [options.error && `${id}-error`, options.helper && `${id}-helper`].filter(Boolean).join(' ') || undefined;
+  return `<label class="field"><span class="field-label">${escape(options.label)}</span><span class="select"><select${attributes({ name: options.name, required: options.required, 'aria-invalid': options.error ? 'true' : undefined, 'aria-describedby': describedBy })}>${choices}</select>${icon('chevron-down')}</span>${options.error ? `<span class="field-error" id="${id}-error">${icon('circle-alert', 'sm')}${escape(options.error)}</span>` : ''}${options.helper ? `<span class="field-helper" id="${id}-helper">${escape(options.helper)}</span>` : ''}</label>`;
+}
+
+/** An on/off setting that is saved with its form. */
+export function switchRow(options: { label: string; name: string; checked: boolean; description?: string | undefined; value?: string | undefined; disabled?: boolean | undefined }): string {
+  return `<label class="choice switch"><span class="choice-text"><span>${escape(options.label)}</span>${options.description ? `<span class="choice-description">${escape(options.description)}</span>` : ''}</span><input type="checkbox" role="switch" name="${escape(options.name)}" value="${escape(options.value ?? 'true')}"${options.checked ? ' checked' : ''}${options.disabled ? ' disabled' : ''}></label>`;
+}
+
+export function checkbox(options: { label: string; name: string; value?: string | undefined; checked?: boolean | undefined; required?: boolean | undefined; description?: string | undefined }): string {
+  return `<label class="choice"><span class="checkbox"><input${attributes({ type: 'checkbox', name: options.name, value: options.value ?? 'true', checked: options.checked, required: options.required })}>${icon('check', 'sm')}</span><span class="choice-text"><span>${escape(options.label)}</span>${options.description ? `<span class="choice-description">${escape(options.description)}</span>` : ''}</span></label>`;
+}
+
+export type MessageTone = 'error' | 'success' | 'warning' | 'info';
+const messageIcons: Record<MessageTone, IconName> = { error: 'circle-alert', success: 'circle-check', warning: 'triangle-alert', info: 'info' };
+
+/** An inline message. `bodyHtml` may hold a link; errors are announced as alerts. */
+export function message(options: { tone: MessageTone; title?: string | undefined; body?: string | undefined; bodyHtml?: string | undefined; banner?: boolean | undefined }): string {
+  const role = options.tone === 'error' ? ' role="alert"' : options.tone === 'success' ? ' role="status"' : '';
+  const body = options.bodyHtml ?? (options.body ? `<p>${escape(options.body)}</p>` : '');
+  return `<div class="message message--${options.tone}${options.banner ? ' message--banner' : ''}"${role}>${icon(messageIcons[options.tone])}<div class="message-text">${options.title ? `<p class="message-title">${escape(options.title)}</p>` : ''}${body}</div></div>`;
+}
+
+/** A row that opens another page. */
+export function listRow(options: { title: string; description?: string | undefined; href: string; leadingHtml?: string | undefined }): string {
+  return `<a class="list-row" href="${escape(options.href)}">${options.leadingHtml ?? ''}<span class="row-text"><span class="row-title">${escape(options.title)}</span>${options.description ? `<span class="row-description">${escape(options.description)}</span>` : ''}</span>${icon('chevron-right')}</a>`;
+}
+
+/** A row with a mark, a title, a line and one compact action (a form or a link the caller built). */
+export function actionRow(options: { title: string; line?: string | undefined; leadingHtml?: string | undefined; actionHtml: string }): string {
+  return `<div class="action-row">${options.leadingHtml ?? ''}<span class="row-text"><span class="row-title">${escape(options.title)}</span>${options.line ? `<span class="row-description">${escape(options.line)}</span>` : ''}</span>${options.actionHtml}</div>`;
+}
+
+/** A titled group of settings (the Inset group). */
+export function settingsGroup(options: { title: string; description?: string | undefined; icon?: IconName | undefined; content: string; id?: string | undefined }): string {
+  return `<section class="group"${options.id ? ` aria-labelledby="${escape(options.id)}"` : ''}><div><h2 class="group-header"${options.id ? ` id="${escape(options.id)}"` : ''}>${options.icon ? icon(options.icon) : ''}${escape(options.title)}</h2>${options.description ? `<p class="group-description">${escape(options.description)}</p>` : ''}</div><div class="group-body">${options.content}</div></section>`;
+}
+
+export function detailRows(rows: { label: string; value: string }[]): string {
+  return `<dl class="group-body">${rows.map(row => `<div class="detail-row"><dt>${escape(row.label)}</dt><dd>${escape(row.value)}</dd></div>`).join('')}</dl>`;
+}
+
+export type SettingsTab = 'aimharder' | 'ai-apps' | 'account';
+const tabPaths: Record<SettingsTab, string> = { aimharder: '/aimharder', 'ai-apps': '/connections', account: '/account' };
+
+/**
+ * The settings tab bar. For administrators, `administration` adds the way into
+ * Administration at the right end on wide screens: a link to another area, not
+ * a tab, never current (r8 H0).
+ */
+export function tabBar(current: SettingsTab | undefined, locale: Locale, options: { administration?: boolean | undefined } = {}): string {
+  const t = common(locale);
+  const labels: Record<SettingsTab, string> = { aimharder: t.aimharderConnection, 'ai-apps': t.aiApps, account: t.account };
+  const administration = options.administration ? `<a class="tabs-area" href="/admin/invitations">${escape(t.administration)}</a>` : '';
+  return `<nav class="tabs" aria-label="${escape(t.settingsNavigation)}">${(Object.keys(tabPaths) as SettingsTab[]).map(tab => `<a href="${tabPaths[tab]}"${tab === current ? ' aria-current="page"' : ''}>${escape(labels[tab])}</a>`).join('')}${administration}</nav>`;
+}
+
+export function stepIndicator(current: number, total: number, locale: Locale, labels: string[] = []): string {
+  const caption = common(locale).step(current, total);
+  const bars = Array.from({ length: total }, (_, index) => `<span${index < current ? ' class="is-done"' : ''}></span>`).join('');
+  const list = labels.length ? `<ol class="visually-hidden">${labels.map((label, index) => `<li${index + 1 === current ? ' aria-current="step"' : ''}>${escape(label)}</li>`).join('')}</ol>` : '';
+  return `<div class="steps"><div class="steps-bars" aria-hidden="true">${bars}</div><p class="steps-caption">${escape(caption)}</p>${list}</div>`;
+}
+
+export function guideStep(number: number, title: string, bodyHtml: string): string {
+  return `<div class="guide-step"><span class="guide-step-number" aria-hidden="true">${number}</span><div class="stack stack--tight"><p class="row-title"><span class="visually-hidden">${number}. </span>${escape(title)}</p><div class="guide-step-body">${bodyHtml}</div></div></div>`;
+}
+
+/**
+ * A value to copy. The copy button needs copy.js (pages that use it pass
+ * `scripts: ['copy.js']` to the shell); without the script it stays hidden
+ * and the value can still be selected.
+ */
+export function copyBlock(options: { label: string; value: string; code?: boolean | undefined; locale: Locale }): string {
+  const t = common(options.locale);
+  return `<div class="copy-block${options.code ? ' copy-block--code' : ''}"><p class="field-label">${escape(options.label)}</p><div class="copy-block-box"><code>${escape(options.value)}</code>${iconButton({ icon: 'copy', label: t.copy, attributes: { hidden: true, 'data-copy': options.value, 'data-copied': t.copied } })}</div><span class="visually-hidden" role="status"></span></div>`;
+}
+
+export function divider(label: string): string {
+  return `<p class="divider">${escape(label)}</p>`;
+}
+
+export type LayerKind = 'confirmation' | 'destructive' | 'celebration';
+
+/**
+ * A full-screen layer. Every layer is its own URL: confirm is a form POST,
+ * Cancel a link back. `imageHtml` is the celebration poster. The layer carries
+ * the page's h1, so its page passes `heading: false` to the shell and renders
+ * the page it covers (if any) before it in `body`.
+ */
+export function layer(options: { kind: LayerKind; title: string; body?: string | undefined; confirm: { label: string; action: string; fieldsHtml?: string | undefined }; cancel?: { label: string; href: string }; imageHtml?: string | undefined }): string {
+  const tone: ButtonTone = options.kind === 'destructive' ? 'destructive' : 'primary';
+  return `<div class="layer" role="dialog" aria-modal="true" aria-labelledby="layer-title"><div class="layer-content">${options.imageHtml ?? ''}<h1 class="page-title" id="layer-title">${escape(options.title)}</h1>${options.body ? `<p class="text-secondary">${escape(options.body)}</p>` : ''}<div class="layer-actions"><form method="post" action="${escape(options.confirm.action)}">${options.confirm.fieldsHtml ?? ''}${button({ label: options.confirm.label, tone, block: true })}</form>${options.cancel ? button({ label: options.cancel.label, href: options.cancel.href, tone: 'secondary', block: true }) : ''}</div></div></div>`;
+}
+
+export type FaqItem = { question: string; answer: string; linkHtml?: string | undefined };
+
+export function faq(items: FaqItem[]): string {
+  return `<div class="faq">${items.map(item => `<details class="faq-item"><summary>${escape(item.question)}${icon('chevron-down', 'lg')}</summary><div class="faq-answer"><p>${escape(item.answer)}</p>${item.linkHtml ?? ''}</div></details>`).join('')}</div>`;
+}
+
+/** A plain data table for administration pages; cells are markup the caller built. */
+export function table(headers: string[], rows: string[][]): string {
+  return `<div class="table-scroll"><table class="table"><thead><tr>${headers.map(header => `<th>${escape(header)}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+
+/** A form; `content` is markup built from the field and button functions. */
+export function form(action: string, content: string, options: { className?: string | undefined } = {}): string {
+  return `<form class="${options.className ?? 'form'}" method="post" action="${escape(action)}">${content}</form>`;
+}
