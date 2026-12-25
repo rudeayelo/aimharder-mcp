@@ -1,5 +1,5 @@
 import type { TelemetryConfiguration, TelemetryInvocation } from './telemetry.js';
-import { betterAuth } from 'better-auth';
+import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { jwt } from 'better-auth/plugins';
 import { mcp } from '@better-auth/mcp';
 import { APIError, createAuthMiddleware, addOAuthServerContext, getOAuthState, getSessionFromCtx } from 'better-auth/api';
@@ -49,12 +49,31 @@ export function createAuth(env: HostedEnvironment) {
     try { await sendPortalMail(env, message); }
     catch { deliveryFailed = true; env.TELEMETRY?.httpOutcome({outcome:'technical_failure',code:'EMAIL_UNAVAILABLE'}); }
   }
+  async function validateGoogleIdentity(...[{ user, source }, ctx]: Parameters<NonNullable<NonNullable<BetterAuthOptions['user']>['validateUserInfo']>>) {
+    if (source.method !== 'oauth') return;
+    if (source.oauth?.providerId !== 'google' || user.emailVerified !== true) denyAdmission();
+    if (source.action === 'link-account') {
+      const state = await getOAuthState();
+      const session = await getSessionFromCtx(ctx, { disableCookieCache: true });
+      if (!session || !state?.link || state.serverContext?.linkSession !== session.session.id ||
+        state.link.userId !== session.user.id || !await participant(env, session.user.id) ||
+        Date.now() - new Date(session.session.createdAt).getTime() > 5 * 60_000) denyAdmission();
+    }
+    if (source.action === 'create-user') await invited(env, await invitationToken(), String(user.email));
+    else if (source.action === 'sign-in') {
+      const local = await env.AUTH_DB.prepare('SELECT email FROM user WHERE id=?').bind(String(user.id)).first<{email: string}>();
+      if (!local || local.email !== String(user.email).toLowerCase()) denyAdmission();
+      if (!await participant(env, String(user.id))) await invited(env, await invitationToken(), local.email);
+    }
+  }
   return betterAuth({
     baseURL: env.BASE_URL,
     secret: env.AUTH_SECRET,
     database: env.AUTH_DB,
     logger: { disabled: true },
     telemetry: { enabled: false },
+    // A Google return that cannot be matched to its start (no state) lands on
+    // the portal's result page instead of the maintained error page.
     socialProviders: googleConfigured(env) ? { google: {
       clientId: env.GOOGLE_CLIENT_ID!, clientSecret: env.GOOGLE_CLIENT_SECRET!,
       requireEmailVerification: true, prompt: 'select_account',
@@ -63,21 +82,10 @@ export function createAuth(env: HostedEnvironment) {
       requireLocalEmailVerified: true, allowDifferentEmails: false, updateUserInfoOnLink: false },
       encryptOAuthTokens: true },
     user: { validateUserInfo: async ({ user, source }, ctx) => {
-      if (source.method !== 'oauth') return;
-      if (source.oauth?.providerId !== 'google' || user.emailVerified !== true) denyAdmission();
-      if (source.action === 'link-account') {
-        const state = await getOAuthState();
-        const session = await getSessionFromCtx(ctx, { disableCookieCache: true });
-        if (!session || !state?.link || state.serverContext?.linkSession !== session.session.id ||
-          state.link.userId !== session.user.id || !await participant(env, session.user.id) ||
-          Date.now() - new Date(session.session.createdAt).getTime() > 5 * 60_000) denyAdmission();
-      }
-      if (source.action === 'create-user') await invited(env, await invitationToken(), String(user.email));
-      else if (source.action === 'sign-in') {
-        const local = await env.AUTH_DB.prepare('SELECT email FROM user WHERE id=?').bind(String(user.id)).first<{email: string}>();
-        if (!local || local.email !== String(user.email).toLowerCase()) denyAdmission();
-        if (!await participant(env, String(user.id))) await invited(env, await invitationToken(), local.email);
-      }
+      // Better Auth reports a thrown refusal only as `validation_failed`;
+      // returning the admission code keeps it for the Google result page.
+      try { await validateGoogleIdentity({ user, source }, ctx); }
+      catch (error) { if (error instanceof APIError && error.body?.code === 'ADMISSION_REQUIRED') return { error: 'ADMISSION_REQUIRED' }; throw error; }
     } },
     emailAndPassword: {
       enabled: true, requireEmailVerification: true, autoSignIn: false,
@@ -103,6 +111,9 @@ export function createAuth(env: HostedEnvironment) {
           await env.AUTH_DB.prepare('INSERT OR IGNORE INTO portal_pending_admission (userId,invitationId) VALUES (?,?)').bind(user.id, current.id).run();
         }
         const invitation = await pendingInvitation(env, user.id);
+        // A resend is answered the same way for every address: one that cannot
+        // be verified any more gets no email and no different response.
+        if (!invitation && request && new URL(request.url).pathname.endsWith('/send-verification-email')) return;
         if (!invitation) denyAdmission();
         const delivery = crypto.randomUUID();
         const deliveryUrl = new URL(url);
@@ -193,9 +204,10 @@ export function createAuth(env: HostedEnvironment) {
       }),
       after: createAuthMiddleware(async ctx => {
         // Better Auth intentionally catches background email callback failures.
-        // Recovery must remain generic even if only an eligible recipient reaches
-        // a failing sender. Global missing configuration is rejected uniformly above.
-        if (deliveryFailed && ctx.path !== '/request-password-reset') {env.TELEMETRY?.httpOutcome({outcome:'technical_failure',code:'EMAIL_UNAVAILABLE'});throw new APIError('SERVICE_UNAVAILABLE', { code: 'EMAIL_UNAVAILABLE', message: 'Email delivery is unavailable. Please try later.' });}
+        // Recovery and verification resend must remain generic even if only an
+        // eligible recipient reaches a failing sender. Global missing
+        // configuration is rejected uniformly above.
+        if (deliveryFailed && ctx.path !== '/request-password-reset' && ctx.path !== '/send-verification-email') {env.TELEMETRY?.httpOutcome({outcome:'technical_failure',code:'EMAIL_UNAVAILABLE'});throw new APIError('SERVICE_UNAVAILABLE', { code: 'EMAIL_UNAVAILABLE', message: 'Email delivery is unavailable. Please try later.' });}
       }),
     },
     databaseHooks: {

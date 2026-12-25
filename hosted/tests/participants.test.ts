@@ -136,7 +136,7 @@ test('suspension denies cached portal and MCP access across restart while reacti
  expect((await post('/api/portal/participants/portal-fixture/suspend',{},original)).status).toBe(403);
  expect((await post('/api/portal/participants/other-participant/suspend',{},a(),'https://attacker.invalid')).status).toBe(403);
  expect((await worker.dispatchFetch(origin+'/portal/participants/other-participant/suspend',{method:'POST',headers:{origin,cookie:a(),'content-type':'application/x-www-form-urlencoded'},body:'',redirect:'manual'})).status).toBe(303);
- expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:original}})).status).toBe(401);
+ expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:original},redirect:'manual'})).status).toBe(303);
  expect(await (await worker.dispatchFetch(origin+'/api/auth/get-session',{headers:{cookie:original}})).json()).toBeNull();
  expect((await post('/api/auth/sign-in/email',{email:'other@example.invalid',password:'synthetic-portal-password'})).status).toBe(403);
  expect((await probe(old.access_token)).status).toBe(401);expect((await refresh(old.refresh_token)).status).toBe(400);

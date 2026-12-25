@@ -203,8 +203,11 @@ test('portal password login preserves the signed OAuth continuation without acce
   const authorization = await fetch(fresh.authorizationUrl!, { headers: { accept: 'application/json' }, redirect: 'manual' });
   const login = new URL((await authorization.json() as { url: string }).url, origin);
   expect(login.pathname).toBe('/sign-in');
-  const screen = await fetch(login);
-  expect(await screen.text()).toContain('name="oauth_query"');
+  const screen = await (await fetch(login)).text();
+  expect(screen).toContain('name="oauth_query"');
+  // D8: the page names the registered app that sent the reader.
+  expect(screen).toContain('Other synthetic client sent you here to connect.');
+  expect(screen).not.toContain('/resend-verification');
   const response = await fetch(origin + '/portal/sign-in', { method: 'POST', redirect: 'manual',
     headers: { origin, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({
       email: 'participant@example.invalid', password: 'synthetic-portal-password', oauth_query: login.search.slice(1), returnTo: 'https://attacker.invalid/' }) });
@@ -459,4 +462,54 @@ test('a consent write delayed past revocation cannot make a later authorization 
     await staleConsent;
     consentWriteBarrier = undefined;
   }
+});
+
+test('a consent page opened without a session goes through Sign in with the same request and finishes there', async () => {
+  const fresh = new ParticipantClient('other-client');
+  await authorizeSdk(fresh, { serverUrl: origin + '/mcp', forceReauthorization: true });
+  fresh.authorizationUrl!.searchParams.set('prompt', 'consent');
+  const authorization = await fetch(fresh.authorizationUrl!, { headers: { cookie, accept: 'application/json' }, redirect: 'manual' });
+  const consent = new URL((await authorization.json() as { url: string }).url, origin);
+  expect(consent.pathname).toBe('/consent');
+  // The session ended before the reader decided.
+  const signedOut = await fetch(consent, { redirect: 'manual' });
+  expect(signedOut.status).toBe(303);
+  const login = new URL(signedOut.headers.get('location')!, origin);
+  expect(`${login.pathname}${login.search}`).toBe(`/sign-in${consent.search}`);
+  const signIn = await fetch(origin + '/portal/sign-in', { method: 'POST', redirect: 'manual',
+    headers: { origin, 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ email: 'participant@example.invalid', password: 'synthetic-portal-password', oauth_query: login.search.slice(1) }) });
+  expect(signIn.status).toBe(303);
+  fresh.authorizationUrl = new URL(signIn.headers.get('location')!, origin);
+  expect(fresh.authorizationUrl.pathname).toBe('/api/auth/oauth2/authorize');
+  const callback = await browserCallback(fresh, true, signIn.headers.getSetCookie().map(value => value.split(';')[0]).join('; '));
+  expect(callback.searchParams.get('state')).toBe(fresh.state());
+  expect((await fetch(callback)).status).toBe(200);
+  expect(fresh.savedTokens?.access_token).toBeTruthy();
+});
+
+test('a password reset signs out portal sessions and keeps AI apps connected, as «Password updated» says', async () => {
+  const connected = new ParticipantClient('other-client');
+  await grant(connected);
+  const accepted = (await probe(connected.savedTokens!.access_token)).status;
+  expect(accepted).not.toBe(401);
+  // Synthetic initial state: the reset link the recovery email would carry,
+  // with dates stored as Better Auth writes them (ISO text).
+  const now = new Date().toISOString();
+  await (await worker.getD1Database('AUTH_DB')).prepare('INSERT INTO verification (id,identifier,value,expiresAt,createdAt,updatedAt) VALUES (?,?,?,?,?,?)')
+    .bind('synthetic-reset', 'reset-password:synthetic-reset-token', 'portal-fixture', new Date(Date.now() + 60_000).toISOString(), now, now).run();
+  const reset = await fetch(origin + '/portal/reset-password', { method: 'POST', redirect: 'manual',
+    headers: { origin, 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ token: 'synthetic-reset-token', password: 'synthetic-portal-password' }) });
+  expect(reset.status).toBe(200);
+  expect(await reset.text()).toContain('You were signed out on your other devices. Your AI apps stay connected.');
+  expect(await (await fetch(origin + '/api/auth/get-session', { headers: { cookie } })).json()).toBe(null);
+  expect((await probe(connected.savedTokens!.access_token)).status).toBe(accepted);
+  const refreshed = await fetch(origin + '/api/auth/oauth2/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'refresh_token', client_id: connected.id, refresh_token: connected.savedTokens!.refresh_token!, resource: origin + '/mcp' }) });
+  expect(refreshed.status).toBe(200);
+  // Later tests sign in again with the same password.
+  const signIn = await fetch(origin + '/api/auth/sign-in/email', { method: 'POST', headers: { origin, 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'participant@example.invalid', password: 'synthetic-portal-password' }) });
+  cookie = signIn.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
 });

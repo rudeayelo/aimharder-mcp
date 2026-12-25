@@ -40,7 +40,7 @@ The origin above is the OAuth callback target, not the shared review link. Share
 | `POST /api/auth/sign-in/social` | Maintained redirect-only Google sign-in; invitation capability in `x-portal-invitation` for new admission; identity scopes fixed |
 | `POST /api/auth/link-social` | Maintained explicit linking, admitted session younger than five minutes; callback rechecks the original session and verified same email |
 | `GET /api/auth/callback/google` | Maintained state, PKCE/code exchange and provider profile; application admission/link gates before session/link mutation |
-| `POST /portal/google` | Same-origin browser adapter; optional invitation and maintained MCP authorization continuation, or `task=add-password` to return to `/account/add-password` |
+| `POST /portal/google` | Same-origin browser adapter; optional invitation, return page or maintained MCP authorization continuation, or `task=add-password` to return to `/account/add-password`. Success lands on `/`, on the portal page it started from, or continues the authorization |
 | `POST /portal/link-google` | Same-origin explicit browser link initiation |
 | `GET /account` | Current participant's profile and sign-in methods with one action each; no credentials or provider tokens |
 | `GET /account/unlink-google` | Unlink confirmation for a participant with both methods and a session at most five minutes old; otherwise sign in again with the password |
@@ -51,7 +51,7 @@ The origin above is the OAuth callback target, not the shared review link. Share
 | `POST /api/portal/password` | Same-origin JSON `{ "newPassword": "..." }`, fresh admitted Google-only session; 200 added, 400 missing or invalid password (any other JSON value, `null` included), 401 anonymous, 403 stale/ineligible, 409 existing password or recovery marker |
 | `GET /account/add-password` | Add portal password form, or **Continue with Google** when the session is older than five minutes |
 | `POST /portal/add-password` | Equivalent same-origin browser form using maintained server-only password setter |
-| `GET /google-result` | Fixed safe failure guidance, without echoing provider errors or supplied query data |
+| `GET /google-result` | One page per failure, without echoing provider errors or supplied query data: wrong Google account for the invitation (A6a, 403), Google unavailable on the invitation form (A8, 503), existing password account (A7, 409, only after Google proved the email), leaving Google goes back to the same sign-in (303); anything else (A6b, 403); a failed explicit link keeps its Account notice. See [access failure states](adr/2026-12-25-access-failure-states-and-sign-in-return.md) |
 
 Native ID-token sign-in, additional provider scopes and arbitrary authorization parameters are rejected. OAuth state carries invitation and original linking-session information under Better Auth's server-controlled `serverContext`, not caller-controlled `additionalData`. Google access/refresh tokens use the maintained encrypted-token setting; no new provider-token display endpoint is introduced. This does not implement the separate AimHarder vault/key rotation requirements.
 

@@ -13,6 +13,7 @@ import { escape, hiddenFields } from './ui/html.js';
 import { actionRow, button, checkbox, detailRows, form, googleButton, link, message, settingsGroup, textField, type LayerOptions } from './ui/components.js';
 import { page, readBy, somethingWentWrong } from './ui/shell.js';
 import { preferencesOf } from './ui/preferences.js';
+import { continuationOf, continuationParams, invitationPage, signInPath } from './portal.js';
 
 type Text = ReturnType<typeof account>;
 type Auth = ReturnType<typeof createAuth>;
@@ -250,7 +251,6 @@ export async function handleIdentity(request: Request, env: HostedEnvironment, a
       });
       return redirect('/account');
     }
-
     // Google sign-in (an invitation, Sign in, or E5 before adding a password) and linking.
     const linking = url.pathname === '/portal/link-google';
     if (linking) {
@@ -258,28 +258,41 @@ export async function handleIdentity(request: Request, env: HostedEnvironment, a
       if (session && !fresh(session) && googleConfigured(env)) return signInAgain(request, env, 'link-google', { email: session.user.email, status: 403 });
     }
     const fields = await request.formData();
+    const invitation = !linking && typeof fields.get('invitation') === 'string' ? String(fields.get('invitation')) : null;
+    const addingPassword = !linking && fields.get('task') === 'add-password';
     if (!googleConfigured(env)) {
       env.TELEMETRY?.httpOutcome({outcome:'denied',code:'GOOGLE_UNAVAILABLE'});
-      const addingPassword = !linking && fields.get('task') === 'add-password';
+      // An invitation whose Google sign-in cannot start shows its form with Google unavailable (A8).
+      if (invitation !== null) return invitationPage(request, env, invitation, { googleUnavailable: true, status: 503 });
       return notice(request, t.googleUnavailable, addingPassword ? t.googleUnavailableRetry : t.googleUnavailableBody, 503, undefined, 'error', linking ? '/account' : addingPassword ? tasks['add-password'] : '/sign-in');
     }
-    const continuation = new URLSearchParams(String(fields.get('oauth_query') ?? ''));
-    const addingPassword = !linking && fields.get('task') === 'add-password';
+    // Where a sign-in continues: an AI app's request or a portal page, checked by the shared rules.
+    const continuation = continuationOf(name => typeof fields.get(name) === 'string' ? String(fields.get(name)) : null, url.origin);
     // Resume only the maintained authorization endpoint; it owns signature,
-    // registered-client and redirect validation. Never accept a general return URL.
+    // registered-client and redirect validation. Never accept a general return
+    // URL: other sign-ins land on a portal page (`/` unless one is carried).
     // Adding a password resumes only for the account that asked: the form checks the account on return.
     const asking = addingPassword ? await auth.api.getSession({ headers: request.headers }) : null;
-    const callbackURL = addingPassword ? `${env.BASE_URL}${tasks['add-password']}${asking ? `?${new URLSearchParams({ account: asking.user.id })}` : ''}`
-      : !linking && continuation.has('client_id') ? `${env.BASE_URL}/api/auth/oauth2/authorize?${continuation}` : `${env.BASE_URL}/account`;
-    if (!linking && typeof fields.get('invitation') === 'string') headers.set('x-portal-invitation', String(fields.get('invitation')));
-    const response = await maintained(linking ? 'link-social' : 'sign-in/social', { provider: 'google', callbackURL, errorCallbackURL: `${env.BASE_URL}/google-result` });
-    if (!response.ok) return notice(request, t.unableToContinue, t.linkGoogleFailed, response.status, signIn, 'error', linking ? '/account' : addingPassword ? tasks['add-password'] : continuation.has('client_id') ? `/sign-in?${continuation}` : '/sign-in');
+    const callbackURL = linking ? `${env.BASE_URL}/account`
+      : addingPassword ? `${env.BASE_URL}${tasks['add-password']}${asking ? `?${new URLSearchParams({ account: asking.user.id })}` : ''}`
+      : continuation.oauthQuery ? `${env.BASE_URL}/api/auth/oauth2/authorize?${continuation.oauthQuery}` : `${env.BASE_URL}${continuation.next || '/'}`;
+    // The result page needs the same continuation to offer the way back (A6a, A6b, A7);
+    // linking and adding a password keep Account's own answer.
+    const resultQuery = new URLSearchParams(linking || addingPassword ? { link: '1' } : invitation !== null ? { invitation } : continuationParams(continuation));
+    if (invitation !== null) headers.set('x-portal-invitation', invitation);
+    const response = await maintained(linking ? 'link-social' : 'sign-in/social', { provider: 'google', callbackURL,
+      errorCallbackURL: `${env.BASE_URL}/google-result${resultQuery.size ? `?${resultQuery}` : ''}` });
+    if (!response.ok && invitation !== null) return invitationPage(request, env, invitation, { googleUnavailable: true, status: 503 });
+    if (!response.ok) return notice(request, t.unableToContinue, t.linkGoogleFailed, response.status, signIn, 'error', linking ? '/account' : addingPassword ? tasks['add-password'] : signInPath(continuation));
     const result = await response.json() as { url: string };
     const location = new Response(null, { status: 303, headers: { location: result.url, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
     return withCookies(location, response);
   }
-  if (request.method !== 'GET' || !accountPages.has(url.pathname)) return null;
-  if (url.pathname === '/google-result') return notice(request, t.googleSignInUnavailable, t.googleSignInUnavailableBody, 200, signIn);
+  if (request.method !== 'GET') return null;
+  // A failed link or password addition from Account keeps its own answer; sign-in results are the access area's.
+  if (url.pathname === '/google-result')
+    return url.searchParams.get('link') === '1' ? notice(request, t.googleSignInUnavailable, t.googleSignInUnavailableBody, 200, { label: t.account, href: '/account' }, 'error') : null;
+  if (!accountPages.has(url.pathname)) return null;
   const session = await signedIn(request, env, auth);
   if (!session) return signInRequired(request, t);
   const methods = await methodsOf(env, session.user.id);

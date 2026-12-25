@@ -6,6 +6,8 @@ Subsequent authorization: the user approved creating an isolated Cloudflare test
 
 The native Cloudflare email-provider selection below is superseded by the [Resend delivery decision](2026-10-18-resend-transactional-delivery.md). All admission, maintained authentication and recovery-uniformity decisions remain accepted. The provider description and pricing below preserve the historical choice.
 
+Amendment (2026-12-25): the [access failure states decision](2026-12-25-access-failure-states-and-sign-in-return.md) makes verification resend answer like recovery. With a configured sender it keeps one generic 200 answer for every address, even when sending fails; signup still reports an unavailable sender. All other decisions below remain accepted.
+
 ## Context
 
 Better Auth owns password hashing, verification tokens, sign-in, recovery and session revocation. A separate application admission record must prevent public signup, wrong-email acceptance, expired/revoked invitations and recovery-based admission. D1 has atomic batches, without interactive transactions. Better Auth 1.7.10 defers `user.create.after` until signup completes and catches email-callback errors; neither behavior can be treated as a transactional admission grant or a delivery acknowledgement.

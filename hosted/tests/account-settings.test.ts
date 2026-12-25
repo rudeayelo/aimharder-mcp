@@ -166,7 +166,8 @@ test('changing the portal password refuses a wrong current or short new password
   expect(changed.status).toBe(200);
   expect(await changed.text()).toContain('Password changed');
   expect((await get('/account', jar(cookie, changed))).status).toBe(200);
-  expect((await get('/account', otherDevice)).status).toBe(401);
+  // The other device's ended session goes to Sign in and back to Account.
+  expect((await get('/account', otherDevice)).headers.get('location')).toBe('/sign-in?next=%2Faccount&expired=1');
   expect((await signIn(email)).status).toBe(401);
   expect((await signIn(email, 'synthetic-new-password')).status).toBe(200);
   expect(await aiAppWorks(app)).toEqual({ tools: true, refresh: 200 });

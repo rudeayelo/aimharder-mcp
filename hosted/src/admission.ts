@@ -21,6 +21,23 @@ export async function invited(env: HostedEnvironment, token: string | null, emai
   if (!row || !await invitationAllowed(env,row.id)) denyAdmission();
   return row;
 }
+/**
+ * What an invitation link can still do, for the page that opens it. `valid`
+ * carries the invited email; `expired` is an unused invitation past its
+ * seven days; `unusable` is accepted, withdrawn, unknown or closed by a
+ * deletion, deliberately one answer. Admission itself still goes through
+ * `invited`, which also checks the email.
+ */
+export type InvitationState = { state: 'valid'; email: string } | { state: 'expired' } | { state: 'unusable' };
+export async function invitationState(env: HostedEnvironment, token: string | null | undefined): Promise<InvitationState> {
+  if (!token || token.length > 256) return { state: 'unusable' };
+  const row = await env.AUTH_DB.prepare('SELECT id,email,expiresAt,revokedAt,acceptedAt FROM portal_invitation WHERE tokenDigest=?')
+    .bind(await digest(token)).first<{ id: string; email: string; expiresAt: number; revokedAt: number | null; acceptedAt: number | null }>();
+  if (!row || row.revokedAt !== null || row.acceptedAt !== null) return { state: 'unusable' };
+  if (!await invitationAllowed(env, row.id)) return { state: 'unusable' };
+  if (row.expiresAt <= Date.now()) return { state: 'expired' };
+  return { state: 'valid', email: row.email };
+}
 export async function participant(env: HostedEnvironment, userId: string) {
   if(!await recoveryAdmission(env,userId))return null;
   return env.AUTH_DB.prepare(

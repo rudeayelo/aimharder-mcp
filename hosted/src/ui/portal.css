@@ -89,7 +89,8 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
 .page-title { font: var(--text-heading-l); letter-spacing: var(--text-heading-l-tracking); overflow-wrap: anywhere; }
 /* The text right under a page title sits 8 px from it, as in the frames' page title. */
 .page-head { display: flex; flex-direction: column; gap: var(--space-2); }
-.page-description { color: var(--color-text-secondary); }
+/* A long address (an email, the support address) wraps instead of widening the page. */
+.page-description { color: var(--color-text-secondary); overflow-wrap: anywhere; }
 .section-title { font: var(--text-heading-s); letter-spacing: var(--text-heading-s-tracking); }
 .text-secondary { color: var(--color-text-secondary); }
 .text-small { font: var(--text-body-s); letter-spacing: var(--text-body-s-tracking); }

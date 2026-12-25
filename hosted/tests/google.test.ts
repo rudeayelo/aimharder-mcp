@@ -214,7 +214,7 @@ test('public Google forms preserve same-origin controls and show explicit accoun
   const email = 'google-forms@example.invalid';
   const invitation = await invite(email);
   const accept = await worker.dispatchFetch(origin + '/accept-invitation?token=' + invitation.token);
-  expect(await accept.text()).toContain('Accept with Google');
+  expect(await accept.text()).toContain('Continue with Google');
   const started = await form('/portal/google', { invitation: invitation.token });
   expect(started.status).toBe(303);
   const callback = await finishGoogle({ google: new URL(started.headers.get('location')!), cookie: cookies(started) }, email);
@@ -256,7 +256,8 @@ test('Google form pages permit the fixed Google authorization redirect while unr
   expect((await post('/api/auth/sign-up/email', { email, name: 'CSP Participant', password }, '', invitation.token)).status).toBe(200);
   await worker.dispatchFetch(messageUrl(email, `Verify your email for ${brand.name}`), { redirect: 'manual' });
   const unlinkedCookie = cookies(await post('/api/auth/sign-in/email', { email, password }));
-  for (const [path, cookie] of [['/sign-in', ''], ['/accept-invitation?token=synthetic-preview', ''], ['/account', unlinkedCookie]]) {
+  const preview = await invite('google-csp-preview@example.invalid');
+  for (const [path, cookie] of [['/sign-in', ''], [`/accept-invitation?token=${preview.token}`, ''], ['/account', unlinkedCookie]]) {
     const response = await worker.dispatchFetch(origin + path, { headers: { cookie } });
     expect(response.status).toBe(200);
     expect(response.headers.get('content-security-policy')).toContain("form-action 'self' " + googleOrigin + ';');
