@@ -1805,3 +1805,24 @@ Invitation, verification, sign in, recovery, Google results, the AI app's sign-i
 - While the browser test was being built, Chromium followed the portal's redirect to Google's consent screen once: one GET to `accounts.google.com` with the synthetic client ID, answered `invalid_client`. No account, credential or personal data was involved. Chromium does not re-intercept a fulfilled redirect, so the test now blocks every host but the local one.
 - Response timing is not measured in milliseconds; the tests compare behavior. Sign-in rests on Better Auth hashing for every sign-in, the recovery marker included.
 - Real Google, real mail delivery and real AI apps were not exercised. The deployed Worker still serves the previous pages.
+
+## One shared client per AI app (#185, 2026-12-25)
+
+The ChatGPT and Hermes guides carry each app's shared client ID (`askharder-chatgpt`, `askharder-hermes`), in Settings and in first setup, and no longer ask support for one. The operator script registers that ID with its fixed callback. See [one shared client per AI app](adr/2026-12-25-one-shared-client-per-ai-app.md). This resolves the open point recorded under [AI apps in Settings](#ai-apps-in-settings-109-110-2026-12-25), whose entry is kept as it was.
+
+### Local evidence
+
+- `hosted/tests/ai-apps.test.ts`, at the Worker boundary with the real Better Auth, D1, workerd and MCP SDK:
+  - Both guides, in English and Spanish, show the client ID ready to copy. ChatGPT shows Server URL, Client ID and Scopes in that order. Hermes's `config.yaml` carries `client_id`. No step mentions support.
+  - Two participants authorize the same Hermes client. Each lists only their own access. One revokes and their token and refresh stop working, while the other's call still reaches the tool and refreshes. The first connects again: their new access works, their old token stays revoked, and the other is untouched.
+  - RFC 9207 through public HTTP. The authorization server metadata has `authorization_response_iss_parameter_supported: true`, and its `issuer` equals the protected resource metadata's `authorization_servers` exactly. After Allow, Deny and an `invalid_scope` error, the response at ChatGPT's stable callback carries `iss` equal to that issuer.
+- `hosted/tests/prepare-mcp-client.test.ts` runs the operator script for both kinds and applies its SQL to the portal's D1. The registered client ID, callback (Hermes: `redirect_host` and `redirect_port` of the guide's config), scopes and token endpoint method are those the guides show. PKCE is required, consent is not skipped, and the client has no owner (`userId` null). Applying either SQL a second time is refused and leaves `oauthClient`, `oauthResource` and `oauthClientResource` unchanged. A second preparation into the same directory fails and leaves the first file as it was.
+- `hosted/tests/first-setup.test.ts` checks the onboarding Hermes guide carries the shared ID. `hosted/tests/first-setup-browser.test.ts` now also runs the onboarding Hermes guide through its contrast, focus and 200% text checks.
+- Red first: against the previous guide, messages and script, the guide, onboarding and script tests failed. The RFC 9207 test failed when the portal stripped `iss` from the callback. The two-participant test passed before the change too: grants were already per person and client.
+- `hosted/tests/brand.test.ts` treats the two client IDs as deployment identifiers, like the grant claim: a rebrand does not rename them.
+- Screenshots of both guides in Settings and first setup were compared by eye: English and Spanish, Light and Dark, at 390 px and 1440 px.
+- Final code: root `pnpm typecheck`, `pnpm test` (21 files, 578 tests), `pnpm build` and `pnpm test:package` passed. Hosted `pnpm typecheck` and `pnpm build` passed. `pnpm exec vitest run --no-file-parallelism --testTimeout=30000` inside `unshare -rn` passed 36 files: 350 tests, 6 skipped.
+
+### Not verified here
+
+- No environment has the shared clients registered yet, and no real ChatGPT or Hermes connected with them. Whether ChatGPT's form shows the stable callback for this server is not observed. The order of its OAuth fields is not documented by OpenAI; the guide follows its previous sentence: client ID, then scopes.

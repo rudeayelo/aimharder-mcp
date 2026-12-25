@@ -95,6 +95,7 @@ const states: State[] = [
   { name: 'd3-not-responding', path: '/setup/gym', prepare: async () => { await connected('several.synthetic@example.invalid')(); upstream.down = true; } },
   { name: 'd5-choose', path: '/setup/app?connected=1', prepare: connected() },
   { name: 'd6-guide', path: '/setup/app/chatgpt', prepare: connected() },
+  { name: 'd6-guide-hermes', path: '/setup/app/hermes', prepare: connected() },
   // The index is the mobile Settings page; a wide screen opens the AimHarder tab instead.
   { name: 'settings-index', path: '/', prepare: async () => { await authorized(); }, width: 375 },
   { name: 'settings-index-attention', path: '/', prepare: async () => { await firstSignIn(); await allowApp(portal, new App(chatgpt.id, chatgpt.callback), cookie); }, width: 375 },

@@ -99,6 +99,8 @@ test('onboarding resumes at the stored step, moves on from D1 without a script, 
   const guideHtml = await guide.text();
   expect(steps(guideHtml)).toBe('Step 2 of 2');
   expect(guideHtml).toContain('href="/setup/app"');
+  // The same guide as in Settings: the shared client ID is in config.yaml.
+  expect(guideHtml).toContain('client_id: &quot;askharder-hermes&quot;');
   expect(guide.headers.get('content-security-policy')).toBe(csp({ script: true }));
 
   // Coming back resumes at D5, also while AimHarder does not answer: the step is read from what is stored.

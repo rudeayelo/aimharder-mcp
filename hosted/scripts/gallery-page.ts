@@ -71,10 +71,10 @@ export function galleryPage(request: Request): Response {
     section('Tab bar (desktop breakpoint up)', `${tabBar('aimharder', locale)}${tabBar('ai-apps', locale, { administration: true })}${administrationTabBar('participants', locale)}`),
     // A section's own page: the tab bar from the breakpoint up; below it, Back to Settings and the title (shown here as a paragraph, the page has one h1).
     section('Settings section header', `${tabBar('account', locale)}${backLink('/gallery', locale, t.settings, 'back back--narrow')}<p class="page-title page-title--section">${escape(acc.account)}</p>`),
-    section('Step indicator and guide steps', `${stepIndicator(2, 4, locale, ['One', 'Two', 'Three', 'Four'])}<div class="guide">${guideStep(1, apps.askSupportTitle, `<p>${escape(apps.askSupportChatgpt)}</p>`)}${guideStep(2, apps.openPluginsTitle, `<p>${apps.openPluginsBody(text => `<strong>${escape(text)}</strong>`)}</p>`)}</div>`),
+    section('Step indicator and guide steps', `${stepIndicator(2, 4, locale, ['One', 'Two', 'Three', 'Four'])}<div class="guide">${guideStep(1, apps.openPluginsTitle, `<p>${apps.openPluginsBody(text => `<strong>${escape(text)}</strong>`)}</p>`)}${guideStep(2, apps.configTitle, `<p>${escape(apps.configBody)}</p>`)}</div>`),
     // Lines of text in a group: what an AI app can do, on the consent page, under its large mark.
     section('Text rows and large mark', `${mark('chatgpt', { large: true })}${settingsGroup({ title: apps.appCan('ChatGPT'), content: textRows([apps.seeData, apps.actForYou]), plain: true })}`),
-    section('Copy blocks', `${copyBlock({ label: apps.serverUrl, value: 'https://portal.example.invalid/mcp', locale })}${copyBlock({ label: 'config.yaml', value: hermesConfig('https://portal.example.invalid/mcp', apps.yourClientId), code: true, locale })}`),
+    section('Copy blocks', `${copyBlock({ label: apps.serverUrl, value: 'https://portal.example.invalid/mcp', locale })}${copyBlock({ label: 'config.yaml', value: hermesConfig('https://portal.example.invalid/mcp'), code: true, locale })}`),
     section('Divider with label', divider(t.or)),
     section('FAQ', faq([{ question: a.faqWhatTitle, answer: a.faqWhat }, { question: a.faqDataTitle, answer: a.faqData, linkHtml: link(a.faqDataLink, '/gallery') }]).replace('<details class="faq-item">', '<details class="faq-item" open>')),
     section('Layers', ['confirmation', 'destructive', 'celebration'].map(kind => `<div class="gallery-layer">${layer({

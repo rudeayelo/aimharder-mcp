@@ -3,11 +3,12 @@
 import { expect } from 'vitest';
 import { auth as authorizeSdk, StreamableHTTPClientTransport, type OAuthClientProvider, type OAuthDiscoveryState, type StoredOAuthTokens } from '@modelcontextprotocol/client';
 import { origin, type Portal } from './aimharder-portal-fixture.js';
+import { aiAppClients } from '../src/ai-app-clients.js';
 
 export const scope = 'openid profile offline_access mcp:access';
-// Registered as the operator registration would: one exact callback each.
-export const chatgpt = { id: 'synthetic-chatgpt', name: 'ChatGPT', callback: 'https://chatgpt.com/connector_platform_oauth_redirect' };
-export const hermes = { id: 'synthetic-hermes', name: 'Hermes', callback: 'http://127.0.0.1:8765/callback' };
+// The one client each app shares, as the guides show it and the operator registers it: one exact callback each.
+export const chatgpt = { id: aiAppClients.chatgpt.clientId, name: aiAppClients.chatgpt.name, callback: aiAppClients.chatgpt.callback };
+export const hermes = { id: aiAppClients.hermes.clientId, name: aiAppClients.hermes.name, callback: aiAppClients.hermes.callback };
 
 export class App implements OAuthClientProvider {
   readonly clientMetadata;

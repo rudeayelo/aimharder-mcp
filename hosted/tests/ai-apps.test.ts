@@ -5,7 +5,7 @@
 // authorization request ends without consent (D11, D12, Deny).
 import { get as httpGet } from 'node:http';
 import { afterAll, afterEach, beforeAll, expect, test } from 'vitest';
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { auth as authorizeSdk, Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { SyntheticAimHarder, origin, portalPassword, startPortal, type Portal } from './aimharder-portal-fixture.js';
 import { App, allowApp, consentPage, pressInConsent, chatgpt, hermes, registerApps, scope, startAuthorization as startAuthorizationFor, workerFetch } from './ai-apps-fixture.js';
 
@@ -77,15 +77,22 @@ test('a participant chooses an app, follows its guide, allows two apps and revok
   const choose = await (await get('/connect-clients')).text();
   expect(choose).toContain('Choose your AI app');
   for (const app of ['chatgpt', 'hermes']) expect(choose).toContain(`href="/connect-clients/${app}"`);
+  // The guides carry the app's shared client ID, ready to copy; nobody asks support for one.
   const chatgptGuide = decode(await (await get('/connect-clients/chatgpt')).text());
-  expect(chatgptGuide).toContain(`<code>${origin}/mcp</code>`);
-  expect(chatgptGuide).toContain(`<code>${scope}</code>`);
+  const copied = (html: string) => [...html.matchAll(/<p class="field-label">([^<]*)<\/p><div class="copy-block-box"><code>([^<]*)<\/code>/g)].map(([, label, value]) => [label, value]);
+  // In the order ChatGPT's form asks for them.
+  expect(copied(chatgptGuide)).toEqual([['Server URL', `${origin}/mcp`], ['Client ID', chatgpt.id], ['Scopes', scope]]);
+  expect(chatgptGuide).toContain('Enter this client ID, with no client secret, and these scopes.');
   expect(chatgptGuide).toContain('href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer"');
   const hermesGuide = decode(await (await get('/connect-clients/hermes')).text());
   expect(hermesGuide).toContain(`url: "${origin}/mcp"`);
-  expect(hermesGuide).toContain('client_id: "<your client ID>"');
+  expect(hermesGuide).toContain(`client_id: "${hermes.id}"`);
   expect(hermesGuide).toContain('redirect_port: 8765');
-  for (const guide of [chatgptGuide, hermesGuide]) expect(guide).toContain('Ask support for your client ID');
+  const spanish = decode(await (await get('/connect-clients/chatgpt', `${cookie}; portal_lang=es`)).text());
+  expect(copied(spanish)).toEqual([['URL del servidor', `${origin}/mcp`], ['ID de cliente', chatgpt.id], ['Permisos', scope]]);
+  expect(decode(await (await get('/connect-clients/hermes', `${cookie}; portal_lang=es`)).text())).toContain(`client_id: "${hermes.id}"`);
+  // The steps say nothing of support (the page's footer still gives its address).
+  for (const guide of [chatgptGuide, hermesGuide, spanish]) expect(guide.slice(guide.indexOf('<div class="guide">'), guide.lastIndexOf('</main>'))).not.toMatch(/support|soporte/i);
 
   // D10: what the app asks for in words, no script, and a form that may lead only to its registered callback.
   const chatgptApp = new App(chatgpt.id, chatgpt.callback);
@@ -301,4 +308,67 @@ test('the ChatGPT client gets no code at an unregistered chatgpt.com callback or
   // Still authorized: the call reaches the tool, which says this owner has not connected AimHarder (a revoked token gets 401).
   expect(JSON.stringify((await accountContext(owned)).content)).toContain('not-connected');
   expect((await (await get('/api/portal/connections', owner)).json() as { connections: unknown[] }).connections).toContainEqual({ clientId: chatgpt.id, name: 'ChatGPT' });
+});
+
+test('two participants authorize the one Hermes client: each sees and revokes only their own access, and the other keeps working', async () => {
+  const people = { ana: cookie, ben: await portal.signIn('other@example.invalid') };
+  // Explicit start: neither has Hermes authorized.
+  for (const session of Object.values(people)) expect((await submit(`/portal/connections/${hermes.id}/revoke`, {}, session)).status).toBe(303);
+  const ana = new App(hermes.id, hermes.callback);
+  const ben = new App(hermes.id, hermes.callback);
+  await allowApp(portal, ana, people.ana);
+  await allowApp(portal, ben, people.ben);
+  // The call reaches the tool: Ana's account answers, Ben has not connected AimHarder (a revoked token gets 401).
+  const reaches = async (app: App) => /"authenticated":true|not-connected/.test(JSON.stringify(await accountContext(app)));
+  const listed = async (session: string) => (await (await get('/api/portal/connections', session)).json() as { connections: { clientId: string }[] }).connections.filter(app => app.clientId === hermes.id);
+  for (const session of Object.values(people)) expect(await listed(session)).toEqual([{ clientId: hermes.id, name: 'Hermes' }]);
+
+  // Ana revokes Hermes: her access ends, Ben's stays.
+  expect((await submit(`/portal/connections/${hermes.id}/revoke`, {}, people.ana)).status).toBe(303);
+  expect((await probe(ana.savedTokens!.access_token)).status).toBe(401);
+  expect((await refresh(ana)).status).toBe(400);
+  expect(await listed(people.ana)).toEqual([]);
+  expect(await listed(people.ben)).toEqual([{ clientId: hermes.id, name: 'Hermes' }]);
+  expect(await reaches(ben)).toBe(true);
+  expect((await refresh(ben)).status).toBe(200);
+
+  // Ana connects again: her new access works, her old one stays revoked, and Ben is untouched.
+  const again = new App(hermes.id, hermes.callback);
+  await allowApp(portal, again, people.ana);
+  expect(await reaches(again)).toBe(true);
+  expect((await probe(ana.savedTokens!.access_token)).status).toBe(401);
+  expect(await listed(people.ben)).toEqual([{ clientId: hermes.id, name: 'Hermes' }]);
+  expect(await reaches(ben)).toBe(true);
+});
+
+test('ChatGPT’s stable callback holds: the server names itself in its metadata and in every authorization response, after Allow, Deny and an error (RFC 9207)', async () => {
+  const resourceMetadata = await (await fetch(origin + '/.well-known/oauth-protected-resource/mcp')).json() as { authorization_servers: string[] };
+  const issuer = resourceMetadata.authorization_servers[0]!;
+  const metadata = await (await fetch(`${origin}/.well-known/oauth-authorization-server${new URL(issuer).pathname}`)).json() as { issuer: string; authorization_response_iss_parameter_supported: unknown };
+  expect(metadata.authorization_response_iss_parameter_supported).toBe(true);
+  // Compared exactly, as ChatGPT does: no normalizing of slashes, paths, ports or case.
+  expect(resourceMetadata.authorization_servers).toEqual([metadata.issuer]);
+
+  /** Where an authorization response sends the app: a redirect, or the provider's JSON redirect to a script. */
+  const responseAt = async (response: Response) => {
+    const location = response.headers.get('location') ?? (await response.json() as { url: string }).url;
+    const callback = new URL(location);
+    expect(`${callback.origin}${callback.pathname}`).toBe(chatgpt.callback);
+    return callback.searchParams;
+  };
+  // Explicit start: this participant has not authorized ChatGPT.
+  expect((await submit(`/portal/connections/${chatgpt.id}/revoke`, {})).status).toBe(303);
+  for (const label of ['Deny', 'Allow'] as const) {
+    const app = new App(chatgpt.id, chatgpt.callback);
+    const answer = await responseAt(await pressInConsent(portal, await consentPage(portal, await startAuthorization(app), cookie), label, cookie));
+    expect([answer.get('iss'), answer.has(label === 'Allow' ? 'code' : 'error')], label).toEqual([metadata.issuer, true]);
+  }
+  // Successful answers come only after Allow: the service asks for consent on every fresh authorization.
+  const app = new App(chatgpt.id, chatgpt.callback);
+  expect(await authorizeSdk(app, { serverUrl: origin + '/mcp', scope, fetchFn: fetch, forceReauthorization: true })).toBe('REDIRECT');
+  // An error the authorize endpoint sends back to the app: a scope it never grants.
+  const unknownScope = new URL(app.authorizationUrl!);
+  unknownScope.searchParams.set('scope', 'openid mcp:everything');
+  const refused = await responseAt(await fetch(unknownScope, { headers: { cookie, accept: 'application/json' } }));
+  expect([refused.get('iss'), refused.get('error')]).toEqual([metadata.issuer, 'invalid_scope']);
 });

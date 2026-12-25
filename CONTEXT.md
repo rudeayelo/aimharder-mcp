@@ -45,8 +45,12 @@ The association between a portal account and its holder's linked AimHarder accou
 _Avoid_: A separate AimHarder account for each gym.
 
 **MCP client connection**:
-A participant's authorization for an AI app, such as ChatGPT or Hermes, to use the hosted service on their behalf. Participants see it as an authorized app in Settings › AI apps. Revoking it is distinct from disconnecting their AimHarder account.
+A participant's authorization for an AI app, such as ChatGPT or Hermes, to use the hosted service on their behalf. Participants see it as an authorized app in Settings › AI apps. Revoking it is distinct from disconnecting their AimHarder account. It belongs to one participant and one app: two installations of the same app for one participant are one connection.
 _Avoid_: AimHarder connection when referring to a client's access to the service; «MCP client» or «AI client» in text participants read.
+
+**Shared client**:
+The one public OAuth client an AI app uses in an environment (`askharder-chatgpt`, `askharder-hermes`), registered once by the operator and shown in the app's guide. Everyone who connects that app authorizes it; each participant's MCP client connection stays their own.
+_Avoid_: A client per participant or per installation; calling the client ID a secret.
 
 **AimHarder account**:
 The participant's identity and access rights in AimHarder, distinct from their identity in the hosted service or an AI app.
