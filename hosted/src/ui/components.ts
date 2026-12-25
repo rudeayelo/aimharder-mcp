@@ -184,10 +184,11 @@ function group(className: string, options: { title: string; description?: string
 /**
  * An action that removes something (Disconnect AimHarder, Delete account):
  * the section's own title, its line and the destructive button, together in
- * a reddish container. No icon, badge or extra heading.
+ * a reddish container, in the error text colour, with the button at the
+ * start. No icon, badge or extra heading.
  */
 export function dangerGroup(options: { title: string; description?: string | undefined; id?: string | undefined; actionHtml: string }): string {
-  return group('group group--danger', options, `<div class="cluster cluster--end">${options.actionHtml}</div>`);
+  return group('group group--danger', options, `<div class="cluster">${options.actionHtml}</div>`);
 }
 
 /** Lines of text in an inset group, one per row, such as what an AI app can do on the consent page. */
