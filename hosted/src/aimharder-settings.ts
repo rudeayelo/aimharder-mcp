@@ -1,3 +1,15 @@
+/**
+ * AimHarder connection pages and forms: the connection settings (E7, E8),
+ * sign-in not accepted and not responding (E9), not connected (F5), updating
+ * the password (E10), replacing the account (E11), the confirmation
+ * preferences and their results (E12), disconnecting (F4) and the connect
+ * form with its failures (D4a–D4d), which onboarding reuses.
+ *
+ * Every state comes from the status the account object answers and, where two
+ * states share a status, from its safe error code; messages are never parsed.
+ * A result («Settings saved», «Password not updated») is the page answering
+ * the form itself, so no URL can show a success that did not happen.
+ */
 import { classifyAccountContext } from './telemetry.js';
 import type { Gym } from '../../src/client.js';
 import type { HostedEnvironment } from './auth.js';
@@ -5,12 +17,163 @@ import { createAuth } from './auth.js';
 import { participant } from './admission.js';
 import { accountOperation } from './account-connection.js';
 import { aimharderConnection } from './messages/aimharder-connection.js';
-import { escape, hiddenFields } from './ui/html.js';
-import { button, form, link, message, select, settingsGroup, switchRow, textField } from './ui/components.js';
-import { page } from './ui/shell.js';
-import { preferencesOf } from './ui/preferences.js';
+import { common } from './messages/common.js';
+import { hiddenFields } from './ui/html.js';
+import { button, detailRow, detailRows, form, listRow, message, pageTitle, select, settingsGroup, stepIndicator, switchRow, textField } from './ui/components.js';
+
+/** A form's buttons at the end of the column (the foundation's end cluster). */
+const endActions = (content: string) => `<div class="cluster cluster--end">${content}</div>`;
+import { page, somethingWentWrong } from './ui/shell.js';
+import { preferencesOf, safeReturnPath } from './ui/preferences.js';
+import type { Locale } from './ui/i18n.js';
 
 type Text = ReturnType<typeof aimharderConnection>;
+type Policy = { bookingCreation: boolean; activityPublication: boolean };
+/** What the account object answers about the connection (never a password). */
+type Outcome = { status: string; gyms?: Gym[]; selectedGym?: Gym; writeConfirmationPolicy?: Policy; aimharderEmail?: string; error?: { code?: string } };
+
+/** Safe codes that mean AimHarder answered but offered no gym this service can use. */
+const noGymCodes = new Set(['NO_ACCESSIBLE_GYMS', 'UNSUPPORTED_MEMBERSHIP']);
+
+/** Why connecting (or replacing) did not happen: D4a rejected, D4b not responding, D4c no gym, D4d already connected, or not saved for any other reason. */
+export type ConnectFailure = 'rejected' | 'unavailable' | 'no-gym' | 'already-connected' | 'not-saved';
+
+export function connectFailure(outcome: Outcome): ConnectFailure {
+  // Only AimHarder refusing the email and password is «not accepted». A refusal for too many
+  // requests (ACCESS_RESTRICTED), another account behind the session (IDENTITY_MISMATCH) or a
+  // session that expired again (SESSION_EXPIRED) is not the password's fault.
+  if (outcome.status === 'authentication-required') return outcome.error?.code === 'AUTHENTICATION_FAILED' ? 'rejected' : 'not-saved';
+  // Only a failed AimHarder request is «not responding»; without a code the service itself was
+  // unavailable, and other codes (a gym setting, for example) are not AimHarder's doing.
+  if (outcome.status === 'unavailable' && outcome.error?.code) return noGymCodes.has(outcome.error.code) ? 'no-gym' : outcome.error.code === 'REQUEST_FAILED' ? 'unavailable' : 'not-saved';
+  if (outcome.status === 'already-connected') return 'already-connected';
+  return 'not-saved';
+}
+
+function connectFailureMessage(t: Text, failure: ConnectFailure | undefined): string {
+  switch (failure) {
+    case 'unavailable': return message({ tone: 'error', title: t.unavailableTitle, body: t.nothingSaved });
+    case 'no-gym': return message({ tone: 'error', title: t.noGymTitle, body: t.noGymBody });
+    case 'already-connected': return message({ tone: 'error', title: t.alreadyConnectedTitle, body: t.alreadyConnectedBody });
+    case 'not-saved': return message({ tone: 'error', title: t.connectionNotSaved, body: t.nothingSaved });
+    default: return '';
+  }
+}
+
+export type ConnectStep = { current: number; total: number };
+
+/**
+ * The connect form. In onboarding (`step` given) it carries the step
+ * indicator and its own title and a full-width button; in Settings (F5) it is
+ * the form alone. `destination` is the portal page that opens once AimHarder
+ * accepts the sign-in. After a failure the AimHarder email comes back; the
+ * password never does.
+ */
+export function connectForm(locale: Locale, options: { destination: string; step?: ConnectStep | undefined; email?: string | undefined; failure?: ConnectFailure | undefined }): string {
+  const t = aimharderConnection(locale);
+  const { step } = options;
+  const fields = `${hiddenFields({ destination: options.destination, ...(step ? { step: `${step.current}/${step.total}` } : {}) })}${textField({ label: t.aimharderEmail, name: 'username', id: 'connect-username', type: 'email', required: true, autocomplete: 'off', maxlength: 512, value: options.email, helper: t.aimharderEmailHelper })}${textField({ label: t.aimharderPassword, name: 'password', id: 'connect-password', type: 'password', required: true, autocomplete: 'off', maxlength: 4096, error: options.failure === 'rejected' ? t.emailAndPasswordRejected : undefined })}`;
+  const action = button({ label: t.connect, block: Boolean(step) });
+  return `${step ? stepIndicator(step.current, step.total, locale) : ''}${connectFailureMessage(t, options.failure)}${step ? pageTitle(t.connectTitle) : ''}${form('/portal/aimharder', `${fields}${step ? action : endActions(action)}`)}`;
+}
+
+
+function manageSections(t: Text): string {
+  return settingsGroup({ title: t.manage, content: `${listRow({ title: t.updatePassword, href: '/aimharder/password' })}${listRow({ title: t.replace, href: '/aimharder/replace' })}` })
+    + settingsGroup({ title: t.disconnect, plain: true, content: endActions(button({ label: t.disconnect, tone: 'destructive', compact: true, href: '/aimharder/disconnect' })) });
+}
+
+/** The settings form (E7, E8). `submitted` keeps what the person chose when a save did not go through. */
+function settingsForm(t: Text, outcome: Outcome, submitted: { defaultGym?: string | undefined; policy?: Policy | undefined } = {}, gymError = false): string {
+  const gyms = outcome.gyms ?? [];
+  const chosen = submitted.defaultGym ?? outcome.selectedGym?.id;
+  const selected = gyms.some(gym => gym.id === chosen) ? chosen : undefined;
+  const policy = submitted.policy ?? outcome.writeConfirmationPolicy ?? { bookingCreation: true, activityPublication: true };
+  const gymSelect = select({ label: t.defaultGym, name: 'defaultGym', required: true, helper: gymError ? undefined : t.defaultGymHelper, error: gymError ? t.chooseGymToContinue : undefined,
+    options: [...(selected ? [] : [{ value: '', label: t.chooseGym, selected: true, disabled: true }]), ...gyms.map(gym => ({ value: gym.id, label: gym.name, selected: gym.id === selected }))] });
+  const account = settingsGroup({ title: t.account, content: `${outcome.aimharderEmail ? detailRow(t.email, outcome.aimharderEmail) : ''}${gymSelect}` });
+  const confirmations = settingsGroup({ title: t.confirmations, description: t.confirmationsNote,
+    content: `${switchRow({ label: t.confirmBooking, name: 'requireBookingConfirmation', checked: policy.bookingCreation })}${switchRow({ label: t.confirmPublication, name: 'requirePublicationConfirmation', checked: policy.activityPublication })}` });
+  return form('/portal/aimharder/settings', `${hiddenFields({ bookingConfirmationPresent: '1', publicationConfirmationPresent: '1' })}${account}${confirmations}${endActions(button({ label: t.save }))}`, { className: 'form form--sections', pending: true });
+}
+
+type ConnectionPageOptions = {
+  /** A result shown first: saved, not saved, password updated, account replaced. */
+  notice?: string | undefined;
+  submitted?: { defaultGym?: string | undefined; policy?: Policy | undefined } | undefined;
+  gymError?: boolean | undefined;
+  status?: number | undefined;
+  /** The connect form's failure and email, when the page answers a connect attempt (F5). */
+  connect?: { failure: ConnectFailure; email?: string | undefined } | undefined;
+  /** The account object's status, for «Something went wrong» when the state has no page. */
+  unavailableStatus?: number | undefined;
+};
+
+/** The connection tab in the state the account object reported. */
+function connectionPage(request: Request, outcome: Outcome, options: ConnectionPageOptions = {}): Response {
+  const { locale } = preferencesOf(request);
+  const t = aimharderConnection(locale);
+  const notice = options.notice ?? '';
+  let description: string | undefined;
+  let body: string;
+  let settings = false;
+  if (outcome.status === 'connected' || outcome.status === 'selection-required') {
+    settings = true;
+    const again = outcome.status === 'selection-required' ? message({ tone: 'warning', title: t.gymAgainTitle, body: t.gymAgainBody }) : '';
+    body = `${notice}${again}${settingsForm(t, outcome, options.submitted, options.gymError)}${manageSections(t)}`;
+  } else if (outcome.status === 'not-connected') {
+    // F5: the note sits under the title.
+    description = t.aiAppsStay;
+    body = connectForm(locale, { destination: '/aimharder', email: options.connect?.email, failure: options.connect?.failure });
+  } else {
+    // E9: only the repair actions. The settings form is not offered: nothing could be saved until AimHarder accepts the sign-in again; the stored preferences stay.
+    // A safe code means the account object reached a stored connection, so the repair actions stay
+    // even when no designed state applies (an unreadable answer, a refusal): the generic error then.
+    // Without a code the service itself failed and cannot tell whether a connection exists.
+    if (!outcome.error?.code) return somethingWentWrong(request, 'settings', options.status ?? options.unavailableStatus ?? 503);
+    const failure = connectFailure(outcome);
+    const state = failure === 'rejected' ? message({ tone: 'warning', title: t.signInRejectedTitle, body: t.signInRejectedBody })
+      : failure === 'no-gym' ? message({ tone: 'error', title: t.noGymTitle, body: t.noGymBody })
+      : failure === 'unavailable' ? message({ tone: 'warning', title: t.notRespondingTitle, body: t.notRespondingBody })
+      : message({ tone: 'error', title: common(locale).somethingWentWrong, body: t.notRespondingBody });
+    body = `${notice}${state}${manageSections(t)}`;
+  }
+  return page(request, { title: t.title, description, status: options.status, layout: 'settings', tab: 'aimharder', returnTo: '/aimharder', body, scripts: settings ? ['pending.js'] : undefined });
+}
+
+/** A sub-page of the connection tab: Back, its title and one line, then `content`. */
+function subPage(request: Request, title: string, intro: string, content: string, status?: number): Response {
+  return page(request, { title, description: intro, status, layout: 'settings', tab: 'aimharder', back: { href: '/aimharder' }, returnTo: request.method === 'GET' ? undefined : new URL(request.url).pathname.replace(/^\/portal/, ''),
+    body: content });
+}
+
+export type PasswordFailure = 'rejected' | 'unavailable' | 'not-changed';
+
+/** E10: update the AimHarder password of the same account. */
+function passwordPage(request: Request, email: string, failure?: PasswordFailure, status?: number): Response {
+  const t = aimharderConnection(preferencesOf(request).locale);
+  const notice = failure === 'unavailable' ? message({ tone: 'error', title: t.passwordNotUpdated, body: t.notRespondingNothingChanged })
+    : failure === 'not-changed' ? message({ tone: 'error', title: t.passwordNotUpdated, body: t.nothingChanged }) : '';
+  const field = textField({ label: t.aimharderPassword, name: 'password', id: 'update-password', type: 'password', required: true, autocomplete: 'off', maxlength: 4096, helper: failure === 'rejected' ? undefined : t.currentPasswordHelper, error: failure === 'rejected' ? t.passwordRejected : undefined });
+  return subPage(request, t.updatePassword, t.updatePasswordIntro, `${notice}${detailRows([{ label: t.aimharderEmail, value: email }])}${form('/portal/aimharder/password', `${field}${endActions(button({ label: t.savePassword }))}`)}`, status);
+}
+
+/** E11: replace the connection with another AimHarder account, verified first. */
+function replacePage(request: Request, email?: string, failure?: ConnectFailure, status?: number): Response {
+  const t = aimharderConnection(preferencesOf(request).locale);
+  const notice = failure === 'unavailable' ? message({ tone: 'error', title: t.accountNotReplaced, body: t.notRespondingNothingChanged })
+    : failure === 'no-gym' ? message({ tone: 'error', title: t.noGymTitle, body: t.noGymBody })
+    : failure === 'already-connected' || failure === 'not-saved' ? message({ tone: 'error', title: t.accountNotReplaced, body: t.nothingChanged }) : '';
+  const fields = `${textField({ label: t.aimharderEmail, name: 'username', id: 'replace-username', type: 'email', required: true, autocomplete: 'off', maxlength: 512, value: email })}${textField({ label: t.aimharderPassword, name: 'password', id: 'replace-password', type: 'password', required: true, autocomplete: 'off', maxlength: 4096, error: failure === 'rejected' ? t.emailAndPasswordRejected : undefined })}`;
+  return subPage(request, t.replace, t.replaceIntro, `${notice}${form('/portal/aimharder/replace', `${fields}${endActions(button({ label: t.replaceAction }))}`)}`, status);
+}
+
+/** F4: the disconnect confirmation, a layer over the connection tab's actions (inert beneath it; drawn without asking AimHarder). */
+function disconnectPage(request: Request): Response {
+  const t = aimharderConnection(preferencesOf(request).locale);
+  return page(request, { title: t.disconnectQuestion, layout: 'settings', tab: 'aimharder', body: manageSections(t),
+    layer: { kind: 'destructive', title: t.disconnectQuestion, body: t.disconnectBody, confirm: { label: t.disconnectConfirm, action: '/portal/aimharder/disconnect' }, cancel: { label: t.cancel, href: '/aimharder' } } });
+}
 
 /** Only the private account object's known envelope is classified. Failure to
  * observe it must never change the original API response or portal behavior. */
@@ -20,21 +183,6 @@ async function observeAccountResponse(env:HostedEnvironment,response:Response){
     const envelope=await response.clone().json() as Record<string,unknown>;
     env.TELEMETRY.httpOutcome(classifyAccountContext(envelope,response.status));
   }catch{env.TELEMETRY.httpOutcome({outcome:'unclassified'});}
-}
-/** The label of a connection state; the API identifier itself is never shown. */
-function stateLabel(t: Text, status: string): string {
-  return Object.hasOwn(t.states, status) ? t.states[status as keyof Text['states']] : t.states.unverified;
-}
-function replacementForm(t: Text): string {
-  return settingsGroup({ title: t.updatePassword, content: `<div class="prose"><p>${escape(t.updatePasswordBody)}</p></div>${form('/portal/aimharder/password', `${textField({ label: t.newPassword, name: 'password', id: 'update-password', type: 'password', required: true, autocomplete: 'off', maxlength: 4096 })}${button({ label: t.updatePassword, tone: 'secondary' })}`)}` })
-    + settingsGroup({ title: t.replace, content: `<div class="prose"><p>${escape(t.replaceBody)}</p></div>${form('/portal/aimharder/replace', `${textField({ label: t.newEmail, name: 'username', id: 'replace-username', type: 'email', required: true, autocomplete: 'off', maxlength: 512 })}${textField({ label: t.newPassword, name: 'password', id: 'replace-password', type: 'password', required: true, autocomplete: 'off', maxlength: 4096 })}${button({ label: t.replace, tone: 'secondary' })}`)}` })
-    + settingsGroup({ title: t.disconnect, content: `<div class="prose"><p>${escape(t.disconnectBody)}</p></div>${form('/portal/aimharder/disconnect', button({ label: t.disconnect, tone: 'destructive' }))}` });
-}
-function settingsForm(t: Text, gyms: Gym[], connected: boolean, selected?: string, replacing = false, policy = { bookingCreation: true, activityPublication: true }): string {
-  const credentials = connected ? '' : `${textField({ label: t.email, name: 'username', type: 'email', required: true, autocomplete: 'off', maxlength: 512 })}${textField({ label: t.password, name: 'password', type: 'password', required: true, autocomplete: 'off', maxlength: 4096 })}`;
-  const gymFields = gyms.length ? `${select({ label: t.defaultGym, name: 'defaultGym', required: true, options: [...(selected ? [] : [{ value: '', label: t.chooseGym, selected: true, disabled: true }]), ...gyms.map(gym => ({ value: gym.id, label: t.gym(gym.name, gym.id), selected: gym.id === selected }))] })}` : '';
-  const confirmations = `${hiddenFields({ bookingConfirmationPresent: '1', publicationConfirmationPresent: '1' })}<div class="group-body">${switchRow({ label: t.confirmBooking, name: 'requireBookingConfirmation', checked: policy.bookingCreation })}${switchRow({ label: t.confirmPublication, name: 'requirePublicationConfirmation', checked: policy.activityPublication })}</div><p class="field-helper">${escape(t.preferencesNote)}</p>`;
-  return form(`/portal/aimharder${connected ? '/settings' : replacing ? '/replace' : ''}`, `${credentials}${gymFields}${confirmations}${button({ label: connected ? t.save : replacing ? t.replace : t.connect })}`);
 }
 async function boundedText(request: Request): Promise<string> {
   if (Number(request.headers.get('content-length') ?? 0) > 16_384 || !request.body) throw new Error('Invalid body');
@@ -55,39 +203,92 @@ async function boundedText(request: Request): Promise<string> {
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
   return new TextDecoder().decode(bytes);
 }
+
+const seeOther = (location: string) => new Response(null, { status: 303, headers: { location, 'cache-control': 'no-store' } });
+
+const pagePaths = ['/aimharder', '/aimharder/password', '/aimharder/replace', '/aimharder/disconnect'];
+const routes = ['/api/portal/aimharder', '/api/portal/aimharder/settings', '/portal/aimharder', '/portal/aimharder/settings', '/api/portal/aimharder/replace', '/portal/aimharder/replace', '/api/portal/aimharder/disconnect', '/portal/aimharder/disconnect', '/api/portal/aimharder/password', '/portal/aimharder/password', ...pagePaths];
+
 export async function handleAimHarderSettings(request: Request, env: HostedEnvironment, auth: ReturnType<typeof createAuth>): Promise<Response | null> {
-  const path = new URL(request.url).pathname;
-  if (!['/api/portal/aimharder', '/api/portal/aimharder/settings', '/aimharder', '/portal/aimharder', '/portal/aimharder/settings', '/api/portal/aimharder/replace', '/portal/aimharder/replace', '/api/portal/aimharder/disconnect', '/portal/aimharder/disconnect', '/api/portal/aimharder/password', '/portal/aimharder/password'].includes(path)) return null;
+  const url = new URL(request.url);
+  const path = url.pathname;
+  if (!routes.includes(path)) return null;
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session || !await participant(env, session.user.id)) return Response.json({ status: 'unauthorized' }, { status: session ? 403 : 401 });
-  if (!['GET', 'POST'].includes(request.method) || request.method === 'GET' && path !== '/api/portal/aimharder' && path !== '/aimharder') return new Response(null, { status: 405 });
+  if (!['GET', 'POST'].includes(request.method) || request.method === 'GET' && path !== '/api/portal/aimharder' && !pagePaths.includes(path) || request.method === 'POST' && pagePaths.includes(path)) return new Response(null, { status: 405 });
   if (request.method === 'POST' && request.headers.get('origin') !== new URL(env.BASE_URL).origin) return Response.json({ status: 'forbidden' }, { status: 403 });
+  const subject = session.user.id;
+  const operation = async (body: object) => {
+    const response = await accountOperation(env, subject, body).then(result => new Response(result.body, result));
+    await observeAccountResponse(env, response);
+    response.headers.set('cache-control', 'no-store');
+    return response;
+  };
+  const kind = path.endsWith('/settings') ? 'settings' : path.endsWith('/replace') ? 'replace' : path.endsWith('/disconnect') ? 'disconnect' : path.endsWith('/password') ? 'password' : 'connect';
   if (request.method === 'POST') {
     let value: unknown;
+    let fields = new URLSearchParams();
     try {
       const text = await boundedText(request);
       if (path.startsWith('/portal/')) {
-        const form = new URLSearchParams(text);
-        value = path.endsWith('/password') ? {password:form.get('password')} : path.endsWith('/disconnect') ? {} : { ...(path.endsWith('/settings') ? {} : { username: form.get('username'), password: form.get('password') }), ...(form.get('defaultGym') ? { defaultGym: form.get('defaultGym') } : {}), ...(form.has('bookingConfirmationPresent') ? { requireBookingConfirmation: !form.has('requireBookingConfirmation') ? false : form.get('requireBookingConfirmation') === 'true' ? true : null } : {}), ...(form.has('publicationConfirmationPresent') ? { requirePublicationConfirmation: !form.has('requirePublicationConfirmation') ? false : form.get('requirePublicationConfirmation') === 'true' ? true : null } : {}) };
+        fields = new URLSearchParams(text);
+        value = kind === 'password' ? {password:fields.get('password')} : kind === 'disconnect' ? {} : { ...(kind === 'settings' ? {} : { username: fields.get('username'), password: fields.get('password') }), ...(fields.get('defaultGym') ? { defaultGym: fields.get('defaultGym') } : {}), ...(fields.has('bookingConfirmationPresent') ? { requireBookingConfirmation: !fields.has('requireBookingConfirmation') ? false : fields.get('requireBookingConfirmation') === 'true' ? true : null } : {}), ...(fields.has('publicationConfirmationPresent') ? { requirePublicationConfirmation: !fields.has('requirePublicationConfirmation') ? false : fields.get('requirePublicationConfirmation') === 'true' ? true : null } : {}) };
       } else value = JSON.parse(text);
     } catch { return Response.json({ status: 'invalid-settings' }, { status: 400 }); }
-    const result = await accountOperation(env, session.user.id, { kind: path.endsWith('/settings') ? 'settings' : path.endsWith('/replace') ? 'replace' : path.endsWith('/disconnect') ? 'disconnect' : path.endsWith('/password') ? 'password' : 'connect', input: value }).then(response => new Response(response.body, response));
-    await observeAccountResponse(env,result);
-    result.headers.set('cache-control', 'no-store');
+    const result = await operation({ kind, input: value });
     if (path.startsWith('/api/')) return result;
-    if (result.ok) return new Response(null, { status: 303, headers: { location: '/aimharder', 'cache-control': 'no-store' } });
-    const outcome = await result.json() as { status: string; gyms?: Gym[]; writeConfirmationPolicy?: { bookingCreation: boolean; activityPublication: boolean } };
-    const retainedConnection = path.endsWith('/settings');
+    const outcome = await result.json() as Outcome;
     const t = aimharderConnection(preferencesOf(request).locale);
-    return page(request, { title: t.notSaved, status: result.status, layout: 'settings', tab: 'aimharder', returnTo: '/aimharder', body: outcome.status === 'default-gym-required'
-      ? `${message({ tone: 'warning', body: retainedConnection ? t.selectGymRetained : t.selectGymResubmit })}${settingsForm(t, outcome.gyms ?? [], retainedConnection, undefined, path.endsWith('/replace'), outcome.writeConfirmationPolicy ?? { bookingCreation: true, activityPublication: true })}`
-      : `${message({ tone: 'error', body: t.checkCredentials })}${link(t.connectionSettings, '/aimharder')}` });
+    const saved = (title: string) => connectionPage(request, outcome, { notice: message({ tone: 'success', title }) });
+    switch (kind) {
+      case 'connect': {
+        const destination = safeReturnPath(fields.get('destination'), url.origin);
+        const target = destination === '/' ? '/aimharder' : destination;
+        if (result.ok) return seeOther(target);
+        const failure = connectFailure(outcome);
+        const email = fields.get('username') ?? undefined;
+        const step = /^([1-9])\/([1-9])$/.exec(fields.get('step') ?? '');
+        if (target === '/aimharder' && !step) return connectionPage(request, { status: 'not-connected' }, { status: result.status, connect: { failure, email } });
+        // Onboarding: the same form at its step, returning to the page it came from.
+        return page(request, { title: t.connectTitle, heading: false, status: result.status, returnTo: target,
+          body: connectForm(preferencesOf(request).locale, { destination: target, email, failure, ...(step ? { step: { current: Number(step[1]), total: Number(step[2]) } } : {}) }) });
+      }
+      case 'settings': {
+        if (result.ok) return saved(t.saved);
+        const submitted = { defaultGym: fields.get('defaultGym') || undefined, policy: { bookingCreation: fields.get('requireBookingConfirmation') === 'true', activityPublication: fields.get('requirePublicationConfirmation') === 'true' } };
+        if (outcome.status === 'default-gym-required') return connectionPage(request, { ...outcome, status: 'selection-required' }, { status: result.status, submitted, gymError: true });
+        // Show the connection as it is now, with what the person chose and the reason nothing was saved.
+        const current = await (await operation({ kind: 'status' })).json() as Outcome;
+        return connectionPage(request, current, { status: result.status, submitted, notice: message({ tone: 'error', title: t.notSavedTitle, body: t.nothingSaved }) });
+      }
+      case 'password': {
+        if (result.ok) return saved(t.passwordUpdated);
+        const stored = await (await operation({ kind: 'stored' })).json() as Outcome;
+        if (stored.status !== 'stored' || !stored.aimharderEmail) return somethingWentWrong(request, 'settings', result.status);
+        const reason = connectFailure(outcome);
+        const failure: PasswordFailure = reason === 'rejected' || reason === 'unavailable' ? reason : 'not-changed';
+        return passwordPage(request, stored.aimharderEmail, failure, result.status);
+      }
+      case 'replace':
+        if (result.ok) return saved(t.accountReplaced);
+        return replacePage(request, fields.get('username') ?? undefined, connectFailure(outcome), result.status);
+      default:
+        if (result.ok) return seeOther('/aimharder');
+        return somethingWentWrong(request, 'settings', result.status);
+    }
   }
-  const result = await accountOperation(env, session.user.id, { kind: 'status' }).then(response => new Response(response.body, response));
-  await observeAccountResponse(env,result);
-  result.headers.set('cache-control', 'no-store');
-  if (path === '/api/portal/aimharder') return result;
-  const outcome = await result.json() as { status: string; gyms?: Gym[]; selectedGym?: Gym; writeConfirmationPolicy?: { bookingCreation: boolean; activityPublication: boolean } };
-  const t = aimharderConnection(preferencesOf(request).locale);
-  return page(request, { title: t.title, layout: 'settings', tab: 'aimharder', body: `<p>${escape(t.status(stateLabel(t, outcome.status)))}</p>${outcome.gyms ? `<ul class="prose">${outcome.gyms.map(gym => `<li>${escape(t.gym(gym.name, gym.id))}</li>`).join('')}</ul>` : ''}${outcome.status === 'selection-required' ? message({ tone: 'warning', body: t.membershipsChanged }) : ''}${outcome.status === 'connected' || outcome.status === 'selection-required' ? settingsForm(t, outcome.gyms ?? [], true, outcome.selectedGym?.id, false, outcome.writeConfirmationPolicy ?? { bookingCreation: true, activityPublication: true }) + replacementForm(t) : outcome.status === 'not-connected' ? `<p>${escape(t.credentialsNote)}</p>${settingsForm(t, [], false)}` : message({ tone: 'error', body: t.notVerified }) + replacementForm(t)}` });
+  if (path === '/api/portal/aimharder') return operation({ kind: 'status' });
+  if (path === '/aimharder') {
+    const result = await operation({ kind: 'status' });
+    return connectionPage(request, await result.json() as Outcome, { unavailableStatus: result.ok ? undefined : result.status });
+  }
+  // Sub-pages read only the stored connection; they do not contact AimHarder.
+  const result = await operation({ kind: 'stored' });
+  const stored = await result.json() as Outcome;
+  if (stored.status === 'not-connected') return seeOther('/aimharder');
+  // Disconnect needs no stored email: a connection that cannot be read can still be removed.
+  if (path === '/aimharder/disconnect') return disconnectPage(request);
+  if (stored.status !== 'stored' || !stored.aimharderEmail) return somethingWentWrong(request, 'settings', result.ok ? 503 : result.status);
+  if (path === '/aimharder/password') return passwordPage(request, stored.aimharderEmail);
+  return replacePage(request);
 }

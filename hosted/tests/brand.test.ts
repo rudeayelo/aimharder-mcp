@@ -117,7 +117,7 @@ async function renderSurfaces(variant: string, brandModule?: string): Promise<Su
   const signedOutHome = await fetch(origin + '/', { redirect: 'manual' });
   expect([signedOutHome.status, signedOutHome.headers.get('location')], '/ signed out').toEqual([303, '/sign-in']);
   for (const [path, signedIn] of [['/sign-in', false], ['/accept-invitation?token=synthetic', false], ['/recover', false],
-    ['/', true], ['/account', true], ['/aimharder', true], ['/connections', true], ['/connect-clients', true]] as const) {
+    ['/', true], ['/account', true], ['/connections', true], ['/connect-clients', true]] as const) {
     const response = await fetch(origin + path, signedIn ? { headers: { cookie } } : {});
     expect(response.status, path).toBe(200);
     pages[`${path}${signedIn ? ' (signed in)' : ''}`] = await response.text();

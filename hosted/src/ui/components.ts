@@ -170,6 +170,11 @@ export function detailRows(rows: { label: string; value: string }[]): string {
   return `<dl class="group-body">${rows.map(row => `<div class="detail-row"><dt>${escape(row.label)}</dt><dd>${escape(row.value)}</dd></div>`).join('')}</dl>`;
 }
 
+/** One label and value as a row of a settings group, next to the group's other rows and fields. */
+export function detailRow(label: string, value: string): string {
+  return `<dl class="detail-row"><dt>${escape(label)}</dt><dd>${escape(value)}</dd></dl>`;
+}
+
 export type SettingsTab = 'aimharder' | 'ai-apps' | 'account';
 const tabPaths: Record<SettingsTab, string> = { aimharder: '/aimharder', 'ai-apps': '/connections', account: '/account' };
 
@@ -238,7 +243,12 @@ export function table(headers: string[], rows: string[][]): string {
   return `<div class="table-scroll"><table class="table"><thead><tr>${headers.map(header => `<th>${escape(header)}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 
-/** A form; `content` is markup built from the field and button functions. */
-export function form(action: string, content: string, options: { className?: string | undefined } = {}): string {
-  return `<form class="${options.className ?? 'form'}" method="post" action="${escape(action)}">${content}</form>`;
+/**
+ * A form; `content` is markup built from the field and button functions.
+ * `pending`: while the next page loads, the pressed button shows Loading. It
+ * needs pending.js (the page passes `scripts: ['pending.js']`); without the
+ * script the form posts as usual. Never on a page where a password is typed.
+ */
+export function form(action: string, content: string, options: { className?: string | undefined; pending?: boolean | undefined } = {}): string {
+  return `<form class="${options.className ?? 'form'}" method="post" action="${escape(action)}"${options.pending ? ' data-pending' : ''}>${content}</form>`;
 }

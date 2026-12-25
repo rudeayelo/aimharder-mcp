@@ -106,11 +106,14 @@ export class AccountConnection {
           config.requireBookingConfirmation = parsed.data.requireBookingConfirmation ?? previous.requireBookingConfirmation ?? true;
           config.requirePublicationConfirmation = parsed.data.requirePublicationConfirmation ?? previous.requirePublicationConfirmation ?? true;
         }
-        const candidate = hostedClient(config);
-        const verified = await candidate.verifyConnection();
+        const verifier = hostedClient(config);
+        const verified = await verifier.verifyConnection();
         const ids = new Set(verified.gyms.map(gym => gym.id));
         if (Object.keys(config.gymTimeZones).some(id => !ids.has(id)) || config.defaultGym && !ids.has(config.defaultGym)) return Response.json({ status: 'invalid-settings', gyms: verified.gyms }, { status: 400 });
-        if (verified.gyms.length > 1 && !config.defaultGym) return Response.json({ status: 'default-gym-required', gyms: verified.gyms, writeConfirmationPolicy: { bookingCreation: config.requireBookingConfirmation !== false, activityPublication: config.requirePublicationConfirmation !== false } }, { status: 422 });
+        // Several gyms: the first one AimHarder returns becomes the default; Settings changes it later.
+        // The client is rebuilt with that default, pinned to the identity just verified.
+        const candidate = verified.gyms.length > 1 && !config.defaultGym ? hostedClient({ ...config, defaultGym: verified.gyms[0]!.id }, verified.identity) : verifier;
+        if (candidate !== verifier) config.defaultGym = verified.gyms[0]!.id;
         const context = await candidate.getAccountContext();
         const revision = crypto.randomUUID();
         const envelope = await encryptConnection(this.env, subject, revision, { configuration: config, identity: verified.identity });
@@ -120,7 +123,7 @@ export class AccountConnection {
         if (!saved.meta.changes) return Response.json({ status: 'already-connected' }, { status: 409 });
         this.#actions.discardPreparations();
         this.#client = { revision, envelope, client: candidate };
-        return Response.json({ status: 'connected', ...context });
+        return Response.json({ status: 'connected', ...context, aimharderEmail: config.username });
       }
       if (!row) {
         this.#client = undefined;
@@ -130,6 +133,8 @@ export class AccountConnection {
       }
       // Authenticate the current durable envelope even when memory is warm.
       const payload = await decryptConnection(this.env, row);
+      // The stored AimHarder email for the portal pages, without contacting AimHarder.
+      if (operation.kind === 'stored') return Response.json({ status: 'stored', aimharderEmail: payload.configuration.username });
       if (!this.#client || this.#client.revision !== row.revision || this.#client.envelope !== row.envelope) {
         this.#actions.discardPreparations();
         this.#client = { revision: row.revision, envelope: row.envelope, client: hostedClient(payload.configuration, payload.identity) };
@@ -139,15 +144,21 @@ export class AccountConnection {
         if (!parsed.success) return Response.json({status:'invalid-settings'},{status:400});
         const config = {...payload.configuration,password:parsed.data.password};
         const candidate = hostedClient(config,payload.identity);
-        await candidate.verifyConnection();
-        const context = await candidate.getAccountContext();
+        const { gyms } = await candidate.verifyConnection();
+        // A saved default that memberships removed does not undo a verified password: it is saved,
+        // and the answer asks for the gym again, as status does.
+        const context = await candidate.getAccountContext().catch((error: unknown) => {
+          if (error instanceof AimHarderError && (error.code === 'DEFAULT_GYM_REQUIRED' || error.code === 'GYM_NOT_ACCESSIBLE')) return undefined;
+          throw error;
+        });
         const revision = crypto.randomUUID();
         const envelope = await encryptConnection(this.env,subject,revision,{configuration:config,identity:payload.identity});
         const saved = await this.env.AUTH_DB.prepare('UPDATE portal_aimharder_connection SET revision=?,envelope=?,updatedAt=? WHERE userId=? AND revision=? AND envelope=?').bind(revision,envelope,Date.now(),subject,row.revision,row.envelope).run();
         if (!saved.meta.changes) return Response.json({status:'connection-changed'},{status:409});
         this.#actions.discardPreparations();
         this.#client = {revision,envelope,client:candidate};
-        return Response.json({status:'connected',...context});
+        if (!context) return Response.json({ status: 'selection-required', writeConfirmationPolicy: { bookingCreation: config.requireBookingConfirmation !== false, activityPublication: config.requirePublicationConfirmation !== false }, gyms, aimharderEmail: config.username });
+        return Response.json({status:'connected',...context,aimharderEmail:config.username});
       }
       if (operation.kind === 'settings') {
         const settings = z.object({ defaultGym: z.string().optional(), gymTimeZones: z.record(z.string(), z.string()).optional(), requireBookingConfirmation: z.boolean().optional(), requirePublicationConfirmation: z.boolean().optional() }).strict().safeParse(operation.input);
@@ -158,7 +169,7 @@ export class AccountConnection {
         const verified = await this.#client.client.verifyConnection();
         const ids = new Set(verified.gyms.map(gym => gym.id));
         if ((config.defaultGym && !ids.has(config.defaultGym)) || (submittedZones && Object.keys(config.gymTimeZones).some(id => !ids.has(id)))) return Response.json({ status: 'invalid-settings' }, { status: 400 });
-        if (ids.size > 1 && !config.defaultGym) return Response.json({ status: 'default-gym-required', gyms: verified.gyms, writeConfirmationPolicy: { bookingCreation: config.requireBookingConfirmation !== false, activityPublication: config.requirePublicationConfirmation !== false } }, { status: 422 });
+        if (ids.size > 1 && !config.defaultGym) return Response.json({ status: 'default-gym-required', gyms: verified.gyms, writeConfirmationPolicy: { bookingCreation: config.requireBookingConfirmation !== false, activityPublication: config.requirePublicationConfirmation !== false }, aimharderEmail: config.username }, { status: 422 });
         const candidate = hostedClient(config, payload.identity);
         const context = await candidate.getAccountContext();
         const revision = crypto.randomUUID();
@@ -168,7 +179,7 @@ export class AccountConnection {
         if (!saved.meta.changes) return Response.json({ status: 'connection-changed' }, { status: 409 });
         this.#actions.discardPreparations();
         this.#client = { revision, envelope, client: candidate };
-        return Response.json({ status: 'connected', ...context });
+        return Response.json({ status: 'connected', ...context, aimharderEmail: config.username });
       }
       if (['execute-booking-creation', 'execute-booking-cancellation', 'execute-late-booking-cancellation', 'execute-activity-publication', 'execute-activity-deletion'].includes(operation.kind)) {
         const marker = operation.kind === 'execute-late-booking-cancellation' ? 'confirmedCreditLoss' : 'confirmed';
@@ -300,7 +311,7 @@ export class AccountConnection {
         const selectedGym = payload.configuration.defaultGym
           ? gyms.find(gym => gym.id === payload.configuration.defaultGym)
           : gyms.length === 1 ? gyms[0] : undefined;
-        return Response.json({ status: selectedGym ? 'connected' : 'selection-required', writeConfirmationPolicy: { bookingCreation: payload.configuration.requireBookingConfirmation !== false, activityPublication: payload.configuration.requirePublicationConfirmation !== false }, gyms, ...(selectedGym ? { selectedGym } : {}) });
+        return Response.json({ status: selectedGym ? 'connected' : 'selection-required', writeConfirmationPolicy: { bookingCreation: payload.configuration.requireBookingConfirmation !== false, activityPublication: payload.configuration.requirePublicationConfirmation !== false }, gyms, ...(selectedGym ? { selectedGym } : {}), aimharderEmail: payload.configuration.username });
       }
       const context: AccountContext = await this.#client.client.getAccountContext(operation.gymId);
       return Response.json({ status: 'connected', ...context });

@@ -127,10 +127,11 @@ test('replacement verifies the new identity while preserving portal identity and
  const rejected=await post('/api/portal/aimharder/replace',{username:'upstream-b@example.invalid',password:'invalid-synthetic-password'},a());
  expect(rejected.status).toBe(503);
  expect((await call(a(),'get_account_context',{},bearer)).structuredContent).toMatchObject({selectedGym:{name:'A gym'}});
- const page=await worker.dispatchFetch(origin+'/aimharder',{headers:{cookie:a()}}).then(r=>r.text());
+ const page=await worker.dispatchFetch(origin+'/aimharder/replace',{headers:{cookie:a()}}).then(r=>r.text());
  expect(page).toContain('action="/portal/aimharder/replace"');
  const replaced=await worker.dispatchFetch(origin+'/portal/aimharder/replace',{method:'POST',headers:{origin,cookie:a(),'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({username:'upstream-b@example.invalid',password:'synthetic-upstream-password','zone:shared-gym':'Europe/Madrid'}).toString(),redirect:'manual'});
- expect(replaced.status).toBe(303);
+ expect(replaced.status).toBe(200);
+ expect(await replaced.text()).toContain('AimHarder account replaced');
  expect((await call(a(),'get_account_context',{},bearer)).structuredContent).toMatchObject({selectedGym:{name:'B gym'}});
  const after=await worker.dispatchFetch(origin+'/api/auth/get-session',{headers:{cookie:a()}}).then(r=>r.json()) as {user:{id:string}};
  expect(after.user.id).toBe((identity as {user:{id:string}}).user.id);
@@ -162,31 +163,37 @@ test('an expired upstream password still leaves repair and disconnection control
  await worker.dispose();await start();
  passwords.set('upstream-a@example.invalid','synthetic-later-password');
  const html=await worker.dispatchFetch(origin+'/aimharder',{headers:{cookie:a()}}).then(r=>r.text());
- expect(html).toContain('Status: AimHarder sign-in needed.');
- expect(html).toContain('action="/portal/aimharder/password"');
- expect(html).toContain('action="/portal/aimharder/replace"');
- expect(html).toContain('action="/portal/aimharder/disconnect"');
+ expect(html).toContain('AimHarder did not accept your sign-in');
+ expect(html).not.toContain('action="/portal/aimharder/settings"');
+ for(const page of ['/aimharder/password','/aimharder/replace','/aimharder/disconnect'])expect(html).toContain(`href="${page}"`);
  for(const secret of ['upstream-a@example.invalid','synthetic-updated-password','synthetic-later-password'])expect(html).not.toContain(secret);
  expect((await post('/api/portal/aimharder/password',{password:'synthetic-later-password'},a())).status).toBe(200);
 });
 
-test('replacement queued behind held preflight finishes only on the original account and invalidates every old preparation',async()=>{
+/** A Settings form posted by the browser. */
+const browserForm=(path:string,fields:Record<string,string>,cookie:string)=>worker.dispatchFetch(origin+path,{method:'POST',headers:{origin,cookie,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(fields).toString(),redirect:'manual'});
+
+test('a replacement from the browser waits for a possibly sent write on the original account, then invalidates every old preparation and never replays it',async()=>{
  booked=new Set();writes=[];synthetic=bookingSource;
  const bearer=await token(a());
  const prepared=(await call(a(),'prepare_booking_creation',target,bearer)).structuredContent as {actionReference:string};
  const unused=(await call(a(),'prepare_booking_creation',target,bearer)).structuredContent as {actionReference:string};
  let release!:()=>void;let entered!:()=>void;
  const held=new Promise<void>(resolve=>{release=resolve});const arrived=new Promise<void>(resolve=>{entered=resolve});
- synthetic=async request=>{if(new URL(request.url).pathname==='/api/nextBookings'&&request.headers.get('cookie')==='amhrdrauth=synthetic-a'){entered();await held;}return bookingSource(request);};
+ // The write reaches AimHarder and its answer is held: the booking may already exist.
+ synthetic=async request=>{const response=bookingSource(request);if(new URL(request.url).pathname==='/api/book'&&request.headers.get('cookie')==='amhrdrauth=synthetic-a'){entered();await held;}return response;};
  const execution=call(a(),'execute_booking_creation',{actionReference:prepared.actionReference,confirmed:true},bearer);
  await arrived;
  let changed=false;
- const replacing=post('/api/portal/aimharder/replace',{username:'upstream-b@example.invalid',password:'synthetic-upstream-password',gymTimeZones:{'shared-gym':'Europe/Madrid'}},a()).then(response=>{changed=true;return response;});
+ const replacing=browserForm('/portal/aimharder/replace',{username:'upstream-b@example.invalid',password:'synthetic-upstream-password'},a()).then(response=>{changed=true;return response;});
  expect((await call(b(),'get_account_context')).structuredContent).toMatchObject({selectedGym:{name:'B gym'}});
  expect(changed).toBe(false);
  release();
  expect((await execution).structuredContent).toMatchObject({status:'confirmed',gym:{name:'A gym'}});
- expect((await replacing).status).toBe(200);
+ const replaced=await replacing;
+ expect(replaced.status).toBe(200);
+ const replacedHtml=await replaced.text();
+ expect(replacedHtml).toContain('AimHarder account replaced');expect(replacedHtml).not.toContain('synthetic-upstream-password');
  expect(writes).toEqual(['amhrdrauth=synthetic-a']);
  expect((await call(a(),'execute_booking_creation',{actionReference:unused.actionReference,confirmed:true},bearer)).isError).toBe(true);
  expect((await call(a(),'get_account_context',{},bearer)).structuredContent).toMatchObject({selectedGym:{name:'B gym'}});
@@ -198,7 +205,7 @@ test('replacement queued behind held preflight finishes only on the original acc
  expect(writes).toHaveLength(1);
 });
 
-test('disconnect waits for original-account sent-write read-back, removes access across restart and never replays or restores credentials',async()=>{
+test('a disconnect from the browser waits for original-account sent-write read-back, removes access across restart and never replays or restores credentials',async()=>{
  booked=new Set();writes=[];synthetic=bookingSource;
  expect((await post('/api/portal/aimharder/replace',{username:'upstream-a@example.invalid',password:'synthetic-later-password',gymTimeZones:{'shared-gym':'Europe/Madrid'}},a())).status).toBe(200);
  const bearer=await token(a());
@@ -209,12 +216,13 @@ test('disconnect waits for original-account sent-write read-back, removes access
  synthetic=async request=>{const response=bookingSource(request);if(new URL(request.url).pathname==='/api/book'&&request.headers.get('cookie')==='amhrdrauth=synthetic-a'){entered();await held;}return response;};
  const execution=call(a(),'execute_booking_creation',{actionReference:prepared.actionReference,confirmed:true},bearer);await arrived;
  let changed=false;
- const disconnecting=post('/api/portal/aimharder/disconnect',{},a()).then(response=>{changed=true;return response;});
+ const disconnecting=browserForm('/portal/aimharder/disconnect',{},a()).then(response=>{changed=true;return response;});
  expect((await call(b(),'get_account_context')).isError).not.toBe(true);
  expect(changed).toBe(false);
  release();
  expect((await execution).structuredContent).toMatchObject({status:'confirmed',gym:{name:'A gym'}});
- expect(await (await disconnecting).json()).toEqual({status:'not-connected'});
+ expect((await disconnecting).headers.get('location')).toBe('/aimharder');
+ expect(await (await worker.dispatchFetch(origin+'/api/portal/aimharder',{headers:{cookie:a()}})).json()).toEqual({status:'not-connected'});
  await worker.dispose();await start();
  const before=logins.length+identities.length;requests.length=0;
  expect(JSON.stringify(await call(a(),'get_account_context',{},bearer))).toContain('not-connected');
@@ -225,17 +233,50 @@ test('disconnect waits for original-account sent-write read-back, removes access
  expect((await worker.dispatchFetch(origin+'/api/portal/connections',{headers:{cookie:a()}})).status).toBe(200);
 });
 
-test('replacement with multiple memberships retains the original until the browser selects a verified new default',async()=>{
+test('a password update from the browser waits for a possibly sent write on the original session, then discards every old preparation and never replays it',async()=>{
+ booked=new Set();writes=[];synthetic=bookingSource;
+ const current=passwords.get('upstream-a@example.invalid')!;
+ expect((await post('/api/portal/aimharder',{username:'upstream-a@example.invalid',password:current,gymTimeZones:{'shared-gym':'Europe/Madrid'}},a())).status).toBe(200);
+ const bearer=await token(a());
+ const prepared=(await call(a(),'prepare_booking_creation',target,bearer)).structuredContent as {actionReference:string};
+ const unused=(await call(a(),'prepare_booking_creation',target,bearer)).structuredContent as {actionReference:string};
+ let release!:()=>void;let entered!:()=>void;
+ const held=new Promise<void>(resolve=>{release=resolve});const arrived=new Promise<void>(resolve=>{entered=resolve});
+ // The write reaches AimHarder and its answer is held: the booking may already exist.
+ synthetic=async request=>{const response=bookingSource(request);if(new URL(request.url).pathname==='/api/book'&&request.headers.get('cookie')==='amhrdrauth=synthetic-a'){entered();await held;}return response;};
+ const execution=call(a(),'execute_booking_creation',{actionReference:prepared.actionReference,confirmed:true},bearer);await arrived;
+ let changed=false;
+ const updating=worker.dispatchFetch(origin+'/portal/aimharder/password',{method:'POST',headers:{origin,cookie:a(),'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({password:current}).toString(),redirect:'manual'}).then(response=>{changed=true;return response;});
+ expect((await call(b(),'get_account_context')).isError).not.toBe(true);
+ expect(changed).toBe(false);
+ release();
+ expect((await execution).structuredContent).toMatchObject({status:'confirmed',gym:{name:'A gym'}});
+ const updated=await updating;
+ expect(updated.status).toBe(200);
+ const html=await updated.text();
+ expect(html).toContain('AimHarder password updated');expect(html).not.toContain(current);
+ expect(writes).toEqual(['amhrdrauth=synthetic-a']);
+ expect(JSON.stringify(await call(a(),'execute_booking_creation',{actionReference:unused.actionReference,confirmed:true},bearer))).toContain('BOOKING_REFERENCE_INVALID');
+ await worker.dispose();await start();
+ requests.length=0;
+ const recovered=await call(a(),'execute_booking_creation',{actionReference:prepared.actionReference,confirmed:true},bearer);
+ expect(recovered.structuredContent).toMatchObject({status:'uncertain',gym:{name:'A gym'}});
+ expect(requests).toEqual([]);
+ expect(writes).toHaveLength(1);
+ expect((await post('/api/portal/aimharder/disconnect',{},a())).status).toBe(200);
+});
+
+test('replacement with multiple memberships makes the first gym the default, and the browser changes it afterwards',async()=>{
  expect((await post('/api/portal/aimharder',{username:'upstream-a@example.invalid',password:'synthetic-later-password'},a())).status).toBe(200);
  profiles.get('upstream-b@example.invalid')!.gyms.push({role:'client',gym:'Second B gym',centre_url:'second-b.aimharder.es',boid:201});
- const browser=(body:Record<string,string>)=>worker.dispatchFetch(origin+'/portal/aimharder/replace',{method:'POST',headers:{origin,cookie:a(),'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(body).toString(),redirect:'manual'});
- const missing=await browser({username:'upstream-b@example.invalid',password:'synthetic-upstream-password'});
- expect(missing.status).toBe(422);
- const html=await missing.text();
- expect(html).toContain('action="/portal/aimharder/replace"');
+ const browser=(path:string,body:Record<string,string>)=>worker.dispatchFetch(origin+path,{method:'POST',headers:{origin,cookie:a(),'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(body).toString(),redirect:'manual'});
+ const replaced=await browser('/portal/aimharder/replace',{username:'upstream-b@example.invalid',password:'synthetic-upstream-password','zone:second-b':'Europe/London'});
+ expect(replaced.status).toBe(200);
+ const html=await replaced.text();
+ expect(html).toContain('<option value="shared-gym" selected>B gym</option>');
  expect(html).toContain('value="second-b"');expect(html).not.toContain('synthetic-upstream-password');
- expect((await call(a(),'get_account_context')).structuredContent).toMatchObject({selectedGym:{name:'A gym'}});
- expect((await browser({username:'upstream-b@example.invalid',password:'synthetic-upstream-password',defaultGym:'second-b','zone:second-b':'Europe/London'})).status).toBe(303);
+ expect((await call(a(),'get_account_context')).structuredContent).toMatchObject({selectedGym:{name:'B gym'}});
+ expect((await browser('/portal/aimharder/settings',{defaultGym:'second-b',bookingConfirmationPresent:'1',publicationConfirmationPresent:'1',requireBookingConfirmation:'true',requirePublicationConfirmation:'true'})).status).toBe(200);
  // Replacement starts without zones and the portal ignores zone fields.
  expect((await call(a(),'get_account_context')).structuredContent).toMatchObject({selectedGym:{name:'Second B gym',timeZone:'Europe/Madrid',timeZoneStatus:'assumed'}});
 });

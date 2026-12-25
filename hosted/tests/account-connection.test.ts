@@ -126,16 +126,16 @@ test('an admitted participant connects a different upstream email and queries on
   expect(logins).toEqual(['upstream-a@example.invalid']);
 });
 
-test('multiple verified gyms require an explicit default and preserve confirmed zones without borrowing another participant session', async () => {
+test('multiple verified gyms default to the first one, accept an explicit default and preserve confirmed zones without borrowing another participant session', async () => {
   const cookie = portalCookies.get('other@example.invalid')!;
   profiles.get('upstream-b@example.invalid')!.gyms.push({ role:'client', gym:'Second gym', centre_url:'second-gym.aimharder.es', boid:201 });
   const credentials = {username:'upstream-b@example.invalid', password:'synthetic-upstream-password'};
-  telemetryEvents.length=0;
-  const missing = await post('/api/portal/aimharder', credentials, cookie);
-  expect(missing.status).toBe(422);
-  expect(await missing.json()).toMatchObject({status:'default-gym-required',gyms:[{id:'shared-gym',name:'B gym'},{id:'second-gym',name:'Second gym'}]});
-  await denialEvent('/api/portal/aimharder',422,'DEFAULT_GYM_REQUIRED');
-  const connect = await post('/api/portal/aimharder', {...credentials,defaultGym:'second-gym',gymTimeZones:{'shared-gym':'America/New_York','second-gym':'Europe/London'}},cookie);
+  // Without a default, the first gym AimHarder returns becomes it (the JSON API follows the same rule as the browser).
+  const first = await post('/api/portal/aimharder', credentials, cookie);
+  expect(first.status).toBe(200);
+  expect(await first.json()).toMatchObject({status:'connected',selectedGym:{id:'shared-gym',name:'B gym'},gyms:[{id:'shared-gym'},{id:'second-gym',name:'Second gym'}]});
+  expect((await context(cookie)).structuredContent).toMatchObject({selectedGym:{id:'shared-gym',name:'B gym'}});
+  const connect = await post('/api/portal/aimharder/replace', {...credentials,defaultGym:'second-gym',gymTimeZones:{'shared-gym':'America/New_York','second-gym':'Europe/London'}},cookie);
   expect(connect.status).toBe(200);
   const results = await Promise.all([context(portalCookies.get('participant@example.invalid')!),context(cookie),context(cookie,'shared-gym')]);
   expect(results[0]!.structuredContent).toMatchObject({selectedGym:{id:'shared-gym',name:'A gym',timeZone:'Europe/Madrid',timeZoneStatus:'assumed'}});
@@ -163,7 +163,8 @@ test('browser settings expose verified gym choices and reject foreign origins, i
   expect(html).toContain('A gym');
   expect(html).toContain('action="/portal/aimharder/settings"');
   expect(html).not.toMatch(/zone|assumed|user-confirmed/i);
-  expect(html).not.toContain('upstream-a@example.invalid');
+  // The AimHarder email is shown to its owner; the password never is.
+  expect(html).toContain('<dd>upstream-a@example.invalid</dd>');
   expect(html).not.toContain('synthetic-upstream-password');
 });
 
@@ -291,7 +292,7 @@ test('independent confirmation switches save checked and unchecked states, persi
  const fields={defaultGym:'shared-gym','zone:shared-gym':'Europe/Madrid',bookingConfirmationPresent:'1',publicationConfirmationPresent:'1'};
  for(const [bookingCreation,activityPublication] of [[false,true],[true,false],[false,false],[true,true]]) {
   const body=new URLSearchParams({...fields,...(bookingCreation?{requireBookingConfirmation:'true'}:{}),...(activityPublication?{requirePublicationConfirmation:'true'}:{})}).toString();
-  expect((await worker.dispatchFetch(origin+'/portal/aimharder/settings',{method:'POST',headers:{origin,cookie,'content-type':'application/x-www-form-urlencoded'},body,redirect:'manual'})).status).toBe(303);
+  expect((await worker.dispatchFetch(origin+'/portal/aimharder/settings',{method:'POST',headers:{origin,cookie,'content-type':'application/x-www-form-urlencoded'},body,redirect:'manual'})).status).toBe(200);
   expect((await context(cookie)).structuredContent).toMatchObject({writeConfirmationPolicy:{bookingCreation,activityPublication}});
  }
  const settings={defaultGym:'shared-gym',gymTimeZones:{'shared-gym':'Europe/Madrid'}};
@@ -320,7 +321,7 @@ test('stored zones survive portal and API saves, restarts and password updates u
   expect((await post('/api/portal/aimharder/settings',{defaultGym:'shared-gym',requireBookingConfirmation:false},cookie)).status).toBe(200);
   expect((await context(cookie)).structuredContent).toMatchObject({selectedGym:newYork,writeConfirmationPolicy:{bookingCreation:false}});
   // A page rendered before zones left the portal may still post a zone field; it changes nothing.
-  expect((await form({defaultGym:'shared-gym','zone:shared-gym':'Europe/London',bookingConfirmationPresent:'1',publicationConfirmationPresent:'1',requireBookingConfirmation:'true',requirePublicationConfirmation:'true'})).status).toBe(303);
+  expect((await form({defaultGym:'shared-gym','zone:shared-gym':'Europe/London',bookingConfirmationPresent:'1',publicationConfirmationPresent:'1',requireBookingConfirmation:'true',requirePublicationConfirmation:'true'})).status).toBe(200);
   await worker.dispose(); await start({second:Buffer.alloc(32,33).toString('base64')},'second');
   expect((await context(cookie)).structuredContent).toMatchObject({selectedGym:newYork,writeConfirmationPolicy:{bookingCreation:true}});
   const html = await (await worker.dispatchFetch(origin+'/aimharder',{headers:{cookie}})).text();
@@ -368,13 +369,13 @@ test('membership changes leave verified choices available so the owner can repai
   expect(retry).toContain('<input type="hidden" name="next" value="/aimharder">');
   const spanish = await (await worker.dispatchFetch(origin+'/aimharder',{headers:{cookie:`${cookie}; portal_lang=es`}})).text();
   expect(spanish).toContain('action="/portal/aimharder/settings"');
-  expect(spanish).toContain('Elige un box predeterminado');
-  expect(spanish).toContain('Estado: Falta el box predeterminado.');
+  expect(spanish).toContain('Elige un gimnasio');
+  expect(spanish).toContain('Vuelve a elegir tu gimnasio predeterminado');
   expect(JSON.stringify(await context(cookie))).toContain('GYM_NOT_ACCESSIBLE');
   const repair = await worker.dispatchFetch(origin+'/portal/aimharder/settings',{method:'POST',headers:{origin,cookie,'content-type':'application/x-www-form-urlencoded'},
     body:new URLSearchParams({defaultGym:'third-gym','zone:third-gym':'Europe/London','zone:new-gym':''}).toString(),redirect:'manual'});
-  expect(repair.status).toBe(303);
-  expect(repair.headers.get('location')).toBe('/aimharder');
+  expect(repair.status).toBe(200);
+  expect(await repair.text()).toContain('Settings saved');
   // The stored zone of the lost gym does not block the repair, and the portal ignores zone fields.
   expect((await context(cookie)).structuredContent).toMatchObject({selectedGym:{id:'third-gym',name:'Third membership',timeZone:'Europe/Madrid',timeZoneStatus:'assumed'}});
   // When the lost membership returns, its stored zone is still there.

@@ -55,7 +55,7 @@ Pages are server-rendered strings: `src/ui/components.ts` holds the components, 
    - A confirmation over a page passes the layer's options as `layer`. The shell renders the page beneath it inert and gives the layer the first focus, without script.
 2. Register its GET path in `portalPages` in `src/pages.ts`, with the area its error screen leads back to (`access` for signing in, `settings` for a signed-in page). Only registered paths are accepted as return paths for Language, Theme and the FAQ's Back button, and only registered paths answer a failure with «Something went wrong».
 3. A page rendered in answer to a form (`POST /portal/…`) passes `returnTo`: the GET page to retry from, with its query if it needs one, never a password or an email. Without it, Language and Theme go back to `/`.
-4. If the page loads a script, name it in `scripts`; pages where a password is typed or an AI app is authorized load none. Add the page to the CSP table in `tests/portal-ui.test.ts` and, if it is reachable without signing in, to the pages in `tests/portal-browser.test.ts`.
+4. If the page loads a script, name it in `scripts`; pages where a password is typed or an AI app is authorized load none. Add the page to the CSP table in `tests/portal-ui.test.ts` (pages that need a stored AimHarder connection are checked in `tests/aimharder-connection-pages.test.ts` instead) and, if it is reachable without signing in, to the pages in `tests/portal-browser.test.ts`.
 
 ## Optional completion telemetry
 

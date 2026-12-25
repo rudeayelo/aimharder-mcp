@@ -1,0 +1,96 @@
+// The production Worker with a real account store and a synthetic AimHarder,
+// for the AimHarder connection pages. Only AimHarder's login and identity
+// endpoints are answered; any other outbound request fails the test.
+import { readFile, readdir } from 'node:fs/promises';
+import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
+import { buildWorker } from '../build.mjs';
+import { initializeTestRecovery } from './recovery-fixture.js';
+
+export const origin = 'http://localhost:8813';
+export const portalPassword = 'synthetic-portal-password';
+
+export type Membership = { role: string; gym: string; centre_url: string; boid: number };
+export type SyntheticAccount = { id: number; password: string; gyms: Membership[] };
+
+/** A synthetic AimHarder: accounts by email, and switches for «not responding». */
+export class SyntheticAimHarder {
+  readonly accounts = new Map<string, SyntheticAccount>();
+  /** AimHarder answers every request with an error. */
+  down = false;
+  /** The next n identity requests fail, then AimHarder answers again. */
+  failNextIdentity = 0;
+  /** While set, identity requests wait for it. */
+  hold: Promise<void> | undefined;
+  /** Answers one AimHarder path («METHOD path») differently while set: a maintenance page, a refusal, another account. */
+  readonly overrides = new Map<string, () => Response>();
+  /** Every request AimHarder received, as «METHOD path». */
+  readonly calls: string[] = [];
+  readonly unexpected: string[] = [];
+  #sessions = new Map<string, string>();
+
+  /** AimHarder now wants another password: its open sessions end, as after a real password change. */
+  changePassword(email: string, password: string) {
+    this.accounts.get(email)!.password = password;
+    for (const [session, owner] of this.#sessions) if (owner === email) this.#sessions.delete(session);
+  }
+
+  async answer(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.origin !== 'https://login.aimharder.es' && url.origin !== 'https://aimharder.es') {
+      this.unexpected.push(`${request.method} ${url.origin}${url.pathname}`);
+      throw new Error('Unexpected outbound request');
+    }
+    this.calls.push(`${request.method} ${url.pathname}`);
+    if (this.down) return new Response('unavailable', { status: 503 });
+    const override = this.overrides.get(`${request.method} ${url.pathname}`);
+    if (override) return override();
+    if (url.pathname === '/api/login' && request.method === 'POST') {
+      const body = await request.json() as { username: string; password: string };
+      const account = this.accounts.get(body.username);
+      if (!account || account.password !== body.password) return Response.json({ data: { auth: { authOK: false } } });
+      const cookie = `synthetic-${account.id}-${crypto.randomUUID()}`;
+      this.#sessions.set(cookie, body.username);
+      return Response.json({ data: { userData: { id: account.id }, auth: { authOK: true } } }, { headers: { 'set-cookie': `amhrdrauth=${cookie}; Domain=.aimharder.es; Path=/; HttpOnly` } });
+    }
+    if (url.pathname === '/api/whoami' && request.method === 'GET') {
+      if (this.hold) await this.hold;
+      if (this.failNextIdentity > 0) { this.failNextIdentity--; return new Response('unavailable', { status: 503 }); }
+      const email = this.#sessions.get(request.headers.get('cookie')?.replace(/^amhrdrauth=/, '') ?? '');
+      const account = email && this.accounts.get(email);
+      if (!account) return Response.json({ data: [] });
+      return Response.json({ data: [{ id: account.id, roles: account.gyms }] });
+    }
+    this.unexpected.push(`${request.method} ${url.pathname}`);
+    throw new Error('Unexpected AimHarder request');
+  }
+}
+
+export type Portal = { worker: Miniflare; assetsDirectory: string; signIn(email: string): Promise<string>; dispose(): Promise<void> };
+
+/** Starts the Worker (with its Static Assets) and provisions the synthetic participants. */
+export async function startPortal(upstream: SyntheticAimHarder, name: string): Promise<Portal> {
+  const { assetsDirectory } = await buildWorker('tests/account-connection-fixture-worker.ts', `dist/${name}.js`);
+  const worker = new Miniflare(convertV4MiniflareOptions({
+    modules: true, scriptPath: `dist/${name}.js`, compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'],
+    assets: { directory: assetsDirectory, routerConfig: { has_user_worker: true } }, d1Databases: ['AUTH_DB', 'RECOVERY_DB'],
+    durableObjects: { ACCOUNT_CONNECTIONS: { className: 'AccountConnection', useSQLite: true } },
+    bindings: { RECOVERY_AUTHORITY_ID: 'synthetic-authority', BASE_URL: origin, AUTH_SECRET: 'synthetic-connection-pages-secret-long-enough',
+      VAULT_KEYS: JSON.stringify({ first: Buffer.alloc(32, 23).toString('base64') }), VAULT_ACTIVE_KEY_ID: 'first' },
+    outboundService: async request => new URL(request.url).origin === origin ? worker.dispatchFetch(request) : upstream.answer(request as unknown as Request),
+  }));
+  await worker.ready;
+  await initializeTestRecovery(worker);
+  const database = await worker.getD1Database('AUTH_DB');
+  for (const file of (await readdir('migrations')).filter(file => /^\d+.*\.sql$/.test(file)).sort())
+    await database.exec((await readFile(`migrations/${file}`, 'utf8')).replaceAll('\n', ' '));
+  if ((await worker.dispatchFetch(`${origin}/__fixture`)).status !== 200) throw new Error('Fixture not provisioned');
+  return {
+    worker, assetsDirectory,
+    async signIn(email) {
+      const response = await worker.dispatchFetch(`${origin}/api/auth/sign-in/email`, { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ email, password: portalPassword }) });
+      if (response.status !== 200) throw new Error(`Sign-in failed for ${email}`);
+      return response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+    },
+    dispose: () => worker.dispose(),
+  };
+}

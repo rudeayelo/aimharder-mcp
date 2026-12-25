@@ -10,7 +10,7 @@ import { account } from '../src/messages/account.js';
 import { escape } from '../src/ui/html.js';
 import { lucide, type IconName } from '../src/ui/icons.js';
 import {
-  actionRow, backLink, button, checkbox, copyBlock, detailRows, divider, faq, form, googleButton, guideStep, icon, iconButton,
+  actionRow, backLink, button, checkbox, copyBlock, detailRow, detailRows, divider, faq, form, googleButton, guideStep, icon, iconButton,
   layer, link, listRow, mark, message, pageHead, pageTitle, select, settingsGroup, stepIndicator, switchRow, tabBar, textField,
 } from '../src/ui/components.js';
 import { page } from '../src/ui/shell.js';
@@ -44,19 +44,24 @@ export function galleryPage(request: Request): Response {
       textField({ label: a.email, name: 'invalid', type: 'email', value: 'participant@example', error: a.incorrectTitle, id: 'gallery-invalid' }),
       textField({ label: apps.serverUrl, name: 'readonly', value: 'https://portal.example.invalid/mcp', readonly: true }),
     ].join(''))),
-    section('Select', select({ label: c.defaultGym, name: 'gym', helper: c.chooseGym, options: [{ value: '', label: c.chooseGym, selected: true, disabled: true }, { value: 'a', label: c.gym('Synthetic Box', '1001') }] })
-      + select({ label: c.defaultGym, name: 'gym-invalid', error: c.chooseGymToContinue, options: [{ value: 'a', label: c.gym('Synthetic Box', '1001'), selected: true }] })),
-    section('Switches and checkbox', `<div class="group-body">${switchRow({ label: c.confirmBooking, name: 'on', checked: true })}${switchRow({ label: c.confirmPublication, name: 'off', checked: false, description: c.preferencesNote })}${switchRow({ label: c.confirmBooking, name: 'disabled', checked: false, disabled: true })}</div>${checkbox({ label: acc.confirmDeletion, name: 'confirm' })}${checkbox({ label: acc.confirmDeletion, name: 'gallery-refused', required: true, error: acc.confirmDeletionRequired })}${checkbox({ label: acc.confirmDeletion, name: 'confirmed', checked: true })}`),
+    section('Select', select({ label: c.defaultGym, name: 'gym', helper: c.chooseGym, options: [{ value: '', label: c.chooseGym, selected: true, disabled: true }, { value: 'a', label: 'Synthetic Gym' }] })
+      + select({ label: c.defaultGym, name: 'gym-invalid', error: c.chooseGymToContinue, options: [{ value: 'a', label: 'Synthetic Gym', selected: true }] })),
+    section('Switches and checkbox', `<div class="group-body">${switchRow({ label: c.confirmBooking, name: 'on', checked: true })}${switchRow({ label: c.confirmPublication, name: 'off', checked: false, description: c.confirmationsNote })}${switchRow({ label: c.confirmBooking, name: 'disabled', checked: false, disabled: true })}</div>${checkbox({ label: acc.confirmDeletion, name: 'confirm' })}${checkbox({ label: acc.confirmDeletion, name: 'gallery-refused', required: true, error: acc.confirmDeletionRequired })}${checkbox({ label: acc.confirmDeletion, name: 'confirmed', checked: true })}`),
     section('Inline messages', [
       message({ tone: 'error', title: a.incorrectTitle, body: a.incorrectBody }),
       message({ tone: 'error', title: t.somethingWentWrong, bodyHtml: `<p>${escape(t.notCompletedSettings)}</p>${link(t.backToSettings, '/gallery')}` }),
       message({ tone: 'success', title: acc.passwordAdded }),
-      message({ tone: 'warning', body: c.membershipsChanged }),
-      message({ tone: 'info', body: c.preferencesNote }),
-      message({ tone: 'info', body: c.preferencesNote, banner: true }),
+      message({ tone: 'warning', title: c.gymAgainTitle, body: c.gymAgainBody }),
+      message({ tone: 'success', title: c.saved }),
+      message({ tone: 'info', body: c.confirmationsNote }),
+      message({ tone: 'info', body: c.confirmationsNote, banner: true }),
     ].join('')),
     section('List and action rows', `<div class="rows">${listRow({ title: a.accountAccess, description: acc.googleOnlyNote, href: '/gallery' })}${listRow({ title: a.connectClients, href: '/gallery' })}</div><div class="group-body">${actionRow({ title: 'ChatGPT', line: apps.connectedClients, leadingHtml: mark('chatgpt'), actionHtml: button({ label: apps.revoke, tone: 'secondary', compact: true }) })}${actionRow({ title: 'Hermes', leadingHtml: mark('hermes'), actionHtml: button({ label: t.connected, compact: true, success: true }) })}</div><div class="group-body">${actionRow({ title: acc.google, value: acc.notLinked, actionHtml: button({ label: acc.linkGoogle, tone: 'secondary', compact: true }) })}${actionRow({ title: acc.google, value: acc.onlyMethod })}${actionRow({ title: acc.password, actionHtml: button({ label: acc.changePassword, tone: 'secondary', compact: true, href: '/gallery' }) })}</div>`),
-    section('Settings group and detail rows', `${settingsGroup({ title: c.title, description: c.preferencesNote, content: `<div class="prose"><p>${escape(c.credentialsNote)}</p></div>` })}${settingsGroup({ title: c.title, icon: 'dumbbell', content: `<div class="prose"><p>${escape(c.credentialsNote)}</p></div>` })}${settingsGroup({ title: acc.deleteAccount, description: acc.deleteAccountBody, plain: true, content: `<div class="cluster cluster--end">${button({ label: acc.deleteAccount, tone: 'destructive' })}</div>` })}${detailRows([{ label: a.email, value: 'participant@example.invalid' }, { label: c.defaultGym, value: 'Synthetic Box' }])}`),
+    section('Settings group and detail rows', `${settingsGroup({ title: c.title, description: c.confirmationsNote, content: `<div class="prose"><p>${escape(c.aiAppsStay)}</p></div>` })}${settingsGroup({ title: c.title, icon: 'dumbbell', content: `<div class="prose"><p>${escape(c.aiAppsStay)}</p></div>` })}${settingsGroup({ title: acc.deleteAccount, description: acc.deleteAccountBody, plain: true, content: `<div class="cluster cluster--end">${button({ label: acc.deleteAccount, tone: 'destructive' })}</div>` })}${detailRows([{ label: a.email, value: 'participant@example.invalid' }, { label: c.defaultGym, value: 'Synthetic Gym' }])}`),
+    // A detail row and a field inside one group, as on the AimHarder connection page.
+    section('Detail row and field in a group', settingsGroup({ title: c.account, content: `${detailRow(c.email, 'participant@example.invalid')}${select({ label: c.defaultGym, name: 'gym-in-group', helper: c.defaultGymHelper, options: [{ value: 'a', label: 'Synthetic Gym', selected: true }] })}` })),
+    // A settings form: sections spaced like the page, its action at the end; while it saves, the pressed button shows Loading (pending.js).
+    section('Settings form', form('/gallery', `${settingsGroup({ title: c.confirmations, description: c.confirmationsNote, content: switchRow({ label: c.confirmBooking, name: 'form-on', checked: true }) })}<div class="cluster cluster--end">${button({ label: c.save })}</div><div class="cluster cluster--end">${button({ label: c.save, busy: true })}</div>`, { className: 'form form--sections', pending: true })),
     section('Tab bar (desktop breakpoint up)', `${tabBar('aimharder', locale)}${tabBar('ai-apps', locale, { administration: true })}`),
     // A section's own page: the tab bar from the breakpoint up; below it, Back to Settings and the title (shown here as a paragraph, the page has one h1).
     section('Settings section header', `${tabBar('account', locale)}${backLink('/gallery', locale, t.settings, 'back back--narrow')}<p class="page-title page-title--section">${escape(acc.account)}</p>`),
@@ -75,5 +80,5 @@ export function galleryPage(request: Request): Response {
     section('Icons', row((Object.keys(lucide) as IconName[]).map(name => `<span title="${name}">${icon(name)}</span>`).join(''))),
     section('Client marks', row(`${mark('chatgpt')}${mark('hermes')}${mark('google')}`)),
   ].join('');
-  return page(request, { title: 'Component gallery', layout: 'settings', body, scripts: ['copy.js'] });
+  return page(request, { title: 'Component gallery', layout: 'settings', body, scripts: ['copy.js', 'pending.js'] });
 }
