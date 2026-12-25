@@ -73,6 +73,8 @@ export async function handlePortal(request: Request, env: HostedEnvironment, aut
     const field = (key: string) => typeof form.get(key) === 'string' ? String(form.get(key)) : '';
     const headers = new Headers({ 'content-type': 'application/json', origin: new URL(env.BASE_URL).origin });
     if (request.headers.has('cookie')) headers.set('cookie', request.headers.get('cookie')!);
+    // The emails these forms send are written in the reader's portal language.
+    if (request.headers.has('accept-language')) headers.set('accept-language', request.headers.get('accept-language')!);
     let path: string;
     let body: object;
     let success: Response;

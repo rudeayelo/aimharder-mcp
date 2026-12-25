@@ -1588,3 +1588,24 @@ The hosted portal now has one shell, server-rendered components, Figma tokens as
 
 - Screenshots against the Figma frames were compared by eye; they are review evidence, not a pixel test.
 - The deployed Worker still serves the previous portal until an operator deploys this build with its assets directory.
+
+## Branded emails (#171, 2026-12-25)
+
+Invitation, verification and recovery emails now go out as HTML and plain text, in English or Spanish, with the Round 9 layout. See [branded HTML emails](adr/2026-12-25-branded-html-emails.md). Nothing was deployed and no email was sent; there was no request to Resend, Google, AimHarder or a production host.
+
+### Local evidence
+
+- `hosted/tests/portal.test.ts`, at the Worker boundary with the Resend request captured: an administrator whose portal is in Spanish invites through the portal form and the invitation is Spanish; the invitee signs up from a Spanish browser (`Accept-Language`, no saved language) and the verification is Spanish, and its link verifies; a recovery asked from a portal set to Spanish is Spanish. For each, the plain text starts with the subject, has the link alone on its line and the lifetime after it, carries the support address and the brand line, and has no line over 54 characters besides the link; the HTML has `lang`, the title, the exact link (escaped) in the button and the fallback, a `mailto:` support link, and two logo images with `alt` = brand name and content-hashed `src`/`srcset` under `BASE_URL/assets/email/`; it has no `<script>`, `@import`, `@font-face` or `url(`, and every `href`/`src` is the link, an email asset or `mailto:`. Against the previous sender the test failed on the Spanish subject; with the portal no longer forwarding `Accept-Language`, it failed with an English verification.
+- The same file covers the recovery link. A recovery from the portal shows `BASE_URL/reset-password?token=…` in the plain text and the fallback, while the button keeps the library's `/api/auth/reset-password/<token>?callbackURL=…`. Following the plain-text link, the page and its form set the new password and the reader signs in with it. The same link again, and a fresh link whose token has expired, fail and leave the password as it was. A request with another callback keeps the library link in the plain text. With the short link removed, this test and the earlier recovery test failed. `hosted/tests/google.test.ts` follows the same plain-text link.
+- The same file sends a verification for a 254-character address, the longest real link because the signed token carries the address. It is delivered under the unchanged 16 KiB bound and its link verifies; the request measured 9,383 bytes on a local origin (invitation 7,649). With the bound lowered to 9,000 bytes the test failed with 503, and only this test.
+- `hosted/tests/brand.test.ts` now checks, under the real and a substitute brand, each email's plain-text footer (support address, name and domain), the HTML footer, the support link and both logo `alt` texts, instead of the old plain-text sign-off.
+- `hosted/tests/portal-browser.test.ts` renders the three emails as sent (`/gallery/email/…`, a development route) in the system Chromium at 600 and 390 px, Light, Dark (`prefers-color-scheme`) and with images blocked, in English and Spanish (36 renders). Each stays within the window width, with the 72-character invitation token and a verification link of 352 characters; the visible logo is the light plate, or the dark logo in Dark, loaded, with `alt` = brand name; with images blocked no image loads; text meets WCAG AA contrast. With the fallback link's wrapping rule removed, the 390 verification render widened to 489 px and the test failed.
+- All six plain texts were compared line by line with the approved copy (`138-notes/emails.md` §4) and match.
+- The 36 renders were compared by eye with the Round 9 frames: the layout, spacing, colors and logo position match. The text is in the fallback font stack, because Geist is not installed in the test Chromium, as the design anticipates.
+- `wrangler deploy --dry-run` with a copy of `hosted/wrangler.test.example.jsonc` (absolute paths, placeholder account) read 16 files from the assets directory, the four email logos included.
+- On the final code: root `pnpm typecheck`, `pnpm test` (21 files, 578 tests), `pnpm build` and `pnpm test:package` passed. Hosted `pnpm typecheck` and `pnpm build` passed. The CI command `pnpm exec vitest run --no-file-parallelism --testTimeout=30000`, run inside `unshare -rn` with loopback up, passed 24 files, 273 tests and 1 skipped (the opt-in screenshot run), after rebasing on `main`.
+
+### Not verified here
+
+- Rendering in real clients (Gmail, Outlook, Apple Mail), including forced dark inversion, waits for a deployment the maintainer approves.
+- The support address shown in every email receives no mail until [#116](https://github.com/rudeayelo/aimharder-mcp/issues/116).

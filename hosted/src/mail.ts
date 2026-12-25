@@ -1,11 +1,18 @@
 import type { HostedEnvironment } from './auth.js';
-import { brand } from './brand.js';
+import { renderEmail, type EmailKind } from './email.js';
+import type { Locale } from './ui/i18n.js';
 
 export type PortalMail = {
-  kind: 'invitation' | 'verification' | 'recovery';
+  kind: EmailKind;
   to: string;
   url: string;
+  /** The link shown in the fallback and the plain text, when it differs from the button's. */
+  shownUrl?: string;
+  /** The portal language of whoever asked for it: the administrator for an invitation, the person for verification and recovery. */
+  locale: Locale;
 };
+/** The most a request to the provider may weigh, HTML, plain text and the longest real link included. */
+const maxMailRequestBytes = 16_384;
 export function mailConfigured(env: HostedEnvironment): boolean {
   return Boolean(env.RESEND_API_KEY?.trim() && !/[\r\n]/.test(env.RESEND_API_KEY) &&
     env.MAIL_FROM?.trim() && !/[\r\n]/.test(env.MAIL_FROM));
@@ -13,15 +20,10 @@ export function mailConfigured(env: HostedEnvironment): boolean {
 /** Only this external boundary is substituted by the local harness. Never log requests/responses. */
 export async function sendPortalMail(env: HostedEnvironment, message: PortalMail): Promise<void> {
   if (!mailConfigured(env)) throw new Error('Email delivery unavailable');
-  const subject = {
-    invitation: `Your ${brand.name} invitation`,
-    verification: `Verify your email for ${brand.name}`,
-    recovery: `Reset your ${brand.name} password`,
-  }[message.kind];
   try {
-    const body = JSON.stringify({ from: env.MAIL_FROM!, to: [message.to], subject,
-      text: `${subject}\n\n${message.url}\n\nThis link expires. If you did not request it, you can ignore this message.\n\n${brand.name}` });
-    if (new TextEncoder().encode(body).byteLength > 16_384) throw new Error('Email delivery unavailable');
+    const { subject, html, text } = renderEmail(message.kind, message.locale, message.url, env.BASE_URL, message.shownUrl);
+    const body = JSON.stringify({ from: env.MAIL_FROM!, to: [message.to], subject, html, text });
+    if (new TextEncoder().encode(body).byteLength > maxMailRequestBytes) throw new Error('Email delivery unavailable');
     const response = await fetch('https://api.resend.com/emails', {
       method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(10_000),
       headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' }, body,

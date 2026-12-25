@@ -208,9 +208,9 @@ async function restoreFixture(snapshot:Awaited<ReturnType<typeof backupFixture>>
 async function freshB(email='other@example.invalid'){
  const reset=await post('/api/auth/request-password-reset',{email,redirectTo:origin+'/reset-password'});expect(reset.status).toBe(200);
  const recovery=new URL(mail.findLast(m=>m.to[0]===email)!.text.match(/http[^\s]+/)![0]!);
- // Maintained mail links route to the form with the token in its redirect.
- const redirect=await worker.dispatchFetch(recovery.href,{redirect:'manual'});const location=new URL(redirect.headers.get('location')!,origin);
- expect((await post('/api/auth/reset-password',{token:location.searchParams.get('token'),newPassword:'synthetic-new-portal-password'})).status).toBe(200);
+ // The plain-text link of a portal recovery is the reset page with its token.
+ expect(recovery.pathname).toBe('/reset-password');
+ expect((await post('/api/auth/reset-password',{token:recovery.searchParams.get('token'),newPassword:'synthetic-new-portal-password'})).status).toBe(200);
  const signed=await post('/api/auth/sign-in/email',{email,password:'synthetic-new-portal-password'});expect(signed.status).toBe(200);
  return signed.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');
 }

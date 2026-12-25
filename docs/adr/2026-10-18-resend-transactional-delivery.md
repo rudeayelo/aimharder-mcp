@@ -6,6 +6,8 @@ Superseded in part, 2026-11-24: the support address `support@ahmcp.link` is supe
 
 Retired host note (2026-11-25): `ahmcp.link` in this record is the retired host, kept as it was observed or decided at the time. The service moves to `askharder.com`, with the isolated test environment at `pilot-test.askharder.com`, in [#142](https://github.com/rudeayelo/aimharder-mcp/issues/142). There is no redirect, and the old hosts are removed once the switch is verified. The decision is unchanged; see the [host switch amendment](2026-11-24-provisional-product-name-and-domain.md#amendment-host-switch-to-askhardercom). The sending domain becomes `askharder.com` with sender `noreply@askharder.com`, verified the same way.
 
+Amended in part, 2026-12-25: each message now carries an HTML part next to the plain text, in the language of whoever asked for it, within the same 16 KiB request; see [branded HTML emails](2026-12-25-branded-html-emails.md). The delivery rules below are unchanged.
+
 ## Context
 
 The authenticated Cloudflare dashboard established Workers Free as the current plan. Native Email Sending requires Paid, while the user excludes purchases and plan changes. The owner then supplied an existing Resend token through 1Password. Admission, maintained Better Auth password hashing, verified-email policy and generic recovery must remain unchanged.

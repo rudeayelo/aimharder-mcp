@@ -74,7 +74,7 @@ function brandSwap(brandModule?: string): Plugin[] {
 }
 const fixtureModule = fileURLToPath(new URL('./brand-fixture.ts', import.meta.url));
 
-type Mail = { to: string; subject: string; text: string };
+type Mail = { to: string; subject: string; text: string; html: string };
 type Surfaces = { pages: Record<string, string>; stylesheet: string; server: unknown; resourceLabel: string | undefined; mail: Mail[] };
 
 /** Every color value of a brand, nested depth stops included. */
@@ -94,8 +94,8 @@ async function renderSurfaces(variant: string, brandModule?: string): Promise<Su
     outboundService: async request => {
       if (new URL(request.url).origin === origin) return worker.dispatchFetch(request);
       if (request.url === 'https://api.resend.com/emails') {
-        const message = await request.json() as { to: string[]; subject: string; text: string };
-        mail.push({ to: message.to[0]!, subject: message.subject, text: message.text });
+        const message = await request.json() as { to: string[]; subject: string; text: string; html: string };
+        mail.push({ to: message.to[0]!, subject: message.subject, text: message.text, html: message.html });
         return Response.json({ id: 'synthetic-message' });
       }
       throw new Error('Unexpected external request');
@@ -223,7 +223,10 @@ function expectBranded(surfaces: Surfaces, b: Brand, other: Brand) {
     ['recovery', recovery, `Reset your ${b.name} password`]] as const) {
     expect(message, `${kind} email`).toBeDefined();
     expect(message!.subject, `${kind} email subject`).toBe(subject);
-    expect(message!.text.trim().split('\n').at(-1), `${kind} email body sign-off`).toBe(b.name);
+    expect(message!.text, `${kind} email text footer`).toContain(`Questions? Write to ${b.supportEmail}\n\n${b.name} · ${b.domain}\n`);
+    expect(message!.html, `${kind} email footer`).toContain(`${b.name}</span> · ${b.domain}`);
+    expect(message!.html, `${kind} email support link`).toContain(`<a class="link" href="mailto:${b.supportEmail}"`);
+    expect(message!.html.match(/alt="[^"]*"/g), `${kind} email logo alt`).toEqual([`alt="${b.name}"`, `alt="${b.name}"`]);
   }
   const everything = JSON.stringify(surfaces);
   expect(everything).not.toContain(other.name);

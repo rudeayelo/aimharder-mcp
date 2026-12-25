@@ -4,6 +4,8 @@ Status: accepted on 2026-11-24 by the maintainer as decisions 3 and 5 of the [#9
 
 Retired host note (2026-11-25): `ahmcp.link` in the status above and the context and consequences below is the retired host, kept as it was decided at the time; the [host switch amendment](#amendment-host-switch-to-askhardercom) records the move.
 
+Email logo note (2026-12-25): the invitation, verification and recovery emails show the logo as two PNG images, which cannot read `brand.ts`. A rebrand also exports them again; see [branded HTML emails](2026-12-25-branded-html-emails.md).
+
 ## Context
 
 The service has appeared under several names: AimHarder MCP in the hosted ADRs and implementation tickets, AimHarder Connect and AIHarder during design iteration 1, and both `ahmcp.link` and `aiharder.link` as its domain. Users see the name on the website, in emails, in the MCP server display name and on the OAuth consent screen, so inconsistency undermines trust in an invitation link.

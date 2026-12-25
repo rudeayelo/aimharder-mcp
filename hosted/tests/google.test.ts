@@ -173,8 +173,7 @@ test('a Google-created participant explicitly adds a password after fresh Google
   const googleAgain = await finishGoogle(await startGoogle(), email);
   expect((await identity(cookies(googleAgain)))?.user).toMatchObject({ id: before!.user.id, name: 'My portal configuration' });
   expect((await post('/api/auth/request-password-reset', { email, redirectTo: origin + '/reset-password' })).status).toBe(200);
-  const recovery = await worker.dispatchFetch(messageUrl(email, `Reset your ${brand.name} password`), { redirect: 'manual' });
-  const resetToken = new URL(recovery.headers.get('location')!).searchParams.get('token')!;
+  const resetToken = new URL(messageUrl(email, `Reset your ${brand.name} password`)).searchParams.get('token')!;
   expect((await post('/api/auth/reset-password', { token: resetToken, newPassword: 'synthetic-recovered-password' })).status).toBe(200);
   const recovered = await post('/api/auth/sign-in/email', { email, password: 'synthetic-recovered-password' });
   expect((await identity(cookies(recovered)))?.user.id).toBe(before!.user.id);

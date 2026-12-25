@@ -1,5 +1,6 @@
 // The portal in a real Chromium: text contrast in Light and Dark, a visible
-// focus indicator on every focusable element, and 200% text on a small phone.
+// focus indicator on every focusable element, and 200% text on a small phone;
+// and the three emails at email widths, Light, Dark and with images blocked.
 // Chromium's requests are answered by the local Worker runtime (no port).
 // With PORTAL_SCREENSHOTS=<directory> it also saves the review screenshots.
 import { existsSync } from 'node:fs';
@@ -9,6 +10,7 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core';
 import { buildWorker } from '../build.mjs';
 import { initializeTestRecovery } from './recovery-fixture.js';
+import { brand } from '../src/brand.js';
 
 const origin = 'http://localhost:8787';
 const shots = process.env.PORTAL_SCREENSHOTS;
@@ -185,6 +187,36 @@ test('200% text on a 320px phone keeps every page readable: no sideways scrollin
     await context.close();
   }
 }, 120_000);
+
+test('the three emails keep their width and contrast at 600 and 390, Light and Dark, English and Spanish, and with images blocked', async () => {
+  for (const kind of ['invitation', 'verification', 'recovery'] as const) for (const locale of ['en', 'es'] as const)
+    for (const width of [600, 390]) for (const scheme of ['light', 'dark', 'blocked'] as const) {
+      const name = `email-${kind}-${width}-${locale}-${scheme}`;
+      // Email clients show the email at their own width; dark is the reader's system setting.
+      const context = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: scheme === 'dark' ? 'dark' : 'light' });
+      await context.route('**/*', async route => {
+        if (scheme === 'blocked' && route.request().resourceType() === 'image') return route.abort();
+        const response = await worker.dispatchFetch(route.request().url());
+        await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) });
+      });
+      const page = await context.newPage();
+      expect((await page.goto(`${origin}/gallery/email/${kind}/${locale}`))?.ok(), name).toBe(true);
+      await page.waitForLoadState('load');
+      const result = await page.evaluate(() => {
+        const visible = [...document.images].filter(image => image.getClientRects().length);
+        return {
+          scrollWidth: document.documentElement.scrollWidth,
+          logos: visible.map(image => ({ variant: image.className, alt: image.alt, loaded: image.complete && image.naturalWidth > 0 })),
+        };
+      });
+      // A 72-character token wraps inside the link: the email never gets wider than the window.
+      expect(result.scrollWidth, name).toBeLessThanOrEqual(width);
+      expect(result.logos, name).toEqual([{ variant: scheme === 'dark' ? 'logo-dark' : 'logo-light', alt: brand.name, loaded: scheme !== 'blocked' }]);
+      expect(await lowContrast(page), name).toEqual([]);
+      if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
+      await context.close();
+    }
+}, 300_000);
 
 test.runIf(Boolean(shots))('review screenshots', async () => {
   for (const [name, path, options] of [
