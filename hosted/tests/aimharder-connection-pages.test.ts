@@ -28,7 +28,7 @@ const csp = (script: boolean) => `default-src 'none'; style-src 'self'; font-src
 
 /** Connects the participant's AimHarder account from the Settings form. */
 async function connectAs(username = email, secret = password) {
-  const response = await submit('/portal/aimharder', { destination: '/aimharder', username, password: secret });
+  const response = await submit('/portal/aimharder', { participant: 'portal-fixture', username, password: secret });
   expect(response.status).toBe(303);
 }
 
@@ -52,12 +52,12 @@ test('connecting from Settings tells each failure apart, keeps only the email, a
   const notConnected = await notConnectedPage.text();
   expect(notConnected).toContain('Your AI apps stay authorized.');
   expect(notConnected).toContain('action="/portal/aimharder"');
-  expect(notConnected).toContain('<input type="hidden" name="destination" value="/aimharder">');
+  expect(notConnected).toContain('<input type="hidden" name="participant" value="portal-fixture">');
   expect(notConnected).not.toContain('<script');
   // Sub-pages need a connection.
   for (const path of ['/aimharder/password', '/aimharder/replace', '/aimharder/disconnect']) expect((await get(path)).headers.get('location'), path).toBe('/aimharder');
 
-  const connect = (fields: Record<string, string>) => submit('/portal/aimharder', { destination: '/aimharder', ...fields });
+  const connect = (fields: Record<string, string>) => submit('/portal/aimharder', { participant: 'portal-fixture', ...fields });
   // D4a: AimHarder rejects the email and password; the field says so.
   const rejected = await connect({ username: email, password: 'synthetic-wrong-password-canary' });
   expect(rejected.status).toBe(503);
@@ -273,7 +273,7 @@ test('answers AimHarder did not reject never blame the password, and an unreadab
   const refused = () => new Response('', { status: 429 });
   const otherAccount = () => Response.json({ data: [{ id: 9999, roles: gyms }] });
   const blamesPassword = (html: string) => /didn’t accept|did not accept/.test(html);
-  const connect = () => submit('/portal/aimharder', { destination: '/aimharder', username: email, password });
+  const connect = () => submit('/portal/aimharder', { participant: 'portal-fixture', username: email, password });
 
   // Connect (D4): too many requests and a different account behind the session are not a rejected password.
   for (const [path, answer] of [['POST /api/login', refused], ['GET /api/whoami', otherAccount]] as const) {

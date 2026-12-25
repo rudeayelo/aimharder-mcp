@@ -137,8 +137,9 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
 .button[aria-busy=true] { cursor: progress; transform: none; }
 .button[aria-busy=true] .button-label { opacity: 0; }
 .button[aria-busy=true] .spinner { position: absolute; inset: 0; margin: auto; }
+/* Button State=Success (D1 success): solid green with the check, flat, in the action text color (white in Light, dark in Dark). */
 .button--success, .button--success:hover {
-  color: var(--color-text-success); background: var(--color-status-success-bg); border-color: var(--color-border-success); box-shadow: none;
+  color: var(--color-action-primary-text); background: var(--color-text-success); border-color: transparent; box-shadow: none;
 }
 .button-label { display: inline-flex; align-items: center; gap: var(--space-2); }
 /* Google's button keeps the light secondary look in every theme (.theme-light pins the Light color roles). */
@@ -184,6 +185,8 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
 /* An invalid field keeps its error border and still shows where focus is. */
 .field-input[aria-invalid=true]:focus-visible { box-shadow: var(--shadow-focus-ring), inset 0 0 0 var(--border-width-default) var(--color-border-error); }
 .field-input[readonly] { background: var(--color-disabled-bg); }
+/* D1 success keeps the fields as they were filled: read-only, but not drawn as disabled. */
+.form--settled .field-input[readonly] { background: var(--color-surface-raised); }
 .field-helper { font: var(--text-body-s); letter-spacing: var(--text-body-s-tracking); color: var(--color-text-secondary); }
 .field-error { display: flex; gap: var(--space-1); font: var(--text-body-s); color: var(--color-text-error); }
 .select { position: relative; display: flex; }

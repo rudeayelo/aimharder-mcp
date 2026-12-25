@@ -77,7 +77,7 @@ async function firstSignIn() {
 }
 const connected = (username = email) => async () => {
   await firstSignIn();
-  expect((await post('/portal/aimharder', { destination: '/setup/connected', step: '1/2', username, password })).status).toBe(303);
+  expect((await post('/portal/aimharder', { participant: 'portal-fixture', setup: 'connect', username, password })).status).toBe(303);
 };
 /** Connected and ChatGPT authorized; returns the celebration cookie the consent answer set. */
 async function authorized(): Promise<string> {
@@ -98,6 +98,13 @@ const states: State[] = [
   // The index is the mobile Settings page; a wide screen opens the AimHarder tab instead.
   { name: 'settings-index', path: '/', prepare: async () => { await authorized(); }, width: 375 },
   { name: 'settings-index-attention', path: '/', prepare: async () => { await firstSignIn(); await allowApp(portal, new App(chatgpt.id, chatgpt.callback), cookie); }, width: 375 },
+  { name: 'settings-index-sign-in-rejected', path: '/', width: 375, prepare: async () => {
+    await authorized();
+    // AimHarder rejects the stored password the next time it is used.
+    upstream.changePassword(email, 'synthetic-changed-password-canary');
+    await workerFetch(portal)(origin + '/aimharder', { headers: { cookie } });
+  } },
+  { name: 'f5-apps-waiting', path: '/aimharder', prepare: async () => { await firstSignIn(); await allowApp(portal, new App(chatgpt.id, chatgpt.callback), cookie); } },
   { name: 'd15-celebration', path: '/', prepare: authorized },
 ];
 
@@ -128,6 +135,12 @@ async function open(path: string, options: Options = {}): Promise<Opened> {
     ...pairs.split('; ').map(pair => { const [name, ...value] = pair.split('='); return { name: name!, value: value.join('=') }; }),
   ].map(entry => ({ ...entry, url: origin })));
   await context.addInitScript(() => {
+    // When WebGL draws: the celebration test reads the Kettle's motion from it.
+    const draws: number[] = ((window as unknown as { draws: number[] }).draws = []);
+    for (const kind of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced'] as const) {
+      const original = WebGL2RenderingContext.prototype[kind] as (...args: unknown[]) => void;
+      (WebGL2RenderingContext.prototype as unknown as Record<string, unknown>)[kind] = function (this: WebGL2RenderingContext, ...args: unknown[]) { draws.push(performance.now()); return original.apply(this, args); };
+    }
     const seen: string[] = ((window as unknown as { violations: string[] }).violations = []);
     addEventListener('securitypolicyviolation', event => seen.push(`${event.violatedDirective} ${event.blockedURI}`));
   });
@@ -172,17 +185,24 @@ test('D1 moves on to the next step by itself without a script, and Back neither 
   await context.close();
 }, 60_000);
 
-test('the celebration plays the Kettle once without a CSP violation, and Done leads to Settings', async () => {
+test('the celebration plays the Kettle once and it comes back to rest, without a CSP violation, and Done leads to Settings', async () => {
   const celebration = states.find(state => state.name === 'd15-celebration')!;
   const { page, context, downloaded, violations } = await openState(celebration);
   await page.waitForFunction(() => {
     const stage = document.querySelector('.kettle-stage');
     return stage?.querySelector('canvas') && [...stage.querySelectorAll('img')].every(image => getComputedStyle(image).visibility === 'hidden');
   }, undefined, { timeout: 30_000 });
-  if (shots) {
-    await page.waitForTimeout(400);
-    await page.screenshot({ path: `${shots}/d15-kettle-playing-desktop-en.png` });
-  }
+  // The Kettle moves and comes back to rest. The module draws only when the pose changes, so its
+  // draws over time are the motion: tilted-spin is 24 exposures at 12 fps, about 2 s, then stillness.
+  await page.waitForFunction(() => {
+    const draws = (window as unknown as { draws: number[] }).draws;
+    return draws.length > 0 && performance.now() - draws.at(-1)! > 1_500;
+  }, undefined, { timeout: 30_000, polling: 250 });
+  const draws = await page.evaluate(() => (window as unknown as { draws: number[] }).draws);
+  const exposures = new Set(draws.map(time => Math.round(time / 40))).size;
+  expect(exposures, 'separate moments the Kettle was drawn').toBeGreaterThanOrEqual(12);
+  expect(draws.at(-1)! - draws[0]!, 'how long it moved, ms').toBeGreaterThan(1_200);
+  if (shots) await page.screenshot({ path: `${shots}/d15-kettle-at-rest-desktop-en.png` });
   expect(await violations()).toEqual([]);
   // What the page downloads (uncompressed), for the delivery report.
   if (shots) await writeFile(`${shots}/d15-downloads.json`, JSON.stringify({ total: [...downloaded.values()].reduce((sum, bytes) => sum + bytes, 0), ...Object.fromEntries(downloaded) }, null, 2));

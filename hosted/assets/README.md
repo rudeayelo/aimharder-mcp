@@ -19,7 +19,7 @@ Page scripts are listed by the pages that load them (`scripts` in `src/ui/shell.
 | `settings-wide.js` | On a wide screen (48rem and up), replaces the Settings index with its AimHarder connection tab before drawing; loaded without `defer` | The Settings index (`/`) |
 | `celebration.js` | Hands the celebration's poster to the Kettle module, which plays `tilted-spin` once; skipped under reduced motion. Built from `../browser/celebration.js` with `../../kettle/src` and three.js, not copied from here | The Settings index while it shows the celebration; its CSP also adds `connect-src 'self'` for the body |
 
-The celebration also publishes two files from `design/assets/kettle/` under `/assets/kettle/`: `kettle-body-32k.sog` (the Kettle's body) and `kettle-poster-celebration.png` (its still, shown before and instead of the animation); see [design/assets/kettle](../../design/assets/kettle/README.md) for their sources.
+The celebration also publishes two files from `design/assets/kettle/` under `/assets/kettle/`: `kettle-body-32k.sog` (the Kettle's body) and `kettle-poster-celebration.webp` (its still, shown before and instead of the animation); see [design/assets/kettle](../../design/assets/kettle/README.md) for their sources. three.js, bundled into `celebration.js`, is MIT-licensed: the build publishes its `LICENSE` as `licenses/three.<hash>.txt`, and the bundle's first line names that address.
 
 The Latin subset (U+0000–00FF and common punctuation) covers English and Spanish. The license files are published with the fonts.
 

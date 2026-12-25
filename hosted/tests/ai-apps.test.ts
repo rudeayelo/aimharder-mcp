@@ -67,7 +67,7 @@ afterAll(async () => { await portal?.dispose(); });
 afterEach(() => { expect(upstream.unexpected.splice(0)).toEqual([]); });
 
 test('a participant chooses an app, follows its guide, allows two apps and revokes one without touching the other, the portal account or the AimHarder connection', async () => {
-  expect((await submit('/portal/aimharder', { destination: '/aimharder', username: 'ana.synthetic@example.invalid', password: 'synthetic-aimharder-password' })).status).toBe(303);
+  expect((await submit('/portal/aimharder', { participant: 'portal-fixture', username: 'ana.synthetic@example.invalid', password: 'synthetic-aimharder-password' })).status).toBe(303);
 
   // E13 empty, then D5 and the two guides, with this deployment's address.
   const empty = await (await get('/connections')).text();

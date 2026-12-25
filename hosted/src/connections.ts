@@ -23,6 +23,7 @@ import { page, readBy, somethingWentWrong } from './ui/shell.js';
 import { preferencesOf } from './ui/preferences.js';
 import { portalDate } from './ui/i18n.js';
 import { consentSignIn } from './portal.js';
+import { celebrationCookieHeader } from './celebration-cookie.js';
 
 /** The pages that answer without a session: an authorization request can end before sign-in. */
 const unavailablePath = '/consent/unavailable';
@@ -88,25 +89,15 @@ async function authorizedApps(env: HostedEnvironment, userId: string): Promise<A
   return rows.results;
 }
 
-/**
- * The celebration cookie: left by the consent response when a person
- * authorizes their first app, read and cleared by the Settings index. It
- * says only «show it» and lives a short time; the app's name comes from the
- * person's own authorizations, so a forged cookie shows at most this layer.
- */
-const celebrationCookie = 'portal_celebration';
-const celebrationSeconds = 30 * 60;
-export function celebrationCookieHeader(request: Request, show: boolean): string {
-  const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : '';
-  return `${celebrationCookie}=${show ? '1' : ''}; Path=/; Max-Age=${show ? celebrationSeconds : 0}; SameSite=Lax; HttpOnly${secure}`;
+/** Whether this participant has an AI app authorized now. */
+export async function hasAuthorizedApps(env: HostedEnvironment, userId: string): Promise<boolean> {
+  return (await authorizedApps(env, userId)).length > 0;
 }
-export const celebrating = (request: Request) => (request.headers.get('cookie') ?? '').split(';').some(part => part.trim() === `${celebrationCookie}=1`);
 
-/** The name of the app this participant authorized last, among the ones still authorized: the celebration names it. */
-export async function latestAuthorizedApp(env: HostedEnvironment, userId: string): Promise<string | null> {
-  const apps = await authorizedApps(env, userId);
-  const latest = apps.reduce<Authorized | null>((found, app) => !found || (dateOf(app.authorizedAt)?.getTime() ?? 0) > (dateOf(found.authorizedAt)?.getTime() ?? 0) ? app : found, null);
-  return latest?.name.trim() || null;
+/** The name of `clientId` when it is among this participant's current authorizations: the celebration names it. */
+export async function authorizedAppName(env: HostedEnvironment, userId: string, clientId: string): Promise<string | null> {
+  const app = (await authorizedApps(env, userId)).find(found => found.clientId === clientId);
+  return app?.name.trim() || null;
 }
 
 function dateOf(value: unknown): Date | null {
@@ -242,11 +233,14 @@ export async function handleConnections(request: Request, env: HostedEnvironment
     const client = await registeredCallbacks(env, query.get('client_id') ?? '');
     if (!callback || !client || !registeredApp(client.callbacks, `${callback.origin}${callback.pathname}`)) return seeOther(unavailablePath);
     const leave = seeOther(callback.href);
-    // The first app this person allows: Settings celebrates it once (D15). The grant
-    // ledger keeps a row for every app ever authorized, revoked ones included.
-    if (form.get('accept') === 'true' && callback.searchParams.has('code')
-      && !await env.AUTH_DB.prepare('SELECT 1 FROM portal_mcp_grant WHERE userId=? LIMIT 1').bind(session.user.id).first())
-      leave.headers.append('set-cookie', celebrationCookieHeader(request, true));
+    // The first app this person allows, with AimHarder connected: Settings celebrates it once (D15).
+    // The grant ledger gets a row when an app first exchanges its code and keeps it when the app
+    // is revoked, so no row means no app was ever authorized.
+    const clientId = query.get('client_id') ?? '';
+    if (form.get('accept') === 'true' && callback.searchParams.has('code') && await env.AUTH_DB.prepare(`SELECT
+        NOT EXISTS (SELECT 1 FROM portal_mcp_grant WHERE userId=?1) AND EXISTS (SELECT 1 FROM portal_aimharder_connection WHERE userId=?1) AS first`)
+      .bind(session.user.id).first<number>('first'))
+      leave.headers.append('set-cookie', celebrationCookieHeader(request, clientId));
     return leave;
   }
 

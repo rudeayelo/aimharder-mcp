@@ -16,7 +16,7 @@ pnpm typecheck
 pnpm test           # clip data, module boundaries and Chromium checks
 pnpm record <dir> [clip-id ...] [--camera front,three-quarter] [--size 480]
 pnpm poster         # re-renders design/assets/kettle/kettle-poster-front.png
-pnpm poster 720 960 celebration  # [width] [height] [camera]: writes kettle-poster-celebration.png
+pnpm poster 720 960 celebration  # [width] [height] [camera]: writes kettle-poster-celebration.png (the portal publishes it as WebP)
 ```
 
 `pnpm lab --host` listens on every interface, so the lab is reachable at `http://<machine>.<tailnet>.ts.net:5174/`. Use `--port <n>` to change the port. The Chromium checks and `pnpm record` use the first system Chromium or Chrome they find; set `KETTLE_CHROMIUM` to choose one. `pnpm record` needs `ffmpeg` and writes one MP4 and one GIF per clip and camera, stepping exposure by exposure rather than waiting on a clock.

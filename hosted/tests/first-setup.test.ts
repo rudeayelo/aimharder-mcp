@@ -48,7 +48,11 @@ beforeEach(async () => {
 afterEach(() => { expect(upstream.unexpected.splice(0)).toEqual([]); upstream.down = false; upstream.calls.length = 0; });
 
 /** D1 as onboarding posts it. */
-const connect = (username = email) => submit('/portal/aimharder', { destination: '/setup/connected', step: '1/2', username, password });
+const connect = (username = email) => submit('/portal/aimharder', { participant: 'portal-fixture', setup: 'connect', username, password });
+/** D3 as onboarding posts it. */
+const chooseGym = (fields: Record<string, string> = {}) => submit('/portal/aimharder/settings', { setup: 'gym', ...fields });
+/** The celebration cookie for an app. */
+const celebrating = (clientId: string) => ({ cookie: `${cookie}; portal_celebration=${clientId}` });
 
 test('onboarding resumes at the stored step, moves on from D1 without a script, never posts twice and never asks AimHarder to decide', async () => {
   // Never connected, never authorized: every signed-in page of onboarding and `/` lead to D1.
@@ -57,11 +61,11 @@ test('onboarding resumes at the stored step, moves on from D1 without a script, 
   expect(d1.headers.get('content-security-policy')).toBe(csp());
   const d1Html = await d1.text();
   expect(steps(d1Html)).toBe('Step 1 of 2');
-  expect(d1Html).toContain('<input type="hidden" name="destination" value="/setup/connected">');
+  expect(d1Html).toContain('<input type="hidden" name="participant" value="portal-fixture"><input type="hidden" name="setup" value="connect">');
   expect(d1Html).not.toContain('<script');
 
   // A failure stays at D1 with its step and keeps only the email.
-  const rejected = await submit('/portal/aimharder', { destination: '/setup/connected', step: '1/2', username: email, password: 'synthetic-wrong-password-canary' });
+  const rejected = await submit('/portal/aimharder', { participant: 'portal-fixture', setup: 'connect', username: email, password: 'synthetic-wrong-password-canary' });
   const rejectedHtml = await rejected.text();
   expect(steps(rejectedHtml)).toBe('Step 1 of 2');
   expect(rejectedHtml).toContain('AimHarder didn’t accept this email and password.');
@@ -72,10 +76,11 @@ test('onboarding resumes at the stored step, moves on from D1 without a script, 
   expect([connected.status, connected.headers.get('location')]).toEqual([303, '/setup/connected']);
   upstream.calls.length = 0;
   const success = await get('/setup/connected');
-  expect(success.headers.get('refresh')).toBe('5; url=/setup/app?connected=1');
+  expect(success.headers.get('refresh')).toBe('2; url=/setup/app?connected=1');
   const successHtml = await success.text();
   expect(steps(successHtml)).toBe('Step 1 of 2');
   expect(successHtml).toMatch(/<p class="button [^"]*button--success" role="status">/);
+  expect(successHtml).toContain('<div class="form form--settled">');
   expect(successHtml).toContain(`value="${email}"`);
   expect(successHtml).toContain('<a class="link" href="/setup/app?connected=1">Continue');
   expect(successHtml).not.toContain(password);
@@ -105,7 +110,7 @@ test('onboarding resumes at the stored step, moves on from D1 without a script, 
 
 test('with several gyms D3 comes between D1 and D5, preselects nothing, refuses Continue without a choice and changes only the default', async () => {
   expect((await connect('several.synthetic@example.invalid')).status).toBe(303);
-  expect((await get('/setup/connected')).headers.get('refresh')).toBe('5; url=/setup/gym?connected=1');
+  expect((await get('/setup/connected')).headers.get('refresh')).toBe('2; url=/setup/gym?connected=1');
   expect(steps(await (await get('/setup/connected')).text())).toBe('Step 1 of 3');
   const d3 = await get('/setup/gym?connected=1');
   expect(d3.headers.get('content-security-policy')).toBe(csp({ script: true }));
@@ -119,14 +124,14 @@ test('with several gyms D3 comes between D1 and D5, preselects nothing, refuses 
   expect(d3Html).toContain(' novalidate>');
 
   // Continue without a choice: the field's error, and the first gym stays the default.
-  const empty = await submit('/portal/aimharder/settings', { destination: '/setup/app', step: '2/3' });
+  const empty = await chooseGym();
   expect(empty.status).toBe(400);
   const emptyHtml = await empty.text();
   expect(emptyHtml).toContain('Choose a gym to continue.');
   expect(steps(emptyHtml)).toBe('Step 2 of 3');
   expect(await status()).toMatchObject({ selectedGym: { id: 'north-training' } });
 
-  const chosen = await submit('/portal/aimharder/settings', { destination: '/setup/app', step: '2/3', defaultGym: 'south-training' });
+  const chosen = await chooseGym({ defaultGym: 'south-training' });
   expect([chosen.status, chosen.headers.get('location')]).toEqual([303, '/setup/app']);
   expect(await status()).toMatchObject({ status: 'connected', selectedGym: { id: 'south-training' } });
   expect(steps(await (await get('/setup/app')).text())).toBe('Step 3 of 3');
@@ -140,26 +145,33 @@ test('with several gyms D3 comes between D1 and D5, preselects nothing, refuses 
   expect(down).toContain('<a class="link" href="/setup/app">Continue');
 });
 
-test('the first authorized app ends onboarding for good and is celebrated once over Settings; a forged or late cookie shows nothing more', async () => {
+test('the first app authorized with AimHarder connected is celebrated once over Settings, only while that app is authorized; forged, late and signed-out cookies show nothing', async () => {
   // A cookie nobody earned: without an authorization the person is still in onboarding.
-  expect(await lands('/', { cookie: `${cookie}; portal_celebration=1` })).toBe('/setup');
+  expect(await lands('/', celebrating(chatgpt.id))).toBe('/setup');
 
   expect((await connect()).status).toBe(303);
-  const app = new App(chatgpt.id, chatgpt.callback);
   let left: Response | undefined;
-  await allowApp(portal, app, cookie, response => { left = response; });
-  expect(left!.headers.getSetCookie().find(value => value.startsWith('portal_celebration='))).toBe('portal_celebration=1; Path=/; Max-Age=1800; SameSite=Lax; HttpOnly');
+  await allowApp(portal, new App(chatgpt.id, chatgpt.callback), cookie, response => { left = response; });
+  // The cookie names the app that earned it.
+  expect(left!.headers.getSetCookie().find(value => value.startsWith('portal_celebration='))).toBe(`portal_celebration=${chatgpt.id}; Path=/; Max-Age=1800; SameSite=Lax; HttpOnly`);
   for (const path of ['/setup', '/setup/connected', '/setup/gym', '/setup/app', '/setup/app/hermes']) expect(await lands(path), path).toBe('/');
 
+  // A cookie for an app this person has not authorized, or not shaped like one, shows nothing and is cleared.
+  for (const value of [hermes.id, '1', '<script>']) {
+    const forged = await get('/', { cookie: `${cookie}; portal_celebration=${value}` });
+    expect(await forged.text(), value).not.toContain('class="layer"');
+    expect(forged.headers.getSetCookie(), value).toContain('portal_celebration=; Path=/; Max-Age=0; SameSite=Lax; HttpOnly');
+  }
+
   // D15 over the index, named from the person's own authorizations, then cleared.
-  const celebration = await get('/', { cookie: `${cookie}; portal_celebration=1` });
+  const celebration = await get('/', celebrating(chatgpt.id));
   expect(celebration.status).toBe(200);
   expect(celebration.headers.get('content-security-policy')).toBe(csp({ kettle: true }));
   expect(celebration.headers.getSetCookie()).toContain('portal_celebration=; Path=/; Max-Age=0; SameSite=Lax; HttpOnly');
   const html = await celebration.text();
   expect(html).toContain('<h1 class="page-title" id="layer-title">ChatGPT is connected</h1>');
   expect(html).toContain('Ask it anything about your gym, your bookings and your workouts.');
-  expect(html).toMatch(/<div class="kettle-stage" data-kettle="\/assets\/kettle\/kettle-body-32k\.[0-9a-f]{12}\.sog"><img src="\/assets\/kettle\/kettle-poster-celebration\.[0-9a-f]{12}\.png" alt="" width="240" height="320"><\/div>/);
+  expect(html).toMatch(/<div class="kettle-stage" data-kettle="\/assets\/kettle\/kettle-body-32k\.[0-9a-f]{12}\.sog"><img src="\/assets\/kettle\/kettle-poster-celebration\.[0-9a-f]{12}\.webp" alt="" width="240" height="320"><\/div>/);
   expect(html).toMatch(/<a class="button button--primary button--block" href="\/"><span class="button-label">Done<\/span><\/a>/);
   expect(html).toMatch(/<script src="\/assets\/celebration\.[0-9a-f]{12}\.js" defer><\/script>/);
   expect(html).toContain('<div class="shell" inert>');
@@ -179,25 +191,108 @@ test('the first authorized app ends onboarding for good and is celebrated once o
   await allowApp(portal, new App(hermes.id, hermes.callback), cookie, response => { second = response; });
   expect(second!.headers.getSetCookie().some(value => value.startsWith('portal_celebration='))).toBe(false);
 
+  // An earned cookie for an app revoked since shows nothing.
+  expect((await submit(`/portal/connections/${chatgpt.id}/revoke`, {})).status).toBe(303);
+  expect(await (await get('/', celebrating(chatgpt.id))).text()).not.toContain('class="layer"');
+
+  // Signing out clears a celebration not seen yet.
+  const signedOut = await submit('/portal/sign-out', {});
+  expect(signedOut.headers.getSetCookie()).toContain('portal_celebration=; Path=/; Max-Age=0; SameSite=Lax; HttpOnly');
+  cookie = await portal.signIn('participant@example.invalid');
+
   // Revoking every app and disconnecting AimHarder keeps the person in Settings; the index says what is missing.
-  for (const client of [chatgpt, hermes]) expect((await submit(`/portal/connections/${client.id}/revoke`, {})).status).toBe(303);
+  expect((await submit(`/portal/connections/${hermes.id}/revoke`, {})).status).toBe(303);
   expect((await submit('/portal/aimharder/disconnect', {})).status).toBe(303);
-  const missing = await (await get('/', { cookie: `${cookie}; portal_celebration=1` })).text();
+  const missing = await (await get('/', celebrating(hermes.id))).text();
   expect(missing).toContain('<p class="message-title">AimHarder needs attention</p>');
   expect(missing).toContain('<a class="link" href="/aimharder">Connect AimHarder');
   expect(missing).toContain('<span class="row-attention">');
   expect(missing).not.toContain('class="layer"');
 });
 
-test('an app authorized before AimHarder is connected lands on Settings, which says what is missing instead of celebrating', async () => {
-  await allowApp(portal, new App(chatgpt.id, chatgpt.callback), cookie);
+test('an app authorized before AimHarder is connected is not celebrated, and both Settings pages say what is missing', async () => {
+  let left: Response | undefined;
+  await allowApp(portal, new App(chatgpt.id, chatgpt.callback), cookie, response => { left = response; });
+  expect(left!.headers.getSetCookie().some(value => value.startsWith('portal_celebration='))).toBe(false);
   expect(await lands('/setup')).toBe('/');
-  const index = await get('/', { cookie: `${cookie}; portal_celebration=1` });
-  // Not celebrated now, nor once AimHarder is connected: the cookie is cleared.
+  const index = await get('/', celebrating(chatgpt.id));
   expect(index.headers.getSetCookie()).toContain('portal_celebration=; Path=/; Max-Age=0; SameSite=Lax; HttpOnly');
   const html = await index.text();
   expect(html).toContain('Your AI apps can’t reach your gym until you connect your AimHarder account.');
   expect(html).not.toContain('class="layer"');
+  // On wide screens Settings opens on the AimHarder tab, which says the same above its connect form.
+  const tab = await (await get('/aimharder')).text();
+  expect(tab).toContain('<p class="message-title">AimHarder needs attention</p>');
+  expect(tab).toContain('Your AI apps can’t reach your gym until you connect your AimHarder account.');
+  // With no app authorized now, the tab is the plain connect form.
+  expect((await submit(`/portal/connections/${chatgpt.id}/revoke`, {})).status).toBe(303);
+  expect(await (await get('/aimharder')).text()).not.toContain('AimHarder needs attention');
+});
+
+test('the index says AimHarder rejected the stored sign-in, from what the account remembers, until a sign-in goes through again', async () => {
+  expect((await connect()).status).toBe(303);
+  await allowApp(portal, new App(chatgpt.id, chatgpt.callback), cookie);
+  const notice = async () => {
+    upstream.calls.length = 0;
+    const html = await (await get('/')).text();
+    // The index never asks AimHarder.
+    expect(upstream.calls).toEqual([]);
+    return html.includes('We could not verify your AimHarder sign-in, so your AI apps cannot reach your gym right now.');
+  };
+  expect(await notice()).toBe(false);
+
+  // AimHarder not answering is not a rejection.
+  upstream.down = true;
+  expect(await (await get('/aimharder')).text()).toContain('AimHarder is not responding');
+  upstream.down = false;
+  expect(await notice()).toBe(false);
+
+  // The stored password no longer works: the next use of it is rejected and the index says so.
+  upstream.changePassword(email, 'synthetic-changed-password-canary');
+  await get('/aimharder');
+  expect(await notice()).toBe(true);
+  const html = await (await get('/')).text();
+  expect(html).toContain('<a class="link" href="/aimharder">Check AimHarder connection');
+  expect(html).toContain('<span class="row-attention">');
+
+  // A new password that AimHarder also rejects leaves it; one that it accepts clears it.
+  expect((await submit('/portal/aimharder/password', { password: 'synthetic-wrong-password-canary' })).status).toBe(503);
+  expect(await notice()).toBe(true);
+  expect((await submit('/portal/aimharder/password', { password: 'synthetic-changed-password-canary' })).status).toBe(200);
+  expect(await notice()).toBe(false);
+
+  // Rejected again, then disconnected: the notice is the one for no connection.
+  upstream.changePassword(email, password);
+  await get('/aimharder');
+  expect(await notice()).toBe(true);
+  expect((await submit('/portal/aimharder/disconnect', {})).status).toBe(303);
+  const disconnected = await (await get('/')).text();
+  expect(disconnected).not.toContain('We could not verify');
+  expect(disconnected).toContain('Your AI apps can’t reach your gym until you connect your AimHarder account.');
+});
+
+test('a form from an old tab sends nothing once its step is over, and a connect form drawn for another person starts again', async () => {
+  // D1 from another person's session: nothing reaches AimHarder.
+  const other = await submit('/portal/aimharder', { participant: 'someone-else', setup: 'connect', username: email, password });
+  expect([other.status, other.headers.get('location')]).toEqual([303, '/']);
+  const unnamed = await submit('/portal/aimharder', { username: email, password });
+  expect([unnamed.status, unnamed.headers.get('location')]).toEqual([303, '/']);
+  expect(upstream.calls).toEqual([]);
+
+  // D1 again after connecting (several gyms): on to the current step, nothing sent.
+  expect((await connect('several.synthetic@example.invalid')).status).toBe(303);
+  upstream.calls.length = 0;
+  const again = await connect();
+  expect([again.status, again.headers.get('location')]).toEqual([303, '/setup/app']);
+  expect(upstream.calls).toEqual([]);
+
+  // D3 from an old tab after the first app was authorized: to Settings, nothing saved.
+  await allowApp(portal, new App(chatgpt.id, chatgpt.callback), cookie);
+  upstream.calls.length = 0;
+  const late = await chooseGym({ defaultGym: 'south-training' });
+  expect([late.status, late.headers.get('location')]).toEqual([303, '/']);
+  expect(upstream.calls).toEqual([]);
+  expect(await status()).toMatchObject({ selectedGym: { id: 'north-training' } });
 });
 
 test('administrators get the way into Administration under the three entries', async () => {

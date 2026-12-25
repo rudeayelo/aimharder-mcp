@@ -21,6 +21,7 @@ import { button, divider, faq, form, googleButton, link, message, pageHead, text
 import { page, somethingWentWrong } from './ui/shell.js';
 import { preferencesOf, returnPathOf, safeReturnPath } from './ui/preferences.js';
 import { pageArea } from './pages.js';
+import { celebrationCookieHeader } from './celebration-cookie.js';
 
 const repository = 'https://github.com/rudeayelo/aimharder-mcp';
 type Text = ReturnType<typeof access>;
@@ -414,7 +415,10 @@ export async function handlePortal(request: Request, env: HostedEnvironment, aut
       case '/portal/sign-out': {
         const response = await call('/sign-out', {});
         if (!response.ok) return somethingWentWrong(request, 'access', response.status);
-        return withCookies(response, redirect('/sign-in'));
+        const leave = withCookies(response, redirect('/sign-in'));
+        // A celebration not seen yet is not shown to whoever signs in next on this browser.
+        leave.headers.append('set-cookie', celebrationCookieHeader(request, null));
+        return leave;
       }
       default:
         return null;
