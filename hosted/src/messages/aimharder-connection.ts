@@ -5,6 +5,8 @@ export const aimharderConnection = messages({
   en: {
     title: 'AimHarder connection',
     status: (status: string) => `Status: ${status}.`,
+    /** Labels of the connection states the page shows; any other state reads as not verified. */
+    states: { connected: 'Connected', 'selection-required': 'Default gym needed', 'not-connected': 'Not connected', 'authentication-required': 'AimHarder sign-in needed', unavailable: 'Unavailable', unverified: 'Not verified' },
     gym: (name: string, id: string) => `${name} (${id})`,
     membershipsChanged: 'Your memberships changed. Select a current default gym. Your stored AimHarder credentials are retained.',
     credentialsNote: 'Your AimHarder email may differ from your portal email. Credentials are encrypted and recoverable by the service. AI clients do not receive them.',
@@ -13,6 +15,7 @@ export const aimharderConnection = messages({
     password: 'AimHarder password',
     defaultGym: 'Default gym',
     chooseGym: 'Choose a default gym',
+    chooseGymToContinue: 'Choose a gym to continue.',
     confirmBooking: 'Ask for confirmation when making a reservation',
     confirmPublication: 'Ask for confirmation when posting a new workout',
     preferencesNote: 'These preferences apply to all your MCP clients. Cancellations and deletions always require confirmation.',
@@ -35,6 +38,7 @@ export const aimharderConnection = messages({
   es: {
     title: 'Conexión con AimHarder',
     status: (status: string) => `Estado: ${status}.`,
+    states: { connected: 'Conectada', 'selection-required': 'Falta el box predeterminado', 'not-connected': 'Sin conectar', 'authentication-required': 'Hay que volver a entrar en AimHarder', unavailable: 'No disponible', unverified: 'Sin verificar' },
     gym: (name: string, id: string) => `${name} (${id})`,
     membershipsChanged: 'Tus membresías han cambiado. Elige un box predeterminado actual. Tus credenciales de AimHarder guardadas se conservan.',
     credentialsNote: 'Tu correo de AimHarder puede ser distinto del correo del portal. Las credenciales se guardan cifradas y el servicio puede recuperarlas. Las apps de IA no las reciben.',
@@ -43,6 +47,7 @@ export const aimharderConnection = messages({
     password: 'Contraseña de AimHarder',
     defaultGym: 'Box predeterminado',
     chooseGym: 'Elige un box predeterminado',
+    chooseGymToContinue: 'Elige un box para continuar.',
     confirmBooking: 'Pedir confirmación al hacer una reserva',
     confirmPublication: 'Pedir confirmación al publicar un entrenamiento nuevo',
     preferencesNote: 'Estas preferencias se aplican a todos tus clientes MCP. Las cancelaciones y los borrados siempre piden confirmación.',

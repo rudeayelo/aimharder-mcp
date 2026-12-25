@@ -65,3 +65,54 @@ test('each token is declared once, and every token the component rules use exist
   // Component rules carry no raw color or font family; sizes come from tokens or the layout constants.
   expect(components).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|font-family\s*:/i);
 });
+
+/** A CSS value with every `var(--x)` replaced by its declaration in `values`. */
+function resolved(value: string, values: Record<string, string>): string {
+  for (let depth = 0; depth < 10 && value.includes('var('); depth++)
+    value = value.replace(/var\((--[a-z0-9-]+)\)/g, (_, name: string) => values[name] ?? `missing(${name})`);
+  return value;
+}
+/** A CSS length as Figma pixels: `1.5rem` → 24, `3px` → 3, `0` → 0. */
+const pixels = (length: string) => length.endsWith('rem') ? parseFloat(length) * 16 : parseFloat(length);
+
+test('spacing, radius, elevation and type variables equal Figma', () => {
+  const { values } = block(tokenStylesheet(brand), ':root');
+  const collections = ['Spacing', 'Radius', 'Elevation', 'Typography'] as const;
+  let checked = 0;
+  for (const collection of collections) for (const [name, variable] of Object.entries(figmaTokens.collections[collection]!.variables)) {
+    const expected = Object.values(variable.values)[0]!;
+    const actual = values[cssName(name, variable)];
+    expect(actual, name).toBeDefined();
+    if (typeof expected === 'number') expect(name.startsWith('font/weight/') ? Number(actual) : pixels(actual!), name).toBe(expected);
+    else expect(actual!.split(',')[0], name).toBe(`"${String(expected)}"`);
+    checked++;
+  }
+  expect(checked).toBeGreaterThan(50);
+});
+
+test('every text style and effect style equals Figma', () => {
+  const { values } = block(tokenStylesheet(brand), ':root');
+  const styles = figmaTokens.textStyles as unknown as { name: string; fontName: { family: string; variationSettings?: { wght: number } }; fontSize: number; lineHeight: { value: number }; letterSpacing: { unit: string; value: number } }[];
+  for (const style of styles) {
+    const slug = style.name.toLowerCase().replaceAll('/', '-').replaceAll(' ', '-');
+    const [, weight, size, leading, family] = /^(\d+) ([\d.]+rem)\/([\d.]+rem) "([^"]+)"/.exec(resolved(values[`--text-${slug}`]!, values)) ?? [];
+    expect([Number(weight), pixels(size!), pixels(leading!), family], style.name).toEqual([style.fontName.variationSettings?.wght ?? 400, style.fontSize, style.lineHeight.value, style.fontName.family]);
+    const tracking = style.letterSpacing.unit === 'PIXELS' ? style.letterSpacing.value : 0;
+    expect(pixels(values[`--text-${slug}-tracking`]!), style.name).toBeCloseTo(tracking, 2);
+  }
+  const color = (name: string) => (figmaTokens.collections.Color!.variables[name] as unknown as { resolved: { Light: string } }).resolved.Light.toLowerCase();
+  for (const style of figmaTokens.effectStyles) {
+    const slug = style.name.toLowerCase().replaceAll('/', '-').replaceAll(' ', '-');
+    // CSS paints its first shadow on top; Figma lists the bottom effect first.
+    const shadows = resolved(values[`--shadow-${slug}`]!, values).split(',').reverse().map(shadow => {
+      const parts = shadow.trim().split(/\s+/);
+      const inset = parts[0] === 'inset';
+      const [x, y, blur, spread, paint] = inset ? parts.slice(1) : parts;
+      return { type: inset ? 'INNER_SHADOW' : 'DROP_SHADOW', x: pixels(x!), y: pixels(y!), blur: pixels(blur!), spread: pixels(spread!), color: paint };
+    });
+    expect(shadows, style.name).toEqual(style.effects.map(effect => ({
+      type: effect.type, x: effect.offset.x, y: effect.offset.y, blur: effect.radius, spread: effect.spread,
+      color: effect.bound?.color ? color(effect.bound.color) : effect.color.toLowerCase(),
+    })));
+  }
+});

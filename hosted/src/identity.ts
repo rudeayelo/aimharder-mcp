@@ -7,9 +7,9 @@ import { page } from './ui/shell.js';
 import { preferencesOf } from './ui/preferences.js';
 
 type Text = ReturnType<typeof account>;
-/** A short page: one message and at most one way on. */
-function notice(request: Request, title: string, body: string, status: number, action?: { label: string; href: string }, tone: 'error' | 'success' = 'error'): Response {
-  return page(request, { title, status, body: `${message({ tone, body })}${action ? link(action.label, action.href) : ''}` });
+/** A short page: one message and at most one way on, which Language and Theme also return to. */
+function notice(request: Request, title: string, body: string, status: number, action?: { label: string; href: string }, tone: 'error' | 'success' = 'error', returnTo = action?.href): Response {
+  return page(request, { title, status, returnTo, body: `${message({ tone, body })}${action ? link(action.label, action.href) : ''}` });
 }
 
 /** Browser account-method management; credentials stay inside maintained auth. */
@@ -38,9 +38,9 @@ export async function handleIdentity(request: Request, env: HostedEnvironment, a
         await auth.api.setPassword({ headers: request.headers, body: { newPassword: body.newPassword } });
         return url.pathname.startsWith('/api/') ? Response.json({ status: true })
           : notice(request, t.passwordAdded, t.passwordAddedBody, 200, { label: t.accountAccess, href: '/account' }, 'success');
-      } catch { return notice(request, t.unableToAddPassword, t.unableToAddPasswordBody, 400); }
+      } catch { return notice(request, t.unableToAddPassword, t.unableToAddPasswordBody, 400, undefined, 'error', '/account'); }
     }
-    if (!googleConfigured(env)) {env.TELEMETRY?.httpOutcome({outcome:'denied',code:'GOOGLE_UNAVAILABLE'});return notice(request, t.googleUnavailable, t.googleUnavailableBody, 503);}
+    if (!googleConfigured(env)) {env.TELEMETRY?.httpOutcome({outcome:'denied',code:'GOOGLE_UNAVAILABLE'});return notice(request, t.googleUnavailable, t.googleUnavailableBody, 503, undefined, 'error', url.pathname === '/portal/link-google' ? '/account' : '/sign-in');}
     const form = await request.formData();
     const linking = url.pathname === '/portal/link-google';
     const continuation = new URLSearchParams(String(form.get('oauth_query') ?? ''));
@@ -54,7 +54,7 @@ export async function handleIdentity(request: Request, env: HostedEnvironment, a
     const response = await auth.handler(new Request(`${env.BASE_URL}/api/auth/${linking ? 'link-social' : 'sign-in/social'}`, {
       method: 'POST', headers, body: JSON.stringify({ provider: 'google', callbackURL, errorCallbackURL: `${env.BASE_URL}/google-result` }),
     }));
-    if (!response.ok) return notice(request, t.unableToContinue, t.linkGoogleFailed, response.status, signIn);
+    if (!response.ok) return notice(request, t.unableToContinue, t.linkGoogleFailed, response.status, signIn, 'error', linking ? '/account' : continuation.has('client_id') ? `/sign-in?${continuation}` : '/sign-in');
     const result = await response.json() as { url: string };
     const redirect = new Response(null, { status: 303, headers: { location: result.url, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
     for (const cookie of response.headers.getSetCookie()) redirect.headers.append('set-cookie', cookie);

@@ -5,6 +5,7 @@
  * Language: saved choice, then the browser's Accept-Language, then English.
  * Theme: saved choice, otherwise the system preference (`prefers-color-scheme`).
  */
+import { portalPages } from '../pages.js';
 import { defaultLocale, isLocale, preferredLocale, type Locale } from './i18n.js';
 
 export const themes = ['system', 'light', 'dark'] as const;
@@ -32,22 +33,24 @@ export function preferencesOf(request: Request): Preferences {
   };
 }
 
-/** Paths a return link may never lead to: endpoints, files and the preference handlers themselves. */
-const notPages = /^\/(?:api|portal|assets|lang|preferences|mcp|\.well-known)(?:\/|$)/;
+/**
+ * The longest return path kept. A signed authorization request from an AI app
+ * measured 644 characters on the sign-in page; this leaves room for longer
+ * client states and redirect addresses.
+ */
+const maxReturnPath = 4096;
 
 /**
- * The one answer to «where may we send the reader back to?»: a page of this
- * portal on the same origin, as path and query. Anything else (another
- * origin, a protocol-relative or backslash path, an endpoint) becomes `/`.
+ * The one answer to «where may we send the reader back to?»: a portal page
+ * (`portalPages`) on this origin, as path and query, at most `maxReturnPath`
+ * long. Anything else becomes `/`.
  */
 export function safeReturnPath(value: string | null | undefined, origin: string): string {
-  // A backslash path (/\host) is protocol-relative to browsers; refuse it before URL parsing normalizes it.
-  if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/';
+  if (!value || !value.startsWith('/') || value.length > maxReturnPath) return '/';
   let url: URL;
   try { url = new URL(value, origin); } catch { return '/'; }
-  // Dot segments can normalize into a protocol-relative path (/.//host → //host).
-  if (url.origin !== origin || url.pathname.startsWith('//') || notPages.test(url.pathname)) return '/';
-  return `${url.pathname}${url.search}`;
+  const path = `${url.pathname}${url.search}`;
+  return url.origin === origin && Object.hasOwn(portalPages, url.pathname) && path.length <= maxReturnPath ? path : '/';
 }
 
 /** The current page as a return path, for the footer's language and theme controls. */

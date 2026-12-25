@@ -4,11 +4,12 @@
  * response headers every portal page shares, including its CSP.
  */
 import { brand } from '../brand.js';
+import type { PageArea } from '../pages.js';
 import { common } from '../messages/common.js';
 import { escape, hiddenFields } from './html.js';
 import { icon, message, link, pageTitle, backLink, tabBar, type SettingsTab } from './components.js';
 import { localeNames, locales, type Locale } from './i18n.js';
-import { preferencesOf, returnPathOf, type Preferences, type Theme } from './preferences.js';
+import { preferencesOf, returnPathOf, safeReturnPath, type Preferences, type Theme } from './preferences.js';
 
 declare const PORTAL_ASSETS: Record<string, string>;
 /** Logical asset name → public hashed path, injected by build.mjs. */
@@ -35,6 +36,13 @@ export type PageOptions = {
   mcpCallbackOrigin?: string | undefined;
   /** Scripts the page needs; pages where a password is typed or an app is authorized take none. */
   scripts?: PageScript[] | undefined;
+  /**
+   * The GET page Language, Theme and FAQ return to. A page rendered in answer
+   * to a POST passes one: the form page to retry from, with its query (such as
+   * a signed authorization request), never a password or an email. Without
+   * it, a GET page returns to itself and any other page to `/`.
+   */
+  returnTo?: string | undefined;
 };
 
 /** The Content-Security-Policy of a page: own files only, no inline styles or scripts. */
@@ -65,20 +73,23 @@ function themeToggle(preferences: Preferences, next: string): string {
   return `<form class="theme-toggle" method="post" action="/preferences/theme">${hiddenFields({ theme: nextTheme[preferences.theme], next })}<button type="submit" aria-label="${escape(label)}">${icon(themeIcon[preferences.theme])}</button></form>`;
 }
 
-function footer(preferences: Preferences, next: string): string {
+function footer(preferences: Preferences, next: string, faqNext: string): string {
   const t = common(preferences.locale);
   // Privacy is linked once its page exists (#139); no link may lead to a missing page.
-  return `<footer class="shell-footer"><nav class="footer-links" aria-label="${escape(brand.name)}"><a href="/faq?${new URLSearchParams({ next })}">${escape(t.faq)}</a><a href="mailto:${escape(brand.supportEmail)}">${escape(brand.supportEmail)}</a></nav><p class="footer-disclosure">${escape(t.disclosure)}</p><div class="footer-bottom"><p>${escape(t.copyright(brand.name, new Date().getUTCFullYear()))}</p><div class="footer-preferences">${languageMenu(preferences.locale, next)}${themeToggle(preferences, next)}</div></div></footer>`;
+  return `<footer class="shell-footer"><nav class="footer-links" aria-label="${escape(brand.name)}"><a href="/faq?${new URLSearchParams({ next: faqNext })}">${escape(t.faq)}</a><a href="mailto:${escape(brand.supportEmail)}">${escape(brand.supportEmail)}</a></nav><p class="footer-disclosure">${escape(t.disclosure)}</p><div class="footer-bottom"><p>${escape(t.copyright(brand.name, new Date().getUTCFullYear()))}</p><div class="footer-preferences">${languageMenu(preferences.locale, next)}${themeToggle(preferences, next)}</div></div></footer>`;
 }
 
 export function page(request: Request, options: PageOptions): Response {
   const preferences = preferencesOf(request);
-  const next = returnPathOf(request);
+  const url = new URL(request.url);
+  const next = options.returnTo !== undefined ? safeReturnPath(options.returnTo, url.origin) : request.method === 'GET' ? returnPathOf(request) : '/';
+  // On the FAQ, its own link keeps the page the reader came from instead of nesting another return path.
+  const faqNext = url.pathname === '/faq' && request.method === 'GET' ? safeReturnPath(url.searchParams.get('next'), url.origin) : next;
   const layout = options.layout ?? 'access';
   const title = options.title === brand.name ? escape(brand.name) : `${escape(options.title)} · ${escape(brand.name)}`;
   const scripts = (options.scripts ?? []).map(name => `<script src="${escape(assets[name] ?? '')}" defer></script>`).join('');
   const intro = `${options.tab ? tabBar(options.tab, preferences.locale) : ''}${options.before ?? ''}${options.back ? backLink(options.back.href, preferences.locale, options.back.place) : ''}${options.heading === false ? '' : pageTitle(options.title)}`;
-  const html = `<!doctype html><html lang="${preferences.locale}"${preferences.theme === 'system' ? '' : ` data-theme="${preferences.theme}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><link rel="stylesheet" href="${escape(assets['portal.css'] ?? '')}">${scripts}</head><body><div class="shell"><header class="shell-header">${logo()}</header><main class="shell-main shell-main--${layout}">${intro}${options.body}</main>${footer(preferences, next)}</div></body></html>`;
+  const html = `<!doctype html><html lang="${preferences.locale}"${preferences.theme === 'system' ? '' : ` data-theme="${preferences.theme}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><link rel="stylesheet" href="${escape(assets['portal.css'] ?? '')}">${scripts}</head><body><div class="shell"><header class="shell-header">${logo()}</header><main class="shell-main shell-main--${layout}">${intro}${options.body}</main>${footer(preferences, next, faqNext)}</div></body></html>`;
   return new Response(html, {
     status: options.status ?? 200,
     headers: {
@@ -97,11 +108,11 @@ export function page(request: Request, options: PageOptions): Response {
  * Something went wrong: the request was not completed. `area` picks where the
  * reader goes back to; it never blames the reader.
  */
-export function somethingWentWrong(request: Request, area: 'access' | 'settings', status: number): Response {
+export function somethingWentWrong(request: Request, area: PageArea, status: number): Response {
   const t = common(preferencesOf(request).locale);
   const settings = area === 'settings';
   return page(request, {
-    title: settings ? t.settings : t.signIn, status, layout: settings ? 'settings' : 'access',
+    title: settings ? t.settings : t.signIn, status, layout: settings ? 'settings' : 'access', returnTo: settings ? '/aimharder' : '/sign-in',
     body: message({ tone: 'error', title: t.somethingWentWrong, bodyHtml: `<p>${escape(settings ? t.notCompletedSettings : t.notCompletedAccess)}</p>${link(settings ? t.backToSettings : t.backToSignIn, settings ? '/aimharder' : '/sign-in')}` }),
   });
 }

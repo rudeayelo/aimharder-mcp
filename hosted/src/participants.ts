@@ -17,7 +17,7 @@ export async function handleParticipants(request: Request, env: HostedEnvironmen
   const t = administration(preferencesOf(request).locale);
   const reply = (text: keyof typeof t.replies, status: number) => api
     ? Response.json({ message: text }, { status, headers: { 'cache-control': 'no-store' } })
-    : page(request, { title: t.participantAdministration, status, layout: 'settings', body: `${message({ tone: 'error', body: t.replies[text] })}${link(t.manageParticipants, '/admin/participants')}` });
+    : page(request, { title: t.participantAdministration, status, layout: 'settings', returnTo: '/admin/participants', body: `${message({ tone: 'error', body: t.replies[text] })}${link(t.manageParticipants, '/admin/participants')}` });
   if (actor?.role !== 'admin') return reply('Administrator access required.', session ? 403 : 401);
   if (request.method === 'GET' && (path === '/api/portal/participants' || path === '/admin/participants')) {
     const { results } = await env.AUTH_DB.prepare(`SELECT p.userId,u.name,u.email,p.role,p.status,

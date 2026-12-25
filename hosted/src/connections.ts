@@ -54,7 +54,7 @@ export async function handleConnections(request: Request, env: HostedEnvironment
     const response = await auth.handler(new Request(`${env.BASE_URL}/api/auth/oauth2/consent`, { method: 'POST',
       headers: { cookie: request.headers.get('cookie') ?? '', origin: new URL(env.BASE_URL).origin, 'content-type': 'application/json' },
       body: JSON.stringify({ accept: form.get('accept') === 'true', oauth_query: String(form.get('oauth_query') ?? '') }) }));
-    if (!response.ok) return page(request, { title: t.authorizationUnavailable, status: response.status, body: message({ tone: 'error', body: t.startAgain }) });
+    if (!response.ok) return page(request, { title: t.authorizationUnavailable, status: response.status, returnTo: '/', body: message({ tone: 'error', body: t.startAgain }) });
     const result = await response.json() as { url: string };
     return new Response(null, { status: 303, headers: { location: result.url, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
   }

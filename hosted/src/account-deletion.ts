@@ -45,10 +45,10 @@ export async function handleAccountDeletion(request:Request,env:HostedEnvironmen
   if(request.headers.get('origin')!==new URL(env.BASE_URL).origin)return new Response(null,{status:403});
   const t=account(preferencesOf(request).locale);
   const session=await auth.api.getSession({headers:request.headers});
-  if(!session||!await participant(env,session.user.id))return page(request,{title:t.signInRequired,status:401,body:link(t.signIn,'/sign-in')});
+  if(!session||!await participant(env,session.user.id))return page(request,{title:t.signInRequired,status:401,returnTo:'/sign-in',body:link(t.signIn,'/sign-in')});
   const json=request.headers.get('content-type')?.includes('application/json');
   const body=json?await request.json().catch(()=>null):Object.fromEntries(await request.formData());
-  if(!(json?z.object({confirmed:z.literal(true)}).strict():z.object({confirmed:z.literal('true')}).strict()).safeParse(body).success)return page(request,{title:t.confirmAccountDeletion,status:400,body:`${message({tone:'error',body:t.confirmFromAccount})}${link(t.accountAccess,'/account')}`});
+  if(!(json?z.object({confirmed:z.literal(true)}).strict():z.object({confirmed:z.literal('true')}).strict()).safeParse(body).success)return page(request,{title:t.confirmAccountDeletion,status:400,returnTo:'/account',body:`${message({tone:'error',body:t.confirmFromAccount})}${link(t.accountAccess,'/account')}`});
   const invitations=(await env.AUTH_DB.prepare('SELECT id FROM portal_invitation WHERE acceptedUserId=? OR email=?').bind(session.user.id,session.user.email).all<{id:string}>()).results.map(row=>row.id);
   await recordDeletion(env,session.user.id,invitations);
   try{
@@ -58,5 +58,5 @@ export async function handleAccountDeletion(request:Request,env:HostedEnvironmen
   await eraseDeletedAccountMemory(env,session.user.id);
   await recordDeletedMemoryErased(env,session.user.id);
   }catch{return Response.json({message:'Deletion is recorded and access is blocked. Active-data cleanup needs operator maintenance.'},{status:503});}
-  return path.startsWith('/api/')?new Response(null,{status:204}):page(request,{title:t.accountDeleted,body:message({tone:'success',body:t.accountDeletedBody})});
+  return path.startsWith('/api/')?new Response(null,{status:204}):page(request,{title:t.accountDeleted,returnTo:'/sign-in',body:message({tone:'success',body:t.accountDeletedBody})});
 }

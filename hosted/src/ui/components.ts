@@ -108,10 +108,12 @@ export function textField(options: FieldOptions): string {
 
 export type SelectOption = { value: string; label: string; selected?: boolean | undefined; disabled?: boolean | undefined };
 
-export function select(options: { label: string; name: string; options: SelectOption[]; required?: boolean | undefined; helper?: string | undefined }): string {
+/** A native select. `error` marks it invalid and names what to fix, as on a text field. */
+export function select(options: { label: string; name: string; options: SelectOption[]; required?: boolean | undefined; helper?: string | undefined; error?: string | undefined }): string {
   const choices = options.options.map(option => `<option${attributes({ value: option.value, selected: option.selected, disabled: option.disabled })}>${escape(option.label)}</option>`).join('');
-  const helperId = options.helper ? `${fieldId(options.name)}-helper` : undefined;
-  return `<label class="field"><span class="field-label">${escape(options.label)}</span><span class="select"><select${attributes({ name: options.name, required: options.required, 'aria-describedby': helperId })}>${choices}</select>${icon('chevron-down')}</span>${options.helper ? `<span class="field-helper" id="${helperId}">${escape(options.helper)}</span>` : ''}</label>`;
+  const id = fieldId(options.name);
+  const describedBy = [options.error && `${id}-error`, options.helper && `${id}-helper`].filter(Boolean).join(' ') || undefined;
+  return `<label class="field"><span class="field-label">${escape(options.label)}</span><span class="select"><select${attributes({ name: options.name, required: options.required, 'aria-invalid': options.error ? 'true' : undefined, 'aria-describedby': describedBy })}>${choices}</select>${icon('chevron-down')}</span>${options.error ? `<span class="field-error" id="${id}-error">${icon('circle-alert', 'sm')}${escape(options.error)}</span>` : ''}${options.helper ? `<span class="field-helper" id="${id}-helper">${escape(options.helper)}</span>` : ''}</label>`;
 }
 
 /** An on/off setting that is saved with its form. */

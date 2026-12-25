@@ -170,6 +170,8 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
   border-color: var(--color-border-selected); box-shadow: var(--shadow-focus-ring), inset 0 0 0 var(--border-width-default) var(--color-border-selected);
 }
 .field-input[aria-invalid=true] { border-color: var(--color-border-error); box-shadow: inset 0 0 0 var(--border-width-default) var(--color-border-error); }
+/* An invalid field keeps its error border and still shows where focus is. */
+.field-input[aria-invalid=true]:focus-visible { box-shadow: var(--shadow-focus-ring), inset 0 0 0 var(--border-width-default) var(--color-border-error); }
 .field-input[readonly] { background: var(--color-disabled-bg); }
 .field-helper { font: var(--text-body-s); letter-spacing: var(--text-body-s-tracking); color: var(--color-text-secondary); }
 .field-error { display: flex; gap: var(--space-1); font: var(--text-body-s); color: var(--color-text-error); }
@@ -184,6 +186,8 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
 }
 .select select:hover { background: var(--color-action-secondary-bg-hover); }
 .select select:focus-visible { box-shadow: var(--shadow-button-tactile-focus); }
+.select select[aria-invalid=true] { border-color: var(--color-border-error); box-shadow: inset 0 0 0 var(--border-width-default) var(--color-border-error), var(--shadow-button-tactile-raised); }
+.select select[aria-invalid=true]:focus-visible { box-shadow: inset 0 0 0 var(--border-width-default) var(--color-border-error), var(--shadow-button-tactile-focus); }
 .select .icon { position: absolute; right: var(--space-4); top: 0; bottom: 0; margin: auto; color: var(--color-icon-secondary); pointer-events: none; }
 .choice { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) 0; cursor: pointer; }
 .choice-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }

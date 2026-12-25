@@ -16,16 +16,19 @@ export async function listInvitations(env: HostedEnvironment) {
   ).bind(Date.now()).all<{ id: string; email: string; expiresAt: number; status: string }>();
   return results;
 }
-/** Administrator-only page; anybody else is told what access it needs. */
-export function administratorRequired(request: Request, status: number): Response {
+/**
+ * Administrator-only page; anybody else is told what access it needs.
+ * `adminPage` is the page that was asked for, which Language and Theme return to.
+ */
+export function administratorRequired(request: Request, status: number, adminPage: string): Response {
   const t = administration(preferencesOf(request).locale);
-  return page(request, { title: t.adminRequired, status, body: link(t.signIn, '/sign-in') });
+  return page(request, { title: t.adminRequired, status, returnTo: adminPage, body: link(t.signIn, '/sign-in') });
 }
 
 export function invitationUnavailable(request: Request, status: number): Response {
   const t = administration(preferencesOf(request).locale);
   return page(request, {
-    title: t.invitationUnavailable, status, layout: 'settings',
+    title: t.invitationUnavailable, status, layout: 'settings', returnTo: '/admin/invitations',
     body: `${message({ tone: 'error', body: t.invitationUnavailableBody })}${link(t.manageInvitations, '/admin/invitations')}`,
   });
 }
@@ -35,7 +38,7 @@ export async function handleInvitationsPage(request: Request, env: HostedEnviron
   if (request.method !== 'GET' || new URL(request.url).pathname !== '/admin/invitations') return null;
   const session = await auth.api.getSession({ headers: request.headers });
   const actor = session && await participant(env, session.user.id);
-  if (actor?.role !== 'admin') return administratorRequired(request, session ? 403 : 401);
+  if (actor?.role !== 'admin') return administratorRequired(request, session ? 403 : 401, '/admin/invitations');
   const t = administration(preferencesOf(request).locale);
   const invitations = await listInvitations(env);
   const rows = invitations.map(item => [

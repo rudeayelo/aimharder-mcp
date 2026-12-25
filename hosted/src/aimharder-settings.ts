@@ -21,6 +21,10 @@ async function observeAccountResponse(env:HostedEnvironment,response:Response){
     env.TELEMETRY.httpOutcome(classifyAccountContext(envelope,response.status));
   }catch{env.TELEMETRY.httpOutcome({outcome:'unclassified'});}
 }
+/** The label of a connection state; the API identifier itself is never shown. */
+function stateLabel(t: Text, status: string): string {
+  return Object.hasOwn(t.states, status) ? t.states[status as keyof Text['states']] : t.states.unverified;
+}
 function replacementForm(t: Text): string {
   return settingsGroup({ title: t.updatePassword, content: `<div class="prose"><p>${escape(t.updatePasswordBody)}</p></div>${form('/portal/aimharder/password', `${textField({ label: t.newPassword, name: 'password', id: 'update-password', type: 'password', required: true, autocomplete: 'off', maxlength: 4096 })}${button({ label: t.updatePassword, tone: 'secondary' })}`)}` })
     + settingsGroup({ title: t.replace, content: `<div class="prose"><p>${escape(t.replaceBody)}</p></div>${form('/portal/aimharder/replace', `${textField({ label: t.newEmail, name: 'username', id: 'replace-username', type: 'email', required: true, autocomplete: 'off', maxlength: 512 })}${textField({ label: t.newPassword, name: 'password', id: 'replace-password', type: 'password', required: true, autocomplete: 'off', maxlength: 4096 })}${button({ label: t.replace, tone: 'secondary' })}`)}` })
@@ -75,7 +79,7 @@ export async function handleAimHarderSettings(request: Request, env: HostedEnvir
     const outcome = await result.json() as { status: string; gyms?: Gym[]; writeConfirmationPolicy?: { bookingCreation: boolean; activityPublication: boolean } };
     const retainedConnection = path.endsWith('/settings');
     const t = aimharderConnection(preferencesOf(request).locale);
-    return page(request, { title: t.notSaved, status: result.status, layout: 'settings', tab: 'aimharder', body: outcome.status === 'default-gym-required'
+    return page(request, { title: t.notSaved, status: result.status, layout: 'settings', tab: 'aimharder', returnTo: '/aimharder', body: outcome.status === 'default-gym-required'
       ? `${message({ tone: 'warning', body: retainedConnection ? t.selectGymRetained : t.selectGymResubmit })}${settingsForm(t, outcome.gyms ?? [], retainedConnection, undefined, path.endsWith('/replace'), outcome.writeConfirmationPolicy ?? { bookingCreation: true, activityPublication: true })}`
       : `${message({ tone: 'error', body: t.checkCredentials })}${link(t.connectionSettings, '/aimharder')}` });
   }
@@ -85,5 +89,5 @@ export async function handleAimHarderSettings(request: Request, env: HostedEnvir
   if (path === '/api/portal/aimharder') return result;
   const outcome = await result.json() as { status: string; gyms?: Gym[]; selectedGym?: Gym; writeConfirmationPolicy?: { bookingCreation: boolean; activityPublication: boolean } };
   const t = aimharderConnection(preferencesOf(request).locale);
-  return page(request, { title: t.title, layout: 'settings', tab: 'aimharder', body: `<p>${escape(t.status(outcome.status))}</p>${outcome.gyms ? `<ul class="prose">${outcome.gyms.map(gym => `<li>${escape(t.gym(gym.name, gym.id))}</li>`).join('')}</ul>` : ''}${outcome.status === 'selection-required' ? message({ tone: 'warning', body: t.membershipsChanged }) : ''}${outcome.status === 'connected' || outcome.status === 'selection-required' ? settingsForm(t, outcome.gyms ?? [], true, outcome.selectedGym?.id, false, outcome.writeConfirmationPolicy ?? { bookingCreation: true, activityPublication: true }) + replacementForm(t) : outcome.status === 'not-connected' ? `<p>${escape(t.credentialsNote)}</p>${settingsForm(t, [], false)}` : message({ tone: 'error', body: t.notVerified }) + replacementForm(t)}` });
+  return page(request, { title: t.title, layout: 'settings', tab: 'aimharder', body: `<p>${escape(t.status(stateLabel(t, outcome.status)))}</p>${outcome.gyms ? `<ul class="prose">${outcome.gyms.map(gym => `<li>${escape(t.gym(gym.name, gym.id))}</li>`).join('')}</ul>` : ''}${outcome.status === 'selection-required' ? message({ tone: 'warning', body: t.membershipsChanged }) : ''}${outcome.status === 'connected' || outcome.status === 'selection-required' ? settingsForm(t, outcome.gyms ?? [], true, outcome.selectedGym?.id, false, outcome.writeConfirmationPolicy ?? { bookingCreation: true, activityPublication: true }) + replacementForm(t) : outcome.status === 'not-connected' ? `<p>${escape(t.credentialsNote)}</p>${settingsForm(t, [], false)}` : message({ tone: 'error', body: t.notVerified }) + replacementForm(t)}` });
 }

@@ -10,16 +10,22 @@ import { escape, hiddenFields } from './ui/html.js';
 import { button, divider, faq, form, googleButton, link, listRow, message, textField } from './ui/components.js';
 import { page, somethingWentWrong } from './ui/shell.js';
 import { preferencesOf, safeReturnPath } from './ui/preferences.js';
+import { pageArea } from './pages.js';
 
 
 const repository = 'https://github.com/rudeayelo/aimharder-mcp';
 const text = (request: Request) => access(preferencesOf(request).locale);
+/** The sign-in page, carrying an AI app's signed authorization request when there is one. */
+const signInPath = (oauthQuery: string) => oauthQuery ? `/sign-in?${oauthQuery}` : '/sign-in';
 
-/** A page with a title, a few sentences and at most one way on. */
-function notice(request: Request, title: string, paragraphs: string[], action?: { label: string; href: string }, status = 200, tone?: 'error'): Response {
+/**
+ * A page with a title, a few sentences and at most one way on. Language and
+ * Theme return to that way on, or to `returnTo` when there is none.
+ */
+function notice(request: Request, title: string, paragraphs: string[], action?: { label: string; href: string }, status = 200, tone?: 'error', returnTo = action?.href): Response {
   const prose = paragraphs.map(paragraph => `<p>${escape(paragraph)}</p>`).join('');
   return page(request, {
-    title, status,
+    title, status, returnTo,
     body: `${tone ? message({ tone, bodyHtml: prose }) : `<div class="prose">${prose}</div>`}${action ? link(action.label, action.href) : ''}`,
   });
 }
@@ -31,6 +37,8 @@ function signInPage(request: Request, env: HostedEnvironment, options: { oauthQu
   const googleForm = google ? `${divider(common(preferencesOf(request).locale).or)}<form method="post" action="/portal/google">${hiddenFields({ oauth_query: options.googleQuery })}${googleButton(t.continueWithGoogle)}</form>` : '';
   return page(request, {
     title: t.signIn, status: options.failed ? 401 : 200, google,
+    // After a failed attempt, Language and Theme reopen this form with the same authorization request.
+    returnTo: options.failed ? signInPath(options.oauthQuery) : undefined,
     before: options.failed ? message({ tone: 'error', title: t.incorrectTitle, body: t.incorrectBody }) : undefined,
     body: `<div class="stack">${form('/portal/sign-in', fields)}${googleForm}</div><div class="stack stack--tight">${link(t.forgotPassword, '/recover')}${link(t.noVerificationEmail, '/resend-verification')}</div>`,
   });
@@ -60,7 +68,7 @@ export async function handlePortal(request: Request, env: HostedEnvironment, aut
   const t = text(request);
   if (url.pathname.startsWith('/portal/') && request.method === 'POST') {
     if (request.headers.get('origin') !== new URL(env.BASE_URL).origin)
-      return somethingWentWrong(request, url.pathname.startsWith('/portal/invitations') ? 'settings' : 'access', 403);
+      return somethingWentWrong(request, pageArea(request) ?? 'access', 403);
     const form = await request.formData();
     const field = (key: string) => typeof form.get(key) === 'string' ? String(form.get(key)) : '';
     const headers = new Headers({ 'content-type': 'application/json', origin: new URL(env.BASE_URL).origin });
@@ -68,7 +76,11 @@ export async function handlePortal(request: Request, env: HostedEnvironment, aut
     let path: string;
     let body: object;
     let success: Response;
-    const signIn = { label: t.signInAction, href: '/sign-in' };
+    const oauthQuery = new URLSearchParams(field('oauth_query')).has('client_id') ? field('oauth_query') : '';
+    const signIn = { label: t.signInAction, href: signInPath(oauthQuery) };
+    // Where a failed form is tried again, with its own query; Sign in otherwise.
+    const formPage = url.pathname === '/portal/sign-up' ? `/accept-invitation?${new URLSearchParams({ token: field('invitation') })}`
+      : url.pathname === '/portal/recovery' ? '/recover' : url.pathname === '/portal/send-verification' ? '/resend-verification' : signIn.href;
     switch (url.pathname) {
       case '/portal/sign-up':
         path = '/sign-up/email';
@@ -110,8 +122,8 @@ export async function handlePortal(request: Request, env: HostedEnvironment, aut
     if (!response.ok) {
       // A wrong email or password is the one failure the sign-in form can name exactly.
       if (url.pathname === '/portal/sign-in' && response.status === 401)
-        return signInPage(request, env, { oauthQuery: new URLSearchParams(field('oauth_query')).has('client_id') ? field('oauth_query') : '', googleQuery: field('oauth_query'), email: field('email'), failed: true });
-      return notice(request, t.unableToContinue, [response.status === 503 ? t.emailUnavailable : t.checkDetails], response.status === 503 ? undefined : signIn, response.status, 'error');
+        return signInPage(request, env, { oauthQuery, googleQuery: field('oauth_query'), email: field('email'), failed: true });
+      return notice(request, t.unableToContinue, [response.status === 503 ? t.emailUnavailable : t.checkDetails], response.status === 503 ? undefined : signIn, response.status, 'error', formPage);
     }
     for (const cookie of response.headers.getSetCookie()) success.headers.append('set-cookie', cookie);
     return success;

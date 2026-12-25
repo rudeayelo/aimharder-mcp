@@ -42,7 +42,8 @@ export function galleryPage(request: Request): Response {
       textField({ label: a.email, name: 'invalid', type: 'email', value: 'participant@example', error: a.incorrectTitle, id: 'gallery-invalid' }),
       textField({ label: apps.serverUrl, name: 'readonly', value: 'https://portal.example.invalid/mcp', readonly: true }),
     ].join(''))),
-    section('Select', select({ label: c.defaultGym, name: 'gym', helper: c.chooseGym, options: [{ value: '', label: c.chooseGym, selected: true, disabled: true }, { value: 'a', label: c.gym('Synthetic Box', '1001') }] })),
+    section('Select', select({ label: c.defaultGym, name: 'gym', helper: c.chooseGym, options: [{ value: '', label: c.chooseGym, selected: true, disabled: true }, { value: 'a', label: c.gym('Synthetic Box', '1001') }] })
+      + select({ label: c.defaultGym, name: 'gym-invalid', error: c.chooseGymToContinue, options: [{ value: 'a', label: c.gym('Synthetic Box', '1001'), selected: true }] })),
     section('Switches and checkbox', `<div class="group-body">${switchRow({ label: c.confirmBooking, name: 'on', checked: true })}${switchRow({ label: c.confirmPublication, name: 'off', checked: false, description: c.preferencesNote })}${switchRow({ label: c.confirmBooking, name: 'disabled', checked: false, disabled: true })}</div>${checkbox({ label: acc.confirmDeletion, name: 'confirm' })}${checkbox({ label: acc.confirmDeletion, name: 'confirmed', checked: true })}`),
     section('Inline messages', [
       message({ tone: 'error', title: a.incorrectTitle, body: a.incorrectBody }),

@@ -162,7 +162,7 @@ test('an expired upstream password still leaves repair and disconnection control
  await worker.dispose();await start();
  passwords.set('upstream-a@example.invalid','synthetic-later-password');
  const html=await worker.dispatchFetch(origin+'/aimharder',{headers:{cookie:a()}}).then(r=>r.text());
- expect(html).toContain('authentication-required');
+ expect(html).toContain('Status: AimHarder sign-in needed.');
  expect(html).toContain('action="/portal/aimharder/password"');
  expect(html).toContain('action="/portal/aimharder/replace"');
  expect(html).toContain('action="/portal/aimharder/disconnect"');

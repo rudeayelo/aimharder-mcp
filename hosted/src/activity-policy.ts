@@ -27,14 +27,14 @@ export async function handleActivityPolicy(request: Request, env: HostedEnvironm
   if (!(path==='/admin/activity-access'&&request.method==='GET') && !(path==='/portal/activity-access'&&request.method==='POST')) return null;
   const session=await auth.api.getSession({headers:request.headers});
   const actor=session&&await participant(env,session.user.id);
-  if(actor?.role!=='admin')return administratorRequired(request,session?403:401);
+  if(actor?.role!=='admin')return administratorRequired(request,session?403:401,'/admin/activity-access');
   const locale=preferencesOf(request).locale;
   const t=administration(locale);
   if(request.method==='POST'){
     if(request.headers.get('origin')!==new URL(env.BASE_URL).origin)return somethingWentWrong(request,'settings',403);
     const form=await request.formData();
     const parsed=z.object({role:z.enum(['admin','user']),feature:z.enum(['publication','deletion']),enabled:z.enum(['0','1'])}).strict().safeParse(Object.fromEntries(form));
-    if(!parsed.success||[...form.keys()].length!==3)return page(request,{title:t.invalidPolicy,status:400,layout:'settings',body:message({tone:'error',body:t.chooseRoleAndFeature})});
+    if(!parsed.success||[...form.keys()].length!==3)return page(request,{title:t.invalidPolicy,status:400,layout:'settings',returnTo:'/admin/activity-access',body:message({tone:'error',body:t.chooseRoleAndFeature})});
     const {role,feature,enabled}=parsed.data;
     // The feature is validated above; no participant-specific policy exists.
     await env.AUTH_DB.prepare(`UPDATE portal_activity_policy SET ${feature}=? WHERE role=?`).bind(Number(enabled),role).run();

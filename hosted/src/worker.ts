@@ -17,6 +17,7 @@ import { handleParticipants } from './participants.js';
 import { handleInvitations, handleInvitationsPage } from './invitations.js';
 import { handlePreferences } from './ui/preferences.js';
 import { somethingWentWrong } from './ui/shell.js';
+import { pageArea } from './pages.js';
 import { participant } from './admission.js';
 import { currentGrant, grantClaim } from './oauth-grants.js';
 import { handleConnections } from './connections.js';
@@ -140,15 +141,23 @@ async function dispatchHostedRequest(
 export async function handleHostedRequest(request:Request,env:HostedEnvironment,resolveConnection?:ResolveConnection,ctx?:Pick<ExecutionContext,'waitUntil'>):Promise<Response>{
   const started=performance.now();
   const telemetry=ctx?createTelemetry(env):undefined;
+  // A portal page or browser form that fails shows «Something went wrong» with
+  // the same status; API, MCP, OAuth and .well-known keep their own answers.
+  // The error itself is never shown or logged.
+  const area=pageArea(request);
+  const unavailable=()=>area?somethingWentWrong(request,area,503):Response.json({error:'Service recovery is unavailable.'},{status:503});
   let response:Response|undefined;
   let thrown=false;
   try {
     let lease:string|null;
-    try{lease=await acquireRecoveryLease(env,null);}catch{telemetry?.httpOutcome({outcome:'technical_failure',code:'RECOVERY_UNAVAILABLE'});return response=Response.json({error:'Service recovery is unavailable.'},{status:503});}
-    if(!lease){telemetry?.httpOutcome({outcome:'technical_failure',code:'RECOVERY_UNAVAILABLE'});return response=Response.json({error:'Service recovery is unavailable.'},{status:503});}
+    try{lease=await acquireRecoveryLease(env,null);}catch{telemetry?.httpOutcome({outcome:'technical_failure',code:'RECOVERY_UNAVAILABLE'});return response=unavailable();}
+    if(!lease){telemetry?.httpOutcome({outcome:'technical_failure',code:'RECOVERY_UNAVAILABLE'});return response=unavailable();}
     try{return response=await dispatchHostedRequest(request,{...env,RECOVERY_LEASE:lease,...(telemetry?{TELEMETRY:telemetry}:{})},resolveConnection);}
     finally{await releaseRecoveryLease(env,lease);}
-  }catch(error){thrown=true;throw error;}
+  }catch(error){
+    if(area)return response=somethingWentWrong(request,area,500);
+    thrown=true;throw error;
+  }
   finally{if(telemetry){telemetry.http(request,started,thrown?undefined:response,thrown);ctx!.waitUntil(telemetry.flush());}}
 }
 

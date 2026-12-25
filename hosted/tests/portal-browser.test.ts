@@ -135,7 +135,7 @@ test('text meets WCAG AA contrast on every page and component, in Light and Dark
   }
 }, 120_000);
 
-test('every focusable element shows a focus indicator when reached by keyboard', async () => {
+test('every focusable element shows a focus indicator, different from its resting style, when reached by keyboard', async () => {
   for (const path of ['/sign-in', '/gallery']) {
     const { page, context } = await open(path, { signedIn: path === '/gallery' });
     const seen: string[] = [];
@@ -146,8 +146,13 @@ test('every focusable element shows a focus indicator when reached by keyboard',
         // Stop when focus leaves the page or comes back to an element already visited.
         if (!element || element === document.body || element.dataset.focusVisited) return null;
         element.dataset.focusVisited = 'true';
-        const style = getComputedStyle(element);
-        const indicator = style.boxShadow !== 'none' || (style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0);
+        // The indicator is what changes on focus: the same element's ring or outline, focused and not.
+        const ring = () => { const style = getComputedStyle(element); return `${style.boxShadow}|${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`; };
+        const focusedRing = ring();
+        element.blur();
+        const restingRing = ring();
+        element.focus();
+        const indicator = focusedRing !== restingRing;
         return { key: `${element.tagName.toLowerCase()}#${element.id}.${element.className}[${element.getAttribute('name') ?? element.getAttribute('href') ?? element.textContent?.trim().slice(0, 20)}]`, indicator };
       });
       if (!focused) break;

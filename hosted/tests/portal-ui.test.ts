@@ -61,24 +61,39 @@ test('Static Assets serves hashed files with long caching, and a missing file is
   expect((await get('/api/auth/get-session')).status).toBe(200);
 });
 
-test('each kind of page has its CSP: own files only, no inline styles or scripts, scripts only where a page needs them', async () => {
+test('each kind of page has its complete CSP, and pages where a password is typed or an app is authorized run no script', async () => {
+  const database = await worker.getD1Database('AUTH_DB');
+  const google = "form-action 'self' https://accounts.google.com;";
+  const self = "form-action 'self';";
   const kinds = [
-    ['/sign-in', '', "form-action 'self' https://accounts.google.com;", false],
-    ['/faq', '', "form-action 'self';", false],
-    ['/account', session, "form-action 'self' https://accounts.google.com;", false],
-    ['/aimharder', session, "form-action 'self';", false],
-    ['/connections', session, "form-action 'self';", false],
-    ['/connect-clients', session, "form-action 'self';", true],
+    // [path, signed in, form-action, loads copy.js]
+    ['/sign-in', false, google, false],
+    ['/accept-invitation?token=synthetic', false, google, false],
+    ['/reset-password?token=synthetic', false, self, false],
+    ['/recover', false, self, false],
+    ['/verification-result', false, self, false],
+    ['/faq', false, self, false],
+    ['/account', true, google, false],
+    ['/aimharder', true, self, false],
+    ['/connections', true, self, false],
+    ['/connect-clients', true, self, true],
+    ['/admin/invitations', true, self, false],
+    ['/admin/participants', true, self, false],
+    ['/admin/activity-access', true, self, false],
   ] as const;
-  for (const [path, cookie, formAction, script] of kinds) {
-    const response = await get(path, cookie ? { cookie } : {});
-    expect(response.status, path).toBe(200);
-    const csp = response.headers.get('content-security-policy')!;
-    expect(csp, path).toBe(`default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self';${script ? " script-src 'self';" : ''} ${formAction} frame-ancestors 'none'; base-uri 'none'`);
-    const html = await response.text();
-    expect(html, path).not.toMatch(/<style|\sstyle=|<script(?![^>]*\ssrc=)/);
-    if (script) expect(html, path).toMatch(/<script src="\/assets\/copy\.[0-9a-f]{12}\.js" defer><\/script>/);
-  }
+  // Consent is checked with a real authorization request in mcp-auth.test.ts.
+  await database.prepare("UPDATE portal_participant SET role='admin' WHERE userId='portal-fixture'").run();
+  try {
+    for (const [path, signedIn, formAction, script] of kinds) {
+      const response = await get(path, signedIn ? { cookie: session } : {});
+      expect(response.status, path).toBe(200);
+      expect(response.headers.get('content-security-policy'), path).toBe(`default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self';${script ? " script-src 'self';" : ''} ${formAction} frame-ancestors 'none'; base-uri 'none'`);
+      const html = await response.text();
+      expect(html, path).not.toMatch(/<style|\sstyle=/);
+      if (script) expect(html.match(/<script[^>]*>/g), path).toEqual([expect.stringMatching(/^<script src="\/assets\/copy\.[0-9a-f]{12}\.js" defer>$/)]);
+      else expect(html, path).not.toContain('<script');
+    }
+  } finally { await database.prepare("UPDATE portal_participant SET role='user' WHERE userId='portal-fixture'").run(); }
 });
 
 test('language follows the saved choice, then the browser, then English, and returns to the same page', async () => {
@@ -107,18 +122,25 @@ test('language follows the saved choice, then the browser, then English, and ret
   expect(account).toContain('aria-current="page">Cuenta</a>');
 });
 
-test('the return path of every preference control accepts only portal pages on this origin', async () => {
+test('the return path of every preference control accepts only portal pages on this origin, within a bounded length', async () => {
   for (const next of ['https://attacker.example/', '//attacker.example/x', '/\\attacker.example', '\t//attacker.example',
-    '/.//attacker.example', '/a/..//attacker.example', '/api/auth/sign-out', '/portal/sign-out', '/assets/x', '/lang/es', '/mcp', 'javascript:alert(1)', '']) {
+    '/.//attacker.example', '/a/..//attacker.example', '/api/auth/sign-out', '/portal/sign-out', '/assets/x', '/lang/es', '/mcp', 'javascript:alert(1)', '',
+    '/missing', '/%2Fsign-in', '/sign-in/', '/sign-in%3Fa', `/sign-in?state=${'a'.repeat(5000)}`]) {
     expect((await get(`/lang/es?next=${encodeURIComponent(next)}`)).headers.get('location'), next).toBe('/');
     expect((await postForm('/preferences/theme', { theme: 'dark', next })).headers.get('location'), next).toBe('/');
   }
   expect((await get(`/lang/es?next=${encodeURIComponent('/faq?next=/account')}`)).headers.get('location')).toBe('/faq?next=/account');
+  // A long signed authorization request still fits.
+  const authorization = `/sign-in?state=${'a'.repeat(2000)}&sig=${'b'.repeat(64)}`;
+  expect((await get(`/lang/es?next=${encodeURIComponent(authorization)}`)).headers.get('location')).toBe(authorization);
   // The FAQ's Back button uses the same rule.
   const faq = await (await get(`/faq?next=${encodeURIComponent('https://attacker.example/')}`)).text();
   const back = (html: string) => /<a class="[^"]*\bback\b[^"]*" href="([^"]*)"/.exec(html)?.[1];
   expect(back(faq)).toBe('/');
-  expect(back(await (await get('/faq?next=/connections')).text())).toBe('/connections');
+  const fromConnections = await (await get('/faq?next=/connections')).text();
+  expect(back(fromConnections)).toBe('/connections');
+  // On the FAQ, its own footer link keeps that return path instead of nesting another one.
+  expect(fromConnections).toContain('<a href="/faq?next=%2Fconnections">');
 });
 
 test('theme is a form that cycles System, Light and Dark, is rendered by the server, and rejects other origins', async () => {
@@ -162,3 +184,47 @@ test('a Spanish catalog without every English text does not compile', () => {
   // @ts-expect-error A message that takes a value must take it in both languages.
   messages({ en: { a: (name: string) => name }, es: { a: 'A' } });
 });
+
+test('a portal page that fails in the production Worker shows «Something went wrong» with its status; endpoints keep their answers', async () => {
+  // No recovery authority: every request fails before routing.
+  await buildWorker('src/worker.ts', 'dist/portal-errors-worker.js');
+  const production = new Miniflare(convertV4MiniflareOptions({
+    modules: true, scriptPath: 'dist/portal-errors-worker.js', compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'],
+    d1Databases: ['AUTH_DB', 'RECOVERY_DB'],
+    bindings: { RECOVERY_AUTHORITY_ID: 'synthetic-authority', BASE_URL: origin, AUTH_SECRET: 'synthetic-portal-ui-secret-with-at-least-32-characters' },
+    outboundService: () => { throw new Error('Unexpected external request'); },
+  }));
+  try {
+    const request = (path: string, init: RequestInit = {}) => production.dispatchFetch(origin + path, { redirect: 'manual', ...init } as never);
+    for (const [path, init, back] of [
+      ['/sign-in', {}, 'href="/sign-in">Back to Sign in'],
+      ['/aimharder', {}, 'href="/aimharder">Back to Settings'],
+      ['/portal/sign-in', { method: 'POST', headers: { origin, 'content-type': 'application/x-www-form-urlencoded' }, body: 'email=a%40example.invalid&password=synthetic' }, 'href="/sign-in">Back to Sign in'],
+    ] as const) {
+      const response = await request(path, init);
+      expect(response.status, path).toBe(503);
+      expect(response.headers.get('content-type'), path).toBe('text/html; charset=utf-8');
+      expect(response.headers.get('content-security-policy'), path).toContain("default-src 'none'");
+      const html = await response.text();
+      expect(html, path).toContain('Something went wrong');
+      expect(html, path).toContain(back);
+      expect(html, path).not.toContain('recovery');
+    }
+    for (const path of ['/api/auth/get-session', '/.well-known/oauth-authorization-server', '/api/portal/aimharder', '/missing']) {
+      const response = await request(path);
+      expect([response.status, await response.json()], path).toEqual([503, { error: 'Service recovery is unavailable.' }]);
+    }
+    const mcp = await request('/mcp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    expect([mcp.status, await mcp.json()]).toEqual([503, { error: 'Service recovery is unavailable.' }]);
+
+    // With recovery available but no portal database, a page that needs a session fails inside its handler.
+    await initializeTestRecovery(production);
+    const failed = await request('/admin/participants', { headers: { cookie: 'better-auth.session_token=synthetic.invalid' } });
+    expect(failed.status).toBe(500);
+    const html = await failed.text();
+    expect(html).toContain('Something went wrong');
+    expect(html).not.toMatch(/D1|SQL|no such table|Error:/i);
+    const endpoint = await request('/api/portal/participants', { headers: { cookie: 'better-auth.session_token=synthetic.invalid' } });
+    expect(endpoint.headers.get('content-type') ?? '').not.toContain('text/html');
+  } finally { await production.dispose(); }
+}, 60_000);
