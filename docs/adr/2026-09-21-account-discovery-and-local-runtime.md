@@ -6,6 +6,8 @@ Runtime status: the Node 24-only support decision below was superseded on 2026-0
 
 Distribution status: the repository-only distribution decision below was superseded on 2026-09-22 by [npm distribution as the final MVP milestone](2026-09-22-npm-distribution-for-mvp.md). Other decisions remain in effect. The historical distribution wording describes the initial delivery.
 
+Sign-in latch status: since 2026-12-25 a sign-in that AimHarder never judged (no answer, a timeout or an HTTP 5xx) is no longer latched; every other authentication failure still is. See [a sign-in AimHarder did not judge is not remembered](2026-12-25-unjudged-sign-in-failures-are-not-remembered.md). The latch sentence below records issue #2.
+
 Class-query status: the fixed two-operation allowlist and unconditional unknown time-zone response below were superseded for issue #3 by [class schedules and confirmed time zones](2026-09-22-class-schedules-and-confirmed-time-zones.md). The explicit zone-mapping requirement in that decision was later superseded by the [default gym time-zone decision](2026-09-24-default-gym-time-zone.md). The runtime and security foundations remain in effect; the original wording records issue #2.
 
 ## Decision

@@ -62,6 +62,16 @@ export interface ClassSchedule {
   notices: string[];
 }
 class SessionExpired extends Error {}
+/**
+ * Failures in which AimHarder did not judge the request: no answer (network failure, timeout)
+ * or a 5xx. A sign-in that ends in one is not remembered; any other sign-in failure is.
+ */
+const unjudgedFailures = new WeakSet<AimHarderError>();
+function unjudgedFailure() {
+  const error = new AimHarderError('REQUEST_FAILED');
+  unjudgedFailures.add(error);
+  return error;
+}
 function isFatalPersonalRead(error: unknown) {
   return error instanceof AimHarderError && [
     'AUTHENTICATION_FAILED', 'ACCESS_RESTRICTED', 'SESSION_EXPIRED', 'IDENTITY_MISMATCH', 'GYM_NOT_ACCESSIBLE',
@@ -1130,7 +1140,9 @@ export class AimHarderClient {
       this.#accountId = parsed.data.data.userData.id;
     } catch (error) {
       this.#clearSession();
-      // Unknown login/2FA/restriction responses also stop, without interpreting raw messages.
+      // A sign-in AimHarder never judged is not remembered: the next request signs in again, once.
+      if (error instanceof AimHarderError && unjudgedFailures.has(error)) throw error;
+      // A rejection and unknown login/2FA/restriction responses stop, without interpreting raw messages.
       this.#authenticationFailure = error instanceof AimHarderError ? error : new AimHarderError('AUTHENTICATION_FAILED');
       throw this.#authenticationFailure;
     }
@@ -1214,8 +1226,13 @@ export class AimHarderClient {
     if (typeof operation === 'object' && operation.kind === 'activity-post') init.body = operation.form;
     // Last trusted admission/fence point: cookies and body are ready; fetch follows.
     if (beforeDispatch) await beforeDispatch();
+    let response: Response;
     try {
-      const response = await fetch(url, init);
+      response = await fetch(url, init);
+    } catch {
+      throw unjudgedFailure();
+    }
+    try {
       if (response.status === 401) {
         void response.body?.cancel().catch(() => undefined);
         if (operation !== 'login') throw new SessionExpired();
@@ -1227,7 +1244,8 @@ export class AimHarderClient {
       }
       if (!response.ok) {
         void response.body?.cancel().catch(() => undefined);
-        throw new AimHarderError('REQUEST_FAILED');
+        // Other statuses, redirects included, are answers this client does not understand.
+        throw response.status >= 500 ? unjudgedFailure() : new AimHarderError('REQUEST_FAILED');
       }
       for (const setCookie of response.headers.getSetCookie()) {
         await this.#cookies.setCookie(setCookie, url);

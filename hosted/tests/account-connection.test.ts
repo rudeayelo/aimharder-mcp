@@ -26,6 +26,8 @@ let holdIdentityA: Promise<void> | undefined;
 let identityHeld: (()=>void) | undefined;
 let expireA = 0;
 let rejectA = false;
+/** The next n sign-ins of account A fail before AimHarder judges them (a 503). */
+let loginDownA = 0;
 const profiles = new Map([
   ['upstream-a@example.invalid', { id: 42, cookie: 'synthetic-a', gyms: [{ role: 'client', gym: 'A gym', centre_url: 'shared-gym.aimharder.es', boid: 200 }] }],
   ['upstream-b@example.invalid', { id: 73, cookie: 'synthetic-b', gyms: [{ role: 'client', gym: 'B gym', centre_url: 'shared-gym.aimharder.es', boid: 200 }] }],
@@ -51,6 +53,7 @@ async function start(keys: Record<string,string> = {first:syntheticKey}, active 
         const body = await request.json() as { username: string; password: string };
         logins.push(body.username);
         const profile = profiles.get(body.username);
+        if (loginDownA > 0 && profile?.cookie === 'synthetic-a') { loginDownA--; return new Response('unavailable', { status: 503 }); }
         if (!profile || body.password !== 'synthetic-upstream-password' || rejectA && profile.cookie === 'synthetic-a') return Response.json({ data: { auth: { authOK: false } } });
         return Response.json({ data: { userData: { id: profile.id }, auth: { authOK: true } } }, {
           headers: { 'set-cookie': `amhrdrauth=${profile.cookie}; Domain=.aimharder.es; Path=/; HttpOnly` },
@@ -190,6 +193,41 @@ test('a concurrent connection revision change refuses the password update withou
   }finally{
     identityHeld=undefined;
     await db.prepare('UPDATE portal_aimharder_connection SET revision=? WHERE userId=?').bind(row.revision,row.userId).run();
+  }
+});
+
+test('AimHarder down at the first sign-in after a restart is not remembered, while a rejected password is never sent twice', async () => {
+  const a = portalCookies.get('participant@example.invalid')!;
+  const rejectedNotice = async () => (await (await worker.dispatchFetch(origin+'/',{headers:{cookie:a}})).text()).includes('We could not verify your AimHarder sign-in');
+  const signIns = () => logins.filter(name=>name==='upstream-a@example.invalid').length;
+  // A restart leaves the account object with no session, so the next query signs in first.
+  await worker.dispose();
+  await start();
+  try {
+    const before = signIns();
+    loginDownA = 1;
+    const down = await context(a);
+    expect(down.isError).toBe(true);
+    expect(JSON.stringify(down)).toContain('REQUEST_FAILED');
+    expect(signIns()).toBe(before+1);
+    expect(await rejectedNotice()).toBe(false);
+    // AimHarder is back: the next query signs in again, with no settings change.
+    const recovered = await context(a);
+    expect(recovered.isError).not.toBe(true);
+    expect(recovered.structuredContent).toMatchObject({selectedGym:{name:'A gym'}});
+    expect(signIns()).toBe(before+2);
+    // A rejection is still remembered: the password is sent once and the index says so.
+    rejectA = true;
+    expireA = 1;
+    expect(JSON.stringify(await context(a))).toContain('AUTHENTICATION_FAILED');
+    expect(JSON.stringify(await context(a))).toContain('AUTHENTICATION_FAILED');
+    expect(signIns()).toBe(before+3);
+    expect(await rejectedNotice()).toBe(true);
+  } finally {
+    rejectA = false; expireA = 0; loginDownA = 0;
+    // A fresh account object again, so the remembered rejection does not reach the next test.
+    await worker.dispose();
+    await start();
   }
 });
 
