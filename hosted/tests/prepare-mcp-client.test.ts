@@ -52,10 +52,10 @@ test('the generated registration is exactly what the guides show, and applying i
   }
 
   // No owner: deleting a person's account cascades from oauthClient.userId and must never remove a client others use.
-  // ChatGPT: the client ID and scopes its guide gives to copy, and the stable callback.
+  // ChatGPT: the client ID its guide gives to copy, the stable callback, and the scopes the client grants (ChatGPT's defaults are within them).
   const chatgpt = await registered(copied(chatgptGuide, 'Client ID')!);
   expect(chatgpt).toMatchObject({ userId: null, redirectUris: JSON.stringify(['https://chatgpt.com/connector_platform_oauth_redirect']), tokenEndpointAuthMethod: 'none', requirePKCE: 1, skipConsent: 0, resourceId: `${deployment}/mcp` });
-  expect((JSON.parse(chatgpt!.scopes) as string[]).join(' ')).toBe(copied(chatgptGuide, 'Scopes'));
+  expect((JSON.parse(chatgpt!.scopes) as string[]).join(' ')).toBe('openid profile offline_access mcp:access');
   expect(copied(chatgptGuide, 'Server URL')).toBe(`${deployment}/mcp`);
 
   // Hermes: what its config.yaml says, line by line.

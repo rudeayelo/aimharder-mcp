@@ -87,8 +87,8 @@ export function guideContent(locale: Locale, app: AiApp, options: GuideOptions):
   const steps: [string, string][] = app === 'chatgpt' ? [
     [t.openPluginsTitle, paragraph(t.openPluginsBody(strong))],
     [t.nameTitle, `${paragraph(t.nameBody(strong, escape(brand.name)))}${copyBlock({ label: t.serverUrl, value: options.serverUrl, locale })}`],
-    // In the order ChatGPT's OAuth settings ask for them: the client ID, then the scopes.
-    [t.oauthTitle, `${paragraph(t.oauthBody(strong))}${copyBlock({ label: t.clientId, value: aiAppClients.chatgpt.clientId, locale })}${copyBlock({ label: t.scopes, value: scopes, locale })}`],
+    // Only the client ID: the scopes ChatGPT has active by default are within what this client grants.
+    [t.oauthTitle, `${paragraph(t.oauthBody(strong))}${copyBlock({ label: t.clientId, value: aiAppClients.chatgpt.clientId, locale })}`],
     [t.createTitle, paragraph(t.createBody(strong))],
   ] : [
     [t.configTitle, `${paragraph(escape(t.configBody))}${copyBlock({ label: 'config.yaml', value: hermesConfig(options.serverUrl), code: true, locale })}`],
