@@ -73,7 +73,7 @@ A screen, email or document that types the name, domain, support address or a br
 | Page | Route | State | Ticket |
 | --- | --- | --- | --- |
 | Onboarding: connect AimHarder (D1, D4a–D4d), default gym (D3), choose the AI app (D5), guide (D6) | Set by #112 | Target | #112, #113, #109, #110 |
-| Settings index, with its notice | `/` (the Figma note names `/settings`) | Today `/` is a list of links. Target: Settings index | #112 |
+| Settings index, with its notice | `/` | Today `/` is a list of links. Target: Settings index | #112 |
 | Celebration (D15) | Layer over the Settings index, once | Target | #112 |
 | AimHarder connection (E7–E12, F4, F5) | `/aimharder` | Today | #113 |
 | AI apps: list, empty state, revoke (E13, F1) | `/connections` | Today | #109 |
@@ -199,7 +199,7 @@ Landing surface defaults, **provisional** until the landing design (#139) confir
 
 ### Logo
 
-The flat Kettle mark to the left of the product wordmark in Krona One, bound to the brand name variable. The approved lockup and its Light and Dark variants are in the Figma Foundations and Components pages.
+The product wordmark in Krona One, in two tones, bound to the brand name variable. It has no Kettle mark. The approved lockup and its Light and Dark variants are in the Figma Foundations and Components pages.
 
 ## Landing recommendations from the iteration-1 critique
 
