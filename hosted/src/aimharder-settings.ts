@@ -1,15 +1,17 @@
 /**
  * AimHarder connection pages and forms: the connection settings (E7, E8),
- * sign-in not accepted and not responding (E9), not connected (F5), updating
- * the password (E10), replacing the account (E11), the confirmation
- * preferences and their results (E12), disconnecting (F4) and the connect
- * form with its failures (D4a–D4d), which onboarding reuses.
+ * sign-in not accepted and not responding (E9), the reconnect dialog over
+ * E9a and over the Settings index, not connected (F5), replacing the account
+ * (E11), the confirmation preferences and their results (E12), disconnecting
+ * (F4) and the connect form with its failures (D4a–D4d), which onboarding
+ * reuses.
  *
  * Every state comes from the status the account object answers and, where two
  * states share a status, from its safe error code; messages are never parsed.
  * A result («Settings saved», «Password not updated») is the page answering
  * the form itself, so no URL can show a success that did not happen.
  */
+import { brand } from './brand.js';
 import { classifyAccountContext } from './telemetry.js';
 import type { Gym } from '../../src/client.js';
 import type { HostedEnvironment } from './auth.js';
@@ -22,7 +24,7 @@ import { aimharderConnection } from './messages/aimharder-connection.js';
 import { common } from './messages/common.js';
 import { firstSetup } from './messages/first-setup.js';
 import { escape, hiddenFields } from './ui/html.js';
-import { button, detailRow, detailRows, form, link, listRow, message, pageHead, pageTitle, select, settingsGroup, stepIndicator, switchRow, textField } from './ui/components.js';
+import { button, dangerGroup, detailRow, detailRows, form, link, listRow, message, pageHead, pageTitle, select, settingsGroup, stepIndicator, switchRow, textField, type LayerOptions } from './ui/components.js';
 
 /** A form's buttons at the end of the column (the foundation's end cluster). */
 const endActions = (content: string) => `<div class="cluster cluster--end">${content}</div>`;
@@ -33,7 +35,7 @@ import type { Locale } from './ui/i18n.js';
 type Text = ReturnType<typeof aimharderConnection>;
 type Policy = { bookingCreation: boolean; activityPublication: boolean };
 /** What the account object answers about the connection (never a password). */
-type Outcome = { status: string; gyms?: Gym[]; selectedGym?: Gym; writeConfirmationPolicy?: Policy; aimharderEmail?: string; error?: { code?: string } };
+type Outcome = { status: string; gyms?: Gym[]; selectedGym?: Gym; writeConfirmationPolicy?: Policy; aimharderEmail?: string; signInRejected?: boolean; error?: { code?: string } };
 
 /** Safe codes that mean AimHarder answered but offered no gym this service can use. */
 const noGymCodes = new Set(['NO_ACCESSIBLE_GYMS', 'UNSUPPORTED_MEMBERSHIP']);
@@ -83,8 +85,31 @@ export function connectForm(locale: Locale, options: { participant: string; setu
 
 
 function manageSections(t: Text): string {
-  return settingsGroup({ title: t.manage, content: `${listRow({ title: t.updatePassword, href: '/aimharder/password' })}${listRow({ title: t.replace, href: '/aimharder/replace' })}` })
-    + settingsGroup({ title: t.disconnect, plain: true, content: endActions(button({ label: t.disconnect, tone: 'destructive', compact: true, href: '/aimharder/disconnect' })) });
+  return settingsGroup({ title: t.manage, content: listRow({ title: t.replace, href: '/aimharder/replace' }) })
+    + dangerGroup({ title: t.disconnect, description: t.disconnectNote(brand.name), actionHtml: button({ label: t.disconnect, tone: 'destructive', compact: true, href: '/aimharder/disconnect' }) });
+}
+
+export type PasswordFailure = 'rejected' | 'unavailable' | 'not-changed';
+
+/** Why reconnecting changed nothing, as the line under «Password not updated». */
+const passwordFailureReason = (t: Text, failure: PasswordFailure) =>
+  ({ rejected: t.passwordRejected, unavailable: t.notRespondingNothingChanged, 'not-changed': t.nothingChanged })[failure];
+
+/**
+ * The reconnect dialog: AimHarder rejected the stored sign-in, so it asks for
+ * the AimHarder password of the same account. The Settings index and the
+ * connection page draw it over themselves; `/aimharder/reconnect` is its own
+ * address. «Not now» is `later`: the page beneath, without the dialog for
+ * that view. A failed attempt is said inside it; the password never comes back.
+ */
+export function reconnectLayer(locale: Locale, email: string, options: { later: string; failure?: PasswordFailure | undefined }): LayerOptions {
+  const t = aimharderConnection(locale);
+  const { failure } = options;
+  // A rejected password is said on its field; any other failure above the form.
+  const notice = failure && failure !== 'rejected' ? message({ tone: 'error', title: t.passwordNotUpdated, body: passwordFailureReason(t, failure) }) : undefined;
+  const fields = `${detailRows([{ label: t.aimharderEmail, value: email }])}${textField({ label: t.aimharderPassword, name: 'password', id: 'reconnect-password', type: 'password', required: true, autocomplete: 'off', maxlength: 4096, error: failure === 'rejected' ? t.passwordRejected : undefined })}`;
+  return { kind: 'confirmation', title: t.signInRejectedTitle, body: t.reconnectBody, noticeHtml: notice,
+    confirm: { label: t.reconnect, action: '/portal/aimharder/password', fieldsHtml: fields }, cancel: { label: t.notNow, href: options.later } };
 }
 
 /** The default gym select of the settings form (E7, E8) and of onboarding (D3): with nothing selected, a disabled first option asks for one. */
@@ -113,13 +138,19 @@ export function gymPage(request: Request, options: { step: ConnectStep; gyms?: G
     body: `${options.announce ? `<p class="visually-hidden">${escape(options.announce)}</p>` : ''}${stepIndicator(options.step.current, options.step.total, locale)}${notice}${pageHead(s.gymTitle, s.gymLater)}${fields}` });
 }
 
-/** The settings form (E7, E8). `submitted` keeps what the person chose when a save did not go through. */
+/**
+ * The settings form (E7, E8). `submitted` keeps what the person chose when a
+ * save did not go through. With one gym there is nothing to choose: no select,
+ * and the form sends no default gym. E8 keeps the select even with one gym,
+ * because the saved default is the one that is gone.
+ */
 function settingsForm(t: Text, outcome: Outcome, submitted: { defaultGym?: string | undefined; policy?: Policy | undefined } = {}, gymError = false): string {
   const gyms = outcome.gyms ?? [];
   const chosen = submitted.defaultGym ?? outcome.selectedGym?.id;
   const selected = gyms.some(gym => gym.id === chosen) ? chosen : undefined;
   const policy = submitted.policy ?? outcome.writeConfirmationPolicy ?? { bookingCreation: true, activityPublication: true };
-  const gymSelect = defaultGymSelect(t, gyms, { selected, error: gymError, helper: t.defaultGymHelper, placeholder: t.chooseGym });
+  const soleGym = outcome.status === 'connected' && gyms.length === 1 && !gymError;
+  const gymSelect = soleGym ? '' : defaultGymSelect(t, gyms, { selected, error: gymError, helper: t.defaultGymHelper, placeholder: t.chooseGym });
   const account = settingsGroup({ title: t.account, content: `${outcome.aimharderEmail ? detailRow(t.email, outcome.aimharderEmail) : ''}${gymSelect}` });
   const confirmations = settingsGroup({ title: t.confirmations, description: t.confirmationsNote,
     content: `${switchRow({ label: t.confirmBooking, name: 'requireBookingConfirmation', checked: policy.bookingCreation })}${switchRow({ label: t.confirmPublication, name: 'requirePublicationConfirmation', checked: policy.activityPublication })}` });
@@ -136,6 +167,10 @@ type ConnectionPageOptions = {
   connect?: { failure: ConnectFailure; email?: string | undefined } | undefined;
   /** The account object's status, for «Something went wrong» when the state has no page. */
   unavailableStatus?: number | undefined;
+  /** The reconnect dialog over E9a: the stored AimHarder email and the failure of the attempt it answers. */
+  reconnect?: { email: string; failure?: PasswordFailure | undefined } | undefined;
+  /** The page Language and Theme return to, when it is not this one. */
+  returnTo?: string | undefined;
 };
 
 /** Who the tab is drawn for: the connect form carries the participant; `appsWaiting` when an AI app is authorized. */
@@ -167,30 +202,24 @@ function connectionPage(request: Request, viewer: Viewer, outcome: Outcome, opti
     // Without a code the service itself failed and cannot tell whether a connection exists.
     if (!outcome.error?.code) return somethingWentWrong(request, 'settings', options.status ?? options.unavailableStatus ?? 503);
     const failure = connectFailure(outcome);
-    const state = failure === 'rejected' ? message({ tone: 'warning', title: t.signInRejectedTitle, body: t.signInRejectedBody })
+    // E9a: its action opens the reconnect dialog, which the page draws over itself unless the person chose «Not now».
+    const state = failure === 'rejected' ? message({ tone: 'warning', title: t.signInRejectedTitle, bodyHtml: link(t.reconnect, '/aimharder/reconnect') })
       : failure === 'no-gym' ? message({ tone: 'error', title: t.noGymTitle, body: t.noGymBody })
       : failure === 'unavailable' ? message({ tone: 'warning', title: t.notRespondingTitle, body: t.notRespondingBody })
       : message({ tone: 'error', title: common(locale).somethingWentWrong, body: t.notRespondingBody });
     body = `${notice}${state}${manageSections(t)}`;
   }
-  return page(request, { title: t.title, description, status: options.status, layout: 'settings', tab: 'aimharder', returnTo: '/aimharder', body, scripts: settings ? ['pending.js'] : undefined });
+  const layer = options.reconnect && reconnectLayer(locale, options.reconnect.email, { later: '/aimharder?later=1', failure: options.reconnect.failure });
+  return page(request, { title: layer ? layer.title : t.title, description, status: options.status, layout: 'settings', tab: 'aimharder', returnTo: options.returnTo ?? (request.method === 'GET' ? undefined : '/aimharder'), body, layer, scripts: settings ? ['pending.js'] : undefined });
 }
+
+/** E9a as the account object remembers it, for the reconnect dialog's own address and its answers, drawn without asking AimHarder. */
+const rememberedRejection: Outcome = { status: 'authentication-required', error: { code: 'AUTHENTICATION_FAILED' } };
 
 /** A sub-page of the connection tab: Back, its title and one line, then `content`. */
 function subPage(request: Request, title: string, intro: string, content: string, status?: number): Response {
   return page(request, { title, description: intro, status, layout: 'settings', tab: 'aimharder', back: { href: '/aimharder' }, returnTo: request.method === 'GET' ? undefined : new URL(request.url).pathname.replace(/^\/portal/, ''),
     body: content });
-}
-
-export type PasswordFailure = 'rejected' | 'unavailable' | 'not-changed';
-
-/** E10: update the AimHarder password of the same account. */
-function passwordPage(request: Request, email: string, failure?: PasswordFailure, status?: number): Response {
-  const t = aimharderConnection(preferencesOf(request).locale);
-  const notice = failure === 'unavailable' ? message({ tone: 'error', title: t.passwordNotUpdated, body: t.notRespondingNothingChanged })
-    : failure === 'not-changed' ? message({ tone: 'error', title: t.passwordNotUpdated, body: t.nothingChanged }) : '';
-  const field = textField({ label: t.aimharderPassword, name: 'password', id: 'update-password', type: 'password', required: true, autocomplete: 'off', maxlength: 4096, helper: failure === 'rejected' ? undefined : t.currentPasswordHelper, error: failure === 'rejected' ? t.passwordRejected : undefined });
-  return subPage(request, t.updatePassword, t.updatePasswordIntro, `${notice}${detailRows([{ label: t.aimharderEmail, value: email }])}${form('/portal/aimharder/password', `${field}${endActions(button({ label: t.savePassword }))}`)}`, status);
 }
 
 /** E11: replace the connection with another AimHarder account, verified first. */
@@ -241,7 +270,7 @@ async function boundedText(request: Request): Promise<string> {
 
 const seeOther = (location: string) => new Response(null, { status: 303, headers: { location, 'cache-control': 'no-store' } });
 
-const pagePaths = ['/aimharder', '/aimharder/password', '/aimharder/replace', '/aimharder/disconnect'];
+const pagePaths = ['/aimharder', '/aimharder/reconnect', '/aimharder/replace', '/aimharder/disconnect'];
 const routes = ['/api/portal/aimharder', '/api/portal/aimharder/settings', '/portal/aimharder', '/portal/aimharder/settings', '/api/portal/aimharder/replace', '/portal/aimharder/replace', '/api/portal/aimharder/disconnect', '/portal/aimharder/disconnect', '/api/portal/aimharder/password', '/portal/aimharder/password', ...pagePaths];
 
 export async function handleAimHarderSettings(request: Request, env: HostedEnvironment, auth: ReturnType<typeof createAuth>): Promise<Response | null> {
@@ -329,7 +358,12 @@ export async function handleAimHarderSettings(request: Request, env: HostedEnvir
         if (stored.status !== 'stored' || !stored.aimharderEmail) return somethingWentWrong(request, 'settings', result.status);
         const reason = connectFailure(outcome);
         const failure: PasswordFailure = reason === 'rejected' || reason === 'unavailable' ? reason : 'not-changed';
-        return passwordPage(request, stored.aimharderEmail, failure, result.status);
+        // Said inside the dialog, over the connection page, where a success lands too. The dialog
+        // says AimHarder rejected the stored sign-in, so it is drawn only while that is what the
+        // account remembers; otherwise the connection as it is now, with the result on top.
+        if (stored.signInRejected) return show(rememberedRejection, { status: result.status, reconnect: { email: stored.aimharderEmail, failure }, returnTo: '/aimharder/reconnect' });
+        const current = await (await operation({ kind: 'status' })).json() as Outcome;
+        return show(current, { status: result.status, notice: message({ tone: 'error', title: t.passwordNotUpdated, body: passwordFailureReason(t, failure) }) });
       }
       case 'replace':
         if (result.ok) return saved(t.accountReplaced);
@@ -340,9 +374,16 @@ export async function handleAimHarderSettings(request: Request, env: HostedEnvir
     }
   }
   if (path === '/api/portal/aimharder') return operation({ kind: 'status' });
+  const later = url.searchParams.get('later') === '1';
   if (path === '/aimharder') {
     const result = await operation({ kind: 'status' });
-    return show(await result.json() as Outcome, { unavailableStatus: result.ok ? undefined : result.status });
+    const outcome = await result.json() as Outcome;
+    // Only a real rejection opens the dialog: never a timeout, a refusal or an unreadable answer.
+    if (!later && connectFailure(outcome) === 'rejected') {
+      const stored = await (await operation({ kind: 'stored' })).json() as Outcome;
+      if (stored.status === 'stored' && stored.aimharderEmail) return show(outcome, { reconnect: { email: stored.aimharderEmail } });
+    }
+    return show(outcome, { unavailableStatus: result.ok ? undefined : result.status });
   }
   // Sub-pages read only the stored connection; they do not contact AimHarder.
   const result = await operation({ kind: 'stored' });
@@ -350,7 +391,11 @@ export async function handleAimHarderSettings(request: Request, env: HostedEnvir
   if (stored.status === 'not-connected') return seeOther('/aimharder');
   // Disconnect needs no stored email: a connection that cannot be read can still be removed.
   if (path === '/aimharder/disconnect') return disconnectPage(request);
+  // The dialog's own address: only while AimHarder's last answer to the stored sign-in was a rejection.
+  if (path === '/aimharder/reconnect') {
+    if (stored.status !== 'stored' || !stored.aimharderEmail || !stored.signInRejected) return seeOther('/aimharder');
+    return show(rememberedRejection, { reconnect: { email: stored.aimharderEmail } });
+  }
   if (stored.status !== 'stored' || !stored.aimharderEmail) return somethingWentWrong(request, 'settings', result.ok ? 503 : result.status);
-  if (path === '/aimharder/password') return passwordPage(request, stored.aimharderEmail);
   return replacePage(request);
 }

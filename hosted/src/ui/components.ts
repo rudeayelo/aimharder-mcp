@@ -170,10 +170,24 @@ export function actionRow(options: { title: string; address?: boolean | undefine
 
 /**
  * A titled group of settings (the Inset group). `plain` leaves the content
- * outside the inset box, as in Account › Delete account.
+ * outside the inset box, as in Account › Profile.
  */
 export function settingsGroup(options: { title: string; description?: string | undefined; icon?: IconName | undefined; content: string; id?: string | undefined; plain?: boolean | undefined }): string {
-  return `<section class="group"${options.id ? ` aria-labelledby="${escape(options.id)}"` : ''}><div><h2 class="group-header"${options.id ? ` id="${escape(options.id)}"` : ''}>${options.icon ? icon(options.icon) : ''}${escape(options.title)}</h2>${options.description ? `<p class="group-description">${escape(options.description)}</p>` : ''}</div>${options.plain ? options.content : `<div class="group-body">${options.content}</div>`}</section>`;
+  return group('group', options, options.plain ? options.content : `<div class="group-body">${options.content}</div>`);
+}
+
+/** A section with its heading and line, shared by the settings group and the danger group. */
+function group(className: string, options: { title: string; description?: string | undefined; icon?: IconName | undefined; id?: string | undefined }, body: string): string {
+  return `<section class="${className}"${options.id ? ` aria-labelledby="${escape(options.id)}"` : ''}><div><h2 class="group-header"${options.id ? ` id="${escape(options.id)}"` : ''}>${options.icon ? icon(options.icon) : ''}${escape(options.title)}</h2>${options.description ? `<p class="group-description">${escape(options.description)}</p>` : ''}</div>${body}</section>`;
+}
+
+/**
+ * An action that removes something (Disconnect AimHarder, Delete account):
+ * the section's own title, its line and the destructive button, together in
+ * a reddish container. No icon, badge or extra heading.
+ */
+export function dangerGroup(options: { title: string; description?: string | undefined; id?: string | undefined; actionHtml: string }): string {
+  return group('group group--danger', options, `<div class="cluster cluster--end">${options.actionHtml}</div>`);
 }
 
 /** Lines of text in an inset group, one per row, such as what an AI app can do on the consent page. */
@@ -244,11 +258,15 @@ export type LayerKind = 'confirmation' | 'destructive' | 'celebration';
 
 /** The layer's main action: a form that posts (a confirmation), or a link on (the celebration's Done). */
 export type LayerConfirm = { label: string; action: string; fieldsHtml?: string | undefined; pending?: boolean | undefined } | { label: string; href: string };
-export type LayerOptions = { kind: LayerKind; title: string; body?: string | undefined; confirm: LayerConfirm; cancel?: { label: string; href: string }; imageHtml?: string | undefined };
+export type LayerOptions = { kind: LayerKind; title: string; body?: string | undefined; confirm: LayerConfirm; cancel?: { label: string; href: string }; imageHtml?: string | undefined; noticeHtml?: string | undefined };
 
 /**
  * A full-screen layer. Every layer is its own URL: confirm is a form POST,
- * Cancel a link back; the celebration's Done is a link. `imageHtml` is the celebration's Kettle. A page shows one
+ * Cancel a link back; the celebration's Done is a link. `imageHtml` is the celebration's Kettle.
+ * `confirm.fieldsHtml` goes in the form above its button: a checkbox (F8), or
+ * rows and text fields (Reconnect), which keep their left alignment.
+ * `noticeHtml` is a message under the text, such as a failure the form
+ * answered with. A page shows one
  * by passing these options as the shell's `layer`: the shell renders the page
  * it covers as usual but inert, and this layer, which carries the page's h1,
  * after it. `modal` (set by the shell) puts the first focus inside the layer
@@ -259,7 +277,7 @@ export function layer(options: LayerOptions & { modal?: boolean | undefined }): 
   const tone: ButtonTone = options.kind === 'destructive' ? 'destructive' : 'primary';
   const confirm = 'href' in options.confirm ? button({ label: options.confirm.label, href: options.confirm.href, tone, block: true })
     : `<form method="post" action="${escape(options.confirm.action)}"${options.confirm.pending ? ' data-pending' : ''}>${options.confirm.fieldsHtml ?? ''}${button({ label: options.confirm.label, tone, block: true })}</form>`;
-  return `<div class="layer" role="dialog" aria-modal="true" aria-labelledby="layer-title"${options.modal ? ' tabindex="-1" autofocus' : ''}><div class="layer-content">${options.imageHtml ?? ''}<div class="layer-text"><h1 class="page-title" id="layer-title">${escape(options.title)}</h1>${options.body ? `<p class="text-secondary">${escape(options.body)}</p>` : ''}</div><div class="layer-actions">${confirm}${options.cancel ? button({ label: options.cancel.label, href: options.cancel.href, tone: 'secondary', block: true }) : ''}</div></div></div>`;
+  return `<div class="layer" role="dialog" aria-modal="true" aria-labelledby="layer-title"${options.modal ? ' tabindex="-1" autofocus' : ''}><div class="layer-content">${options.imageHtml ?? ''}<div class="layer-text"><h1 class="page-title" id="layer-title">${escape(options.title)}</h1>${options.body ? `<p class="text-secondary">${escape(options.body)}</p>` : ''}</div>${options.noticeHtml ?? ''}<div class="layer-actions">${confirm}${options.cancel ? button({ label: options.cancel.label, href: options.cancel.href, tone: 'secondary', block: true }) : ''}</div></div></div>`;
 }
 
 export type FaqItem = { question: string; answer: string; linkHtml?: string | undefined };

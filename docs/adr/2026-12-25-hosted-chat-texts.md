@@ -14,7 +14,7 @@ The hosted service and the local stdio server share one API client, and that cli
   | Situation | Code or status | Where the person fixes it |
   | --- | --- | --- |
   | AimHarder not connected | status `not-connected` (a `message` is added) | Settings › AimHarder connection |
-  | The sign-in to AimHarder could not be completed | `AUTHENTICATION_FAILED` | If the password changed: Settings › AimHarder connection › Update AimHarder password. The code also covers an unrecognized login answer, so the cause is not asserted |
+  | The sign-in to AimHarder could not be completed | `AUTHENTICATION_FAILED` | If the password changed: reconnect with the new one in Settings › AimHarder connection, which opens the reconnect dialog while the sign-in is rejected ([#190](https://github.com/rudeayelo/aimharder-mcp/issues/190) replaced the «Update AimHarder password» page). The code also covers an unrecognized login answer, so the cause is not asserted |
   | Several gyms and no default | `DEFAULT_GYM_REQUIRED` | Settings › AimHarder connection |
   | Access to the gym could not be verified | `GYM_NOT_ACCESSIBLE` | If the default gym is no longer available: Settings › AimHarder connection. The code also covers the same gym under a changed membership |
   | Saved connection settings cannot be used | `INVALID_CONFIGURATION` | Settings › AimHarder connection |

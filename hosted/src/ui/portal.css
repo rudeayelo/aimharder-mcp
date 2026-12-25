@@ -286,6 +286,11 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 .group-header { display: flex; align-items: center; gap: var(--space-2); font: var(--text-label-m); letter-spacing: var(--text-label-m-tracking); color: var(--color-text-secondary); }
 .group-header .icon { color: var(--color-icon-secondary); }
 .group-description { font: var(--text-body-s); color: var(--color-text-secondary); }
+/* Disconnect AimHarder and Delete account: the whole section in a reddish container. */
+.group--danger {
+  padding: var(--space-4); background: var(--color-status-error-bg);
+  border: var(--border-width-default) solid var(--color-border-danger-soft); border-radius: var(--radius-md);
+}
 .group-body {
   display: flex; flex-direction: column;
   background: var(--color-surface-raised); border: var(--border-width-default) solid var(--color-border-default); border-radius: var(--radius-md);
@@ -370,6 +375,8 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 /* A confirmation that needs a checkbox (F8) carries it in its form, centred above the button. */
 .layer-actions form { display: flex; flex-direction: column; gap: var(--space-3); }
 .layer-actions .choice, .layer-actions .choice-field { align-self: center; text-align: left; }
+/* Reconnect carries the AimHarder email and a password field: rows and fields keep their left alignment, as do messages. */
+.layer-actions .field, .layer-actions .group-body, .layer-content > .message { text-align: left; }
 /* A checkbox with its error below it (F8 refused without the box ticked). */
 .choice-field { display: flex; flex-direction: column; gap: var(--space-2); }
 .layer-image { width: calc(8 * var(--space-6) + var(--space-2)); height: auto; margin-inline: auto; }

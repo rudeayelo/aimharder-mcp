@@ -193,6 +193,10 @@ export class AccountConnection {
         const config = configuration({ username: payload.configuration.username, password: payload.configuration.password, ...settings.data, gymTimeZones: submittedZones ?? payload.configuration.gymTimeZones, requireBookingConfirmation: settings.data.requireBookingConfirmation ?? payload.configuration.requireBookingConfirmation ?? true, requirePublicationConfirmation: settings.data.requirePublicationConfirmation ?? payload.configuration.requirePublicationConfirmation ?? true });
         const verified = await this.#client.client.verifyConnection();
         const ids = new Set(verified.gyms.map(gym => gym.id));
+        // With one gym the portal has nothing to choose and sends no default: a saved default that is
+        // that gym stays, so it still applies if another membership comes back.
+        const savedDefault = payload.configuration.defaultGym;
+        if (settings.data.defaultGym === undefined && ids.size === 1 && savedDefault && ids.has(savedDefault)) config.defaultGym = savedDefault;
         if ((config.defaultGym && !ids.has(config.defaultGym)) || (submittedZones && Object.keys(config.gymTimeZones).some(id => !ids.has(id)))) return Response.json({ status: 'invalid-settings' }, { status: 400 });
         if (ids.size > 1 && !config.defaultGym) return Response.json({ status: 'default-gym-required', gyms: verified.gyms, writeConfirmationPolicy: { bookingCreation: config.requireBookingConfirmation !== false, activityPublication: config.requirePublicationConfirmation !== false }, aimharderEmail: config.username }, { status: 422 });
         const candidate = hostedClient(config, payload.identity);

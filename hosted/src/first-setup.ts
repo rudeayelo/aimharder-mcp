@@ -1,7 +1,8 @@
 /**
  * First setup and the Settings index (#112): connect AimHarder (D1) and its
  * success (D1 success), the default gym with several gyms (D3), choosing the
- * AI app and its guide (D5, D6), the Settings index with its notice, and the
+ * AI app and its guide (D5, D6), the Settings index with its notice, the
+ * reconnect dialog over it when AimHarder rejected the stored sign-in, and the
  * celebration over it after the first authorized app (D15).
  *
  * `setupStep` (setup-step.ts) is the one rule for where a signed-in person
@@ -19,7 +20,7 @@ import { accountOperation } from './account-connection.js';
 import { setupStep, stepPath } from './setup-step.js';
 import { aiAppList, aiAppNames, chooseAppContent, guideContent } from './ai-apps.js';
 import type { AiApp } from './ai-app-clients.js';
-import { connectForm, gymPage } from './aimharder-settings.js';
+import { connectForm, gymPage, reconnectLayer } from './aimharder-settings.js';
 import { authorizedAppName } from './connections.js';
 import { celebration, celebrationCookieHeader } from './celebration-cookie.js';
 import { aiApps } from './messages/ai-apps.js';
@@ -52,15 +53,16 @@ function kettle(): string {
 }
 
 /** The Settings index: the notice when AimHarder needs attention, the three entries and, for administrators, Administration (r8 H0). */
-async function settingsIndex(request: Request, env: HostedEnvironment, actor: { userId: string; role: string }, step: { connected: boolean; signInRejected: boolean }): Promise<Response> {
+async function settingsIndex(request: Request, env: HostedEnvironment, actor: { userId: string; role: string }, step: { connected: boolean; signInRejected: boolean; aimharderEmail: string }): Promise<Response> {
   const { locale } = preferencesOf(request);
   const c = common(locale);
   const s = firstSetup(locale);
   const { connected } = step;
   // What is wrong is known from what is stored (no connection, or AimHarder's last answer to the
   // stored sign-in was a rejection): opening the index never waits for AimHarder.
-  const attention = !connected ? { body: s.notConnectedBody, action: aimharderConnection(locale).connect } : step.signInRejected ? { body: s.signInRejectedBody, action: s.checkConnection } : null;
-  const notice = attention ? message({ tone: 'warning', title: s.attentionTitle, bodyHtml: `<p>${escape(attention.body)}</p>${link(attention.action, '/aimharder')}` }) : '';
+  const t = aimharderConnection(locale);
+  const attention = !connected ? { body: s.notConnectedBody, action: t.connect, href: '/aimharder' } : step.signInRejected ? { body: s.signInRejectedBody, action: t.reconnect, href: '/' } : null;
+  const notice = attention ? message({ tone: 'warning', title: s.attentionTitle, bodyHtml: `<p>${escape(attention.body)}</p>${link(attention.action, attention.href)}` }) : '';
   const rows = `<div class="group-body">${listRow({ title: c.aimharderConnection, description: s.aimharderEntry, href: '/aimharder', attention: Boolean(attention) })}${listRow({ title: c.aiApps, description: s.aiAppsEntry, href: '/connections' })}${listRow({ title: c.account, description: s.accountEntry, href: '/account' })}</div>`;
   const admin = administration(locale);
   // The administration index is a mobile page; on desktop Administration opens on Invitations.
@@ -70,13 +72,19 @@ async function settingsIndex(request: Request, env: HostedEnvironment, actor: { 
   // connected: otherwise the notice says what is missing instead of promising answers about the gym.
   const earned = celebration(request);
   const app = connected && earned.clientId ? await authorizedAppName(env, actor.userId, earned.clientId) : null;
+  // The reconnect dialog while AimHarder rejects the stored sign-in, unless the person chose «Not now»
+  // for this view; the notice's Reconnect (`/`) draws it over the index again. The celebration, shown
+  // once, goes first; its Done comes back here.
+  const later = new URL(request.url).searchParams.get('later') === '1';
+  const reconnect = !app && step.signInRejected && step.aimharderEmail && !later ? reconnectLayer(locale, step.aimharderEmail, { later: '/?later=1' }) : undefined;
   const response = page(request, {
-    title: app ? s.appConnected(app) : c.settings, heading: false, layout: 'settings',
+    title: app ? s.appConnected(app) : reconnect ? reconnect.title : c.settings, heading: false, layout: 'settings',
     // On wide screens Settings is the AimHarder connection tab; the index opens it before drawing.
-    // Not under the celebration, which shows over the index in every width.
-    scripts: app ? ['celebration.js'] : ['settings-wide.js'],
+    // Not under a layer: the celebration and the reconnect dialog show over the index in every width.
+    // A password is typed in the reconnect dialog, so it loads no script.
+    scripts: app ? ['celebration.js'] : reconnect ? undefined : ['settings-wide.js'],
     body: `${pageTitle(c.settings, 'visually-hidden')}${notice}${rows}${administrationGroup}`,
-    layer: app ? { kind: 'celebration', title: s.appConnected(app), body: s.askAnything, confirm: { label: s.done, href: '/' }, imageHtml: kettle() } : undefined,
+    layer: app ? { kind: 'celebration', title: s.appConnected(app), body: s.askAnything, confirm: { label: s.done, href: '/' }, imageHtml: kettle() } : reconnect,
   });
   // Shown or not, the celebration is spent: an app authorized before AimHarder was connected is not celebrated later.
   if (earned.present) response.headers.append('set-cookie', celebrationCookieHeader(request, null));

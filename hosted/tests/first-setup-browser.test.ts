@@ -87,6 +87,13 @@ async function authorized(): Promise<string> {
   return set.split(';')[0]!;
 }
 
+/** Authorized, and AimHarder rejects the stored password the next time it is used. */
+async function signInRejected() {
+  await authorized();
+  upstream.changePassword(email, 'synthetic-changed-password-canary');
+  await workerFetch(portal)(origin + '/aimharder', { headers: { cookie } });
+}
+
 type State = { name: string; path: string; prepare: () => Promise<string | void>; width?: number };
 const states: State[] = [
   { name: 'd1-connect', path: '/setup', prepare: firstSignIn },
@@ -99,12 +106,9 @@ const states: State[] = [
   // The index is the mobile Settings page; a wide screen opens the AimHarder tab instead.
   { name: 'settings-index', path: '/', prepare: async () => { await authorized(); }, width: 375 },
   { name: 'settings-index-attention', path: '/', prepare: async () => { await firstSignIn(); await allowApp(portal, new App(chatgpt.id, chatgpt.callback), cookie); }, width: 375 },
-  { name: 'settings-index-sign-in-rejected', path: '/', width: 375, prepare: async () => {
-    await authorized();
-    // AimHarder rejects the stored password the next time it is used.
-    upstream.changePassword(email, 'synthetic-changed-password-canary');
-    await workerFetch(portal)(origin + '/aimharder', { headers: { cookie } });
-  } },
+  // AimHarder rejected the stored sign-in: the reconnect dialog over the index, in every width; after «Not now», the index with its notice.
+  { name: 'settings-index-reconnect', path: '/', prepare: signInRejected },
+  { name: 'settings-index-not-now', path: '/?later=1', width: 390, prepare: signInRejected },
   { name: 'f5-apps-waiting', path: '/aimharder', prepare: async () => { await firstSignIn(); await allowApp(portal, new App(chatgpt.id, chatgpt.callback), cookie); } },
   { name: 'd15-celebration', path: '/', prepare: authorized },
 ];
@@ -241,6 +245,17 @@ test('without WebGL, with reduced motion or when the script fails, the celebrati
   }
 }, 120_000);
 
+test('after «Not now» a wide screen opens the AimHarder tab without the dialog, and its notice opens the dialog again', async () => {
+  await signInRejected();
+  const wide = await open('/?later=1', { width: 1440 });
+  await wide.page.waitForURL(`${origin}/aimharder?later=1`);
+  expect(await wide.page.locator('.layer').count()).toBe(0);
+  await wide.page.click('a[href="/aimharder/reconnect"]');
+  await wide.page.waitForURL(`${origin}/aimharder/reconnect`);
+  expect(await wide.page.locator('.layer #reconnect-password').count()).toBe(1);
+  await wide.context.close();
+}, 60_000);
+
 test('every first setup and Settings index state meets WCAG AA contrast in Light and Dark', async () => {
   for (const state of states) for (const theme of ['light', 'dark'] as const) {
     const { page, context } = await openState(state, { theme });
@@ -251,11 +266,12 @@ test('every first setup and Settings index state meets WCAG AA contrast in Light
   }
 }, 240_000);
 
-test('every focusable element of every state shows a focus indicator when reached by keyboard, and D15 keeps the keyboard inside its layer', async () => {
+test('every focusable element of every state shows a focus indicator when reached by keyboard, and D15 and the reconnect dialog keep the keyboard inside their layer', async () => {
   for (const state of states) {
     const { page, context } = await openState(state);
     const seen = await focusWalk(page);
     if (state.name === 'd15-celebration') expect(seen.map(focused => focused.key.split('[')[1]), state.name).toEqual(['/]']);
+    else if (state.name === 'settings-index-reconnect') expect(seen.map(focused => focused.key.split('[')[1]), state.name).toEqual(['password]', 'Reconnect]', '/?later=1]']);
     else expect(seen.length, state.name).toBeGreaterThan(3);
     for (const focused of seen) expect(focused.indicator, `${state.name} ${focused.key}`).toBe(true);
     await context.close();
@@ -273,7 +289,7 @@ test('200% text on a 320px phone, in Spanish, keeps every state readable: no sid
 }, 240_000);
 
 test.runIf(Boolean(shots))('review screenshots of every state', async () => {
-  for (const state of states) for (const locale of ['en', 'es'] as const) for (const theme of ['light', 'dark'] as const) for (const width of [375, 1440]) {
+  for (const state of states) for (const locale of ['en', 'es'] as const) for (const theme of ['light', 'dark'] as const) for (const width of [390, 1440]) {
     const { page, context } = await openState({ ...state, width: state.width ?? width }, { locale, theme, width: state.width ?? width, context: { reducedMotion: 'reduce' } });
     await page.screenshot({ path: `${shots}/${state.name}-${width < 600 ? 'mobile' : 'desktop'}-${locale}-${theme}.png`, fullPage: true });
     await context.close();

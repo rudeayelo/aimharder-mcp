@@ -10,7 +10,7 @@ import { createAuth, googleConfigured, type HostedEnvironment } from './auth.js'
 import { participant } from './admission.js';
 import { account } from './messages/account.js';
 import { escape, hiddenFields } from './ui/html.js';
-import { actionRow, button, checkbox, detailRows, form, googleButton, link, message, settingsGroup, textField, type LayerOptions } from './ui/components.js';
+import { actionRow, button, checkbox, dangerGroup, detailRows, form, googleButton, link, message, settingsGroup, textField, type LayerOptions } from './ui/components.js';
 import { page, readBy, somethingWentWrong } from './ui/shell.js';
 import { preferencesOf } from './ui/preferences.js';
 import { continuationOf, continuationParams, invitationPage, signInPath, signedInJustNow } from './portal.js';
@@ -80,7 +80,7 @@ function accountPage(request: Request, env: HostedEnvironment, session: Session,
       ...(session.user.name.trim() ? [{ label: t.name, value: session.user.name }] : []), { label: t.email, value: session.user.email }]) }),
     settingsGroup({ title: t.signInMethods, id: 'sign-in-methods', description: methods.password === 'none' ? t.googleOnlyNote : undefined, content: `${googleRow}${passwordRow}` }),
     `<form class="cluster cluster--end" method="post" action="/portal/sign-out">${button({ label: t.signOut, tone: 'secondary', compact: true, leadingIcon: 'log-out' })}</form>`,
-    settingsGroup({ title: t.deleteAccount, id: 'delete-account', description: t.deleteAccountBody, plain: true, content: `<div class="cluster cluster--end">${button({ label: t.deleteAccount, tone: 'destructive', compact: true, href: '/account/delete' })}</div>` }),
+    dangerGroup({ title: t.deleteAccount, id: 'delete-account', description: t.deleteAccountBody, actionHtml: button({ label: t.deleteAccount, tone: 'destructive', compact: true, href: '/account/delete' }) }),
   ].join('');
   return page(request, {
     title: options.overlay?.layer.title ?? t.account, layout: 'settings', tab: 'account', layer: options.overlay?.layer, status: options.status, returnTo: options.overlay?.path ?? '/account',

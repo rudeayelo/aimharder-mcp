@@ -12,13 +12,13 @@ import { uncertainDeletionNotice } from '../../src/client.js';
 type SafeError = { code: string; message: string; accessibleGymIds?: string[] };
 
 /** Where the person fixes it. Every place is the AimHarder connection page today. */
-function connection(env: HostedEnvironment, section = '') {
-  return `Settings › AimHarder connection${section}: ${new URL('/aimharder', env.BASE_URL).href}`;
+function connection(env: HostedEnvironment) {
+  return `Settings › AimHarder connection: ${new URL('/aimharder', env.BASE_URL).href}`;
 }
 
 const messages: Record<string, (env: HostedEnvironment) => string> = {
   // Also raised for an unrecognized login answer, so the cause is not asserted.
-  AUTHENTICATION_FAILED: env => `The sign-in to AimHarder could not be completed. If the AimHarder password changed, update it in ${connection(env, ' › Update AimHarder password')}`,
+  AUTHENTICATION_FAILED: env => `The sign-in to AimHarder could not be completed. If the AimHarder password changed, reconnect with the new one in ${connection(env)}`,
   DEFAULT_GYM_REQUIRED: env => `This AimHarder account reaches several gyms and none is the default. Choose the default gym in ${connection(env)}`,
   // Also raised when the same gym reappears under another membership.
   GYM_NOT_ACCESSIBLE: env => `Access to the gym could not be verified. If the default gym is no longer available, choose it again in ${connection(env)}`,

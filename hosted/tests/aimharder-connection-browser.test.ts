@@ -49,11 +49,19 @@ async function connected() {
   await reset();
   expect((await post('/portal/aimharder', { participant: 'portal-fixture', username: email, password })).status).toBe(303);
 }
+/** Connected, and AimHarder now rejects the stored password. */
+async function rejected() {
+  await connected();
+  upstream.changePassword(email, 'synthetic-changed-password');
+}
+/** The reconnect dialog's controls, in Tab order: the password, Reconnect, Not now. */
+const reconnectKeys = ['password]', 'Reconnect]', '/aimharder?later=1]'];
 
 type State = { name: string; path: string; prepare: () => Promise<void>; act?: (page: Page) => Promise<void> };
 const fill = async (page: Page, fields: Record<string, string>, then: string) => {
   for (const [selector, value] of Object.entries(fields)) await page.fill(selector, value);
-  await page.click('form button[type="submit"]');
+  // A layer's form when one is open: the page beneath it is inert.
+  await page.locator('.layer form button[type="submit"], .shell:not([inert]) form button[type="submit"]').first().click();
   // The answer is a new page; the selector is not on the page that was submitted.
   await page.waitForSelector(then);
 };
@@ -68,11 +76,18 @@ const states: State[] = [
     await fill(page, { '#connect-username': 'other-account.synthetic@example.invalid', '#connect-password': 'synthetic-other-password' }, '.message');
   } },
   { name: 'e7-connected', path: '/aimharder', prepare: connected },
+  // One gym: nothing to choose, no default gym select.
+  { name: 'e7-one-gym', path: '/aimharder', prepare: async () => { await connected(); upstream.accounts.get(email)!.gyms = [gyms[0]!]; } },
   { name: 'e8-choose-gym-again', path: '/aimharder', prepare: async () => {
     await connected();
     upstream.accounts.get(email)!.gyms = [gyms[1]!, { role: 'client', gym: 'East Training', centre_url: 'east-training.aimharder.es', boid: 303 }];
   } },
-  { name: 'e9a-sign-in-not-accepted', path: '/aimharder', prepare: async () => { await connected(); upstream.changePassword(email, 'synthetic-changed-password'); } },
+  // E9a: the reconnect dialog over the connection page; after «Not now», the page with its notice.
+  { name: 'e9a-reconnect', path: '/aimharder', prepare: rejected },
+  { name: 'e9a-reconnect-rejected', path: '/aimharder', prepare: rejected, act: page => fill(page, { '#reconnect-password': 'synthetic-wrong-password' }, '[aria-invalid="true"]') },
+  { name: 'e9a-reconnect-not-responding', path: '/aimharder', prepare: rejected, act: async page => { upstream.down = true; await fill(page, { '#reconnect-password': 'synthetic-changed-password' }, '.layer .message--error'); } },
+  { name: 'e9a-reconnected', path: '/aimharder', prepare: rejected, act: page => fill(page, { '#reconnect-password': 'synthetic-changed-password' }, '.message--success') },
+  { name: 'e9a-not-now', path: '/aimharder', prepare: rejected, act: async page => { await page.click('.layer a[href="/aimharder?later=1"]'); await page.waitForSelector('a[href="/aimharder/reconnect"]'); } },
   { name: 'e9b-not-responding', path: '/aimharder', prepare: async () => { await connected(); upstream.down = true; } },
   { name: 'e12-saving', path: '/aimharder', prepare: connected, act: async page => {
     // The page as it stands while the save is on its way: a listener after the page's own keeps the
@@ -89,11 +104,6 @@ const states: State[] = [
   } },
   { name: 'e12-saved', path: '/aimharder', prepare: connected, act: page => fill(page, {}, '.message--success') },
   { name: 'e12-not-saved', path: '/aimharder', prepare: connected, act: async page => { upstream.failNextIdentity = 1; await fill(page, {}, '.message--error'); } },
-  { name: 'e10-update-password', path: '/aimharder/password', prepare: connected },
-  { name: 'e10-rejected', path: '/aimharder/password', prepare: connected, act: page => fill(page, { '#update-password': 'synthetic-wrong-password' }, '[aria-invalid="true"]') },
-  { name: 'e10-not-responding', path: '/aimharder/password', prepare: connected, act: async page => { upstream.down = true; await fill(page, { '#update-password': password }, '.message--error'); } },
-  { name: 'e10-password-updated', path: '/aimharder/password', prepare: async () => { await connected(); upstream.changePassword(email, 'synthetic-changed-password'); },
-    act: page => fill(page, { '#update-password': 'synthetic-changed-password' }, '.message--success') },
   { name: 'e11-replace', path: '/aimharder/replace', prepare: connected },
   { name: 'e11-rejected', path: '/aimharder/replace', prepare: connected, act: page => fill(page, { '#replace-username': 'other-account.synthetic@example.invalid', '#replace-password': 'synthetic-wrong-password' }, '[aria-invalid="true"]') },
   { name: 'e11-replaced', path: '/aimharder/replace', prepare: connected, act: page => fill(page, { '#replace-username': 'other-account.synthetic@example.invalid', '#replace-password': 'synthetic-other-password' }, '.message--success') },
@@ -141,15 +151,16 @@ test('every connection state meets WCAG AA contrast in Light and Dark, and savin
   expect(upstream.calls.filter(call => call === 'GET /api/whoami').length).toBeGreaterThan(0);
 }, 240_000);
 
-test('every focusable element of every connection state shows a focus indicator when reached by keyboard, and the disconnect layer keeps the keyboard inside it', async () => {
+test('every focusable element of every connection state shows a focus indicator when reached by keyboard, and the disconnect and reconnect layers keep the keyboard inside them', async () => {
   for (const state of states) {
     const { page, done } = await open(state);
     const seen = await focusWalk(page);
-    // The disconnect confirmation keeps the keyboard in its layer: the page beneath is inert.
+    // The disconnect confirmation and the reconnect dialog keep the keyboard in their layer: the page beneath is inert.
     if (state.name === 'f4-disconnect') expect(seen.map(focused => focused.key.split('[')[1]), state.name).toEqual(['Disconnect]', '/aimharder]']);
+    else if (['e9a-reconnect', 'e9a-reconnect-rejected', 'e9a-reconnect-not-responding'].includes(state.name)) expect(seen.map(focused => focused.key.split('[')[1]), state.name).toEqual(reconnectKeys);
     else expect(seen.length, state.name).toBeGreaterThan(5);
     for (const focused of seen) expect(focused.indicator, `${state.name} ${focused.key}`).toBe(true);
-    if (shots && ['e7-connected', 'd4a-rejected', 'f4-disconnect'].includes(state.name)) {
+    if (shots && ['e7-connected', 'd4a-rejected', 'f4-disconnect', 'e9a-reconnect'].includes(state.name)) {
       await page.locator('form button[type="submit"], .button--destructive').first().focus();
       await page.screenshot({ path: `${shots}/focus-${state.name}-desktop-en-light.png` });
     }
@@ -157,18 +168,38 @@ test('every focusable element of every connection state shows a focus indicator 
   }
 }, 240_000);
 
+test('the reconnect dialog takes the focus without a script, and the keyboard leaves it through Not now, back to the page and its notice', async () => {
+  const { page, done } = await open(states.find(state => state.name === 'e9a-reconnect')!, { width: 390 });
+  // No page script: the browser's autofocus puts the focus in the layer.
+  await page.waitForFunction(() => Boolean(document.activeElement?.closest('.layer')), undefined, { timeout: 5000 });
+  expect(await page.evaluate(() => document.querySelector('.shell')!.hasAttribute('inert'))).toBe(true);
+  expect(await page.locator('script').count()).toBe(0);
+  for (let step = 0; step < 3; step++) await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe('Not now');
+  await page.keyboard.press('Enter');
+  await page.waitForURL(`${origin}/aimharder?later=1`);
+  expect(await page.locator('.layer').count()).toBe(0);
+  expect(await page.locator('a[href="/aimharder/reconnect"]').count()).toBe(1);
+  await done();
+}, 60_000);
+
 test('200% text on a 320px phone, in Spanish, keeps every connection state readable: no sideways scrolling, no clipped controls', async () => {
   for (const state of states) {
     const { page, done } = await open(state, { width: 320, textScale: 2, locale: 'es' });
     expect(await page.evaluate(() => getComputedStyle(document.body).fontSize), state.name).toBe('32px');
     expect(await overflowProblems(page), state.name).toEqual([]);
-    if (shots) await page.screenshot({ path: `${shots}/text-200-${state.name}-mobile-es.png`, fullPage: true });
+    // A layer is fixed to the screen and scrolls inside itself: the screen at its top and at its end.
+    if (shots && await page.locator('.layer').count()) for (const end of ['top', 'bottom'] as const) {
+      await page.locator('.layer').evaluate((layer, end) => { layer.scrollTop = end === 'top' ? 0 : layer.scrollHeight; }, end);
+      await page.screenshot({ path: `${shots}/text-200-${state.name}-mobile-es-${end}.png` });
+    }
+    else if (shots) await page.screenshot({ path: `${shots}/text-200-${state.name}-mobile-es.png`, fullPage: true });
     await done();
   }
 }, 240_000);
 
 test.runIf(Boolean(shots))('review screenshots of every state', async () => {
-  for (const state of states) for (const locale of ['en', 'es'] as const) for (const theme of ['light', 'dark'] as const) for (const width of [375, 1440]) {
+  for (const state of states) for (const locale of ['en', 'es'] as const) for (const theme of ['light', 'dark'] as const) for (const width of [390, 1440]) {
     const { page, done } = await open(state, { locale, theme, width });
     await page.screenshot({ path: `${shots}/${state.name}-${width < 600 ? 'mobile' : 'desktop'}-${locale}-${theme}.png`, fullPage: true });
     await done();

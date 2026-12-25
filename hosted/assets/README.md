@@ -16,7 +16,7 @@ Page scripts are listed by the pages that load them (`scripts` in `src/ui/shell.
 | --- | --- | --- |
 | `copy.js` | The copy button next to a value | The AI app connection guide |
 | `pending.js` | On a form marked `data-pending`, the pressed button shows Loading and a second press does not post again | The AimHarder settings form and its first setup step (choose your default gym); the administration send, save and confirmation forms |
-| `settings-wide.js` | On a wide screen (48rem and up), replaces the Settings index with its AimHarder connection tab before drawing; loaded without `defer` | The Settings index (`/`) |
+| `settings-wide.js` | On a wide screen (48rem and up), replaces the Settings index with its AimHarder connection tab before drawing, keeping the query (`?later=1` after «Not now»); loaded without `defer` | The Settings index (`/`), unless a layer covers it |
 | `celebration.js` | Hands the celebration's poster to the Kettle module, which plays `tilted-spin` once; skipped under reduced motion. Built from `../browser/celebration.js` with `../../kettle/src` and three.js, not copied from here | The Settings index while it shows the celebration; its CSP also adds `connect-src 'self'` for the body |
 
 The celebration also publishes two files from `design/assets/kettle/` under `/assets/kettle/`: `kettle-body-32k.sog` (the Kettle's body) and `kettle-poster-celebration.webp` (its still, shown before and instead of the animation); see [design/assets/kettle](../../design/assets/kettle/README.md) for their sources. three.js, bundled into `celebration.js`, is MIT-licensed: the build publishes its `LICENSE` as `licenses/three.<hash>.txt`, and the bundle's first line names that address.

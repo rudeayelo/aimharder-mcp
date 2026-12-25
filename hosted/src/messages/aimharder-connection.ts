@@ -2,8 +2,9 @@ import { messages } from '../ui/i18n.js';
 
 /**
  * AimHarder connection: the connect form, the connection settings (default
- * gym, confirmation preferences), updating the password, replacing the
- * account and disconnecting, with every result each of them can show.
+ * gym, confirmation preferences), reconnecting after AimHarder rejected the
+ * stored sign-in, replacing the account and disconnecting, with every result
+ * each of them can show.
  */
 export const aimharderConnection = messages({
   en: {
@@ -23,9 +24,11 @@ export const aimharderConnection = messages({
     manage: 'Manage',
     gymAgainTitle: 'Choose your default gym again',
     gymAgainBody: 'Your gym memberships changed. Your AimHarder sign-in is kept.',
-    // Sign-in not accepted (E9a), not responding (E9b)
+    // Sign-in not accepted (E9a): its notice and the reconnect dialog. Not responding (E9b).
     signInRejectedTitle: 'AimHarder did not accept your sign-in',
-    signInRejectedBody: 'If you changed your AimHarder password, update it here.',
+    reconnectBody: 'If you changed your AimHarder password, enter the new one.',
+    reconnect: 'Reconnect',
+    notNow: 'Not now',
     notRespondingTitle: 'AimHarder is not responding',
     notRespondingBody: 'Your sign-in is kept. Try again later.',
     // Results of saving (E12) and of the other forms
@@ -48,11 +51,7 @@ export const aimharderConnection = messages({
     alreadyConnectedTitle: 'AimHarder is already connected',
     alreadyConnectedBody: 'This portal account already has an AimHarder connection. Nothing changed.',
     connectionNotSaved: 'Connection not saved',
-    // Update the password (E10)
-    updatePassword: 'Update AimHarder password',
-    updatePasswordIntro: 'Keeps your gyms, confirmations and AI apps.',
-    currentPasswordHelper: 'The one you use in AimHarder now.',
-    savePassword: 'Save',
+    // Results of reconnecting
     passwordRejected: 'AimHarder didn’t accept this password.',
     passwordNotUpdated: 'Password not updated',
     notRespondingNothingChanged: 'AimHarder is not responding. Nothing was changed. Try again later.',
@@ -64,6 +63,7 @@ export const aimharderConnection = messages({
     accountNotReplaced: 'Account not replaced',
     // Disconnect (F4)
     disconnect: 'Disconnect AimHarder',
+    disconnectNote: (product: string) => `Your AimHarder account will be unlinked from your ${product} account.`,
     disconnectQuestion: 'Disconnect AimHarder?',
     disconnectBody: 'Removes your AimHarder sign-in and resets both confirmations to on. Your bookings, activity, AI apps and portal account stay.',
     disconnectConfirm: 'Disconnect',
@@ -86,7 +86,9 @@ export const aimharderConnection = messages({
     gymAgainTitle: 'Vuelve a elegir tu gimnasio predeterminado',
     gymAgainBody: 'Tus gimnasios en AimHarder han cambiado. Tu acceso a AimHarder se conserva.',
     signInRejectedTitle: 'AimHarder no ha aceptado tu acceso',
-    signInRejectedBody: 'Si has cambiado tu contraseña de AimHarder, actualízala aquí.',
+    reconnectBody: 'Si has cambiado tu contraseña de AimHarder, escribe la nueva.',
+    reconnect: 'Reconectar',
+    notNow: 'Ahora no',
     notRespondingTitle: 'AimHarder no responde',
     notRespondingBody: 'Tu acceso se conserva. Inténtalo de nuevo más tarde.',
     saved: 'Ajustes guardados',
@@ -107,10 +109,6 @@ export const aimharderConnection = messages({
     alreadyConnectedTitle: 'AimHarder ya está conectado',
     alreadyConnectedBody: 'Esta cuenta del portal ya tiene una conexión con AimHarder. No se ha cambiado nada.',
     connectionNotSaved: 'Conexión no guardada',
-    updatePassword: 'Actualizar la contraseña de AimHarder',
-    updatePasswordIntro: 'Conserva tus gimnasios, confirmaciones y apps de IA.',
-    currentPasswordHelper: 'La que usas ahora en AimHarder.',
-    savePassword: 'Guardar',
     passwordRejected: 'AimHarder no ha aceptado esta contraseña.',
     passwordNotUpdated: 'Contraseña no actualizada',
     notRespondingNothingChanged: 'AimHarder no responde. No se ha cambiado nada. Inténtalo de nuevo más tarde.',
@@ -120,6 +118,7 @@ export const aimharderConnection = messages({
     replaceAction: 'Cambiar de cuenta',
     accountNotReplaced: 'Cuenta no cambiada',
     disconnect: 'Desconectar AimHarder',
+    disconnectNote: (product: string) => `Tu cuenta de AimHarder se desvinculará de la de ${product}.`,
     disconnectQuestion: '¿Desconectar AimHarder?',
     disconnectBody: 'Elimina tu acceso a AimHarder y vuelve a activar las dos confirmaciones. Tus reservas, tu actividad, tus apps de IA y tu cuenta del portal se conservan.',
     disconnectConfirm: 'Desconectar',

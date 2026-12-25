@@ -147,6 +147,15 @@ test('with several gyms D3 comes between D1 and D5, preselects nothing, refuses 
   expect(down).toContain('<a class="link" href="/setup/app">Continue');
 });
 
+test('saving Settings with one gym during onboarding keeps it a two-step setup', async () => {
+  expect((await connect()).status).toBe(303);
+  // The settings form as the page draws it with one gym: nothing to choose, so no gym is sent.
+  expect(await (await get('/aimharder')).text()).not.toContain('name="defaultGym"');
+  expect((await submit('/portal/aimharder/settings', { bookingConfirmationPresent: '1', publicationConfirmationPresent: '1' })).status).toBe(200);
+  expect(await lands('/setup/gym')).toBe('/setup/app');
+  expect(steps(await (await get('/setup/app')).text())).toBe('Step 2 of 2');
+});
+
 test('the first app authorized with AimHarder connected is celebrated once over Settings, only while that app is authorized; forged, late and signed-out cookies show nothing', async () => {
   // A cookie nobody earned: without an authorization the person is still in onboarding.
   expect(await lands('/', celebrating(chatgpt.id))).toBe('/setup');
@@ -236,7 +245,7 @@ test('the index says AimHarder rejected the stored sign-in, from what the accoun
   await allowApp(portal, new App(chatgpt.id, chatgpt.callback), cookie);
   const notice = async () => {
     upstream.calls.length = 0;
-    const html = await (await get('/')).text();
+    const html = await (await get('/?later=1')).text();
     // The index never asks AimHarder.
     expect(upstream.calls).toEqual([]);
     return html.includes('We could not verify your AimHarder sign-in, so your AI apps cannot reach your gym right now.');
@@ -253,9 +262,23 @@ test('the index says AimHarder rejected the stored sign-in, from what the accoun
   upstream.changePassword(email, 'synthetic-changed-password-canary');
   await get('/aimharder');
   expect(await notice()).toBe(true);
-  const html = await (await get('/')).text();
-  expect(html).toContain('<a class="link" href="/aimharder">Check AimHarder connection');
+  // Settings opens with the reconnect dialog over the index, which loads no script under it.
+  const index = await get('/');
+  expect(index.headers.get('content-security-policy')).toBe(csp());
+  const dialogHtml = await index.text();
+  expect(dialogHtml).toContain('<div class="shell" inert>');
+  const dialog = dialogHtml.slice(dialogHtml.indexOf('role="dialog"'));
+  expect(dialog).toContain('AimHarder did not accept your sign-in');
+  expect(dialog).toContain(`<dd>${email}</dd>`);
+  expect(dialog).toContain('action="/portal/aimharder/password"');
+  expect(dialog).toContain('href="/?later=1"');
+  // Not now: the index with its notice, whose action draws the dialog over the index again; on wide screens it opens the connection tab.
+  const later = await get('/?later=1');
+  const html = await later.text();
+  expect(html).not.toContain('role="dialog"');
+  expect(html).toContain('<a class="link" href="/">Reconnect');
   expect(html).toContain('<span class="row-attention">');
+  expect(html).toMatch(/<script src="\/assets\/settings-wide\.[0-9a-f]{12}\.js"><\/script>/);
 
   // A new password that AimHarder also rejects leaves it; one that it accepts clears it.
   expect((await submit('/portal/aimharder/password', { password: 'synthetic-wrong-password-canary' })).status).toBe(503);

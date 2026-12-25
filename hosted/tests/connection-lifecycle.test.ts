@@ -165,8 +165,10 @@ test('an expired upstream password still leaves repair and disconnection control
  const html=await worker.dispatchFetch(origin+'/aimharder',{headers:{cookie:a()}}).then(r=>r.text());
  expect(html).toContain('AimHarder did not accept your sign-in');
  expect(html).not.toContain('action="/portal/aimharder/settings"');
- for(const page of ['/aimharder/password','/aimharder/replace','/aimharder/disconnect'])expect(html).toContain(`href="${page}"`);
- for(const secret of ['upstream-a@example.invalid','synthetic-updated-password','synthetic-later-password'])expect(html).not.toContain(secret);
+ // The reconnect dialog, Replace account and Disconnect; the AimHarder email is shown to its owner in the dialog, never a password.
+ expect(html).toContain('action="/portal/aimharder/password"');
+ for(const page of ['/aimharder/replace','/aimharder/disconnect'])expect(html).toContain(`href="${page}"`);
+ for(const secret of ['synthetic-updated-password','synthetic-later-password'])expect(html).not.toContain(secret);
  expect((await post('/api/portal/aimharder/password',{password:'synthetic-later-password'},a())).status).toBe(200);
 });
 

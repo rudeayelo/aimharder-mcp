@@ -239,9 +239,9 @@ test('the three emails keep their width and contrast at 600 and 390, Light and D
 
 test.runIf(Boolean(shots))('review screenshots', async () => {
   for (const [name, path, options] of [
-    ['sign-in', '/sign-in', {}], ['faq', '/faq', {}], ['something-went-wrong', '/__something-went-wrong', {}],
+    ['sign-in', '/sign-in', {}], ['faq', '/faq', {}], ['something-went-wrong', '/__something-went-wrong', {}], ['account', '/account', { signedIn: true }],
   ] as const)
-    for (const locale of ['en', 'es'] as const) for (const theme of ['light', 'dark'] as const) for (const width of [375, 1440]) {
+    for (const locale of ['en', 'es'] as const) for (const theme of ['light', 'dark'] as const) for (const width of [390, 1440]) {
       const { page, context } = await open(path, { ...options, locale, theme, width });
       if (name === 'faq') await page.locator('details.faq-item').first().evaluate(details => { (details as HTMLDetailsElement).open = true; });
       await page.screenshot({ path: `${shots}/${name}-${width < 600 ? 'mobile' : 'desktop'}-${locale}-${theme}.png`, fullPage: true });

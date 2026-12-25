@@ -9,8 +9,8 @@
 import type { HostedEnvironment } from './auth.js';
 import { accountOperation } from './account-connection.js';
 
-/** `severalGyms`: the step count is 3 (with D3) instead of 2. `signInRejected`: AimHarder rejected the stored sign-in. */
-export type SetupStep = { kind: 'settings'; connected: boolean; signInRejected: boolean } | { kind: 'connect' } | { kind: 'app'; severalGyms: boolean; aimharderEmail: string };
+/** `severalGyms`: the step count is 3 (with D3) instead of 2. `signInRejected`: AimHarder rejected the stored sign-in; `aimharderEmail` is the stored one, for the reconnect dialog. */
+export type SetupStep = { kind: 'settings'; connected: boolean; signInRejected: boolean; aimharderEmail: string } | { kind: 'connect' } | { kind: 'app'; severalGyms: boolean; aimharderEmail: string };
 
 type Stored = { status?: string; aimharderEmail?: string; defaultGymSaved?: boolean; signInRejected?: boolean };
 
@@ -25,10 +25,12 @@ export async function setupStep(env: HostedEnvironment, userId: string): Promise
   const row = await env.AUTH_DB.prepare(`SELECT EXISTS (SELECT 1 FROM portal_mcp_grant WHERE userId=?1) AS authorized,
     EXISTS (SELECT 1 FROM portal_aimharder_connection WHERE userId=?1) AS connected`).bind(userId).first<{ authorized: number; connected: number }>();
   const stored = row?.connected ? await (await accountOperation(env, userId, { kind: 'stored' })).json().catch(() => null) as Stored | null : null;
-  if (row?.authorized) return { kind: 'settings', connected: Boolean(row.connected), signInRejected: stored?.signInRejected === true };
+  // Empty when no connection is stored or the account object cannot read it.
+  const aimharderEmail = stored?.status === 'stored' ? stored.aimharderEmail ?? '' : '';
+  if (row?.authorized) return { kind: 'settings', connected: Boolean(row.connected), signInRejected: stored?.signInRejected === true, aimharderEmail };
   if (!row?.connected) return { kind: 'connect' };
   // A connection the account object cannot read is still a connection: the person stays at D5.
-  return { kind: 'app', severalGyms: stored?.defaultGymSaved === true, aimharderEmail: stored?.status === 'stored' ? stored.aimharderEmail ?? '' : '' };
+  return { kind: 'app', severalGyms: stored?.defaultGymSaved === true, aimharderEmail };
 }
 
 /** The page of each step. */

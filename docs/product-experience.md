@@ -78,7 +78,8 @@ A screen, email or document that types the name, domain, support address or a br
 | Onboarding: choose the AI app (D5), guide (D6) | `/setup/app`, `/setup/app/chatgpt`, `/setup/app/hermes` | Today | #112, #109, #110 |
 | Settings index, with its notice (mobile); wide screens open the AimHarder connection tab | `/` | Today | #112 |
 | Celebration (D15) | Layer over the Settings index, once after the first authorized app | Today | #112 |
-| AimHarder connection (E7–E12, F4, F5) | `/aimharder` | Today | #113 |
+| AimHarder connection (E7–E9, E11, E12, F4, F5) | `/aimharder` | Today; with one gym no default gym is shown | #113, #190 |
+| Reconnect dialog, when AimHarder rejected the stored sign-in; it replaces the update-password page (E10) | Over `/aimharder` and the Settings index; its own address `/aimharder/reconnect`; «Not now» adds `?later=1` | Today | #190 |
 | AI apps: list, empty state (E13) | `/connections` | Today | #109 |
 | Revoke an AI app (F1) | `/connections/revoke?client=…` | Today | #109 |
 | Choose the AI app (D5) | `/connect-clients` | Today, from Settings; the onboarding step is #112 | #109, #110 |
