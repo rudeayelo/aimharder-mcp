@@ -4,7 +4,7 @@
  * take markup the caller built from these functions or escaped itself.
  * Class names match src/ui/portal.css.
  */
-import { attributes, escape, hiddenFields } from './html.js';
+import { attributes, escape } from './html.js';
 import { lucide, marks, type IconName, type MarkName } from './icons.js';
 import { common } from '../messages/common.js';
 import type { Locale } from './i18n.js';
@@ -108,9 +108,10 @@ export function textField(options: FieldOptions): string {
 
 export type SelectOption = { value: string; label: string; selected?: boolean | undefined; disabled?: boolean | undefined };
 
-export function select(options: { label: string; name: string; options: SelectOption[]; required?: boolean | undefined }): string {
+export function select(options: { label: string; name: string; options: SelectOption[]; required?: boolean | undefined; helper?: string | undefined }): string {
   const choices = options.options.map(option => `<option${attributes({ value: option.value, selected: option.selected, disabled: option.disabled })}>${escape(option.label)}</option>`).join('');
-  return `<label class="field"><span class="field-label">${escape(options.label)}</span><span class="select"><select${attributes({ name: options.name, required: options.required })}>${choices}</select>${icon('chevron-down')}</span></label>`;
+  const helperId = options.helper ? `${fieldId(options.name)}-helper` : undefined;
+  return `<label class="field"><span class="field-label">${escape(options.label)}</span><span class="select"><select${attributes({ name: options.name, required: options.required, 'aria-describedby': helperId })}>${choices}</select>${icon('chevron-down')}</span>${options.helper ? `<span class="field-helper" id="${helperId}">${escape(options.helper)}</span>` : ''}</label>`;
 }
 
 /** An on/off setting that is saved with its form. */
@@ -143,8 +144,8 @@ export function actionRow(options: { title: string; line?: string | undefined; l
 }
 
 /** A titled group of settings (the Inset group). */
-export function settingsGroup(options: { title: string; icon?: IconName | undefined; content: string; id?: string | undefined }): string {
-  return `<section class="group"${options.id ? ` aria-labelledby="${escape(options.id)}"` : ''}><h2 class="group-header"${options.id ? ` id="${escape(options.id)}"` : ''}>${options.icon ? icon(options.icon) : ''}${escape(options.title)}</h2><div class="group-body">${options.content}</div></section>`;
+export function settingsGroup(options: { title: string; description?: string | undefined; icon?: IconName | undefined; content: string; id?: string | undefined }): string {
+  return `<section class="group"${options.id ? ` aria-labelledby="${escape(options.id)}"` : ''}><div><h2 class="group-header"${options.id ? ` id="${escape(options.id)}"` : ''}>${options.icon ? icon(options.icon) : ''}${escape(options.title)}</h2>${options.description ? `<p class="group-description">${escape(options.description)}</p>` : ''}</div><div class="group-body">${options.content}</div></section>`;
 }
 
 export function detailRows(rows: { label: string; value: string }[]): string {
@@ -154,10 +155,16 @@ export function detailRows(rows: { label: string; value: string }[]): string {
 export type SettingsTab = 'aimharder' | 'ai-apps' | 'account';
 const tabPaths: Record<SettingsTab, string> = { aimharder: '/aimharder', 'ai-apps': '/connections', account: '/account' };
 
-export function tabBar(current: SettingsTab | undefined, locale: Locale): string {
+/**
+ * The settings tab bar. For administrators, `administration` adds the way into
+ * Administration at the right end on wide screens: a link to another area, not
+ * a tab, never current (r8 H0).
+ */
+export function tabBar(current: SettingsTab | undefined, locale: Locale, options: { administration?: boolean | undefined } = {}): string {
   const t = common(locale);
   const labels: Record<SettingsTab, string> = { aimharder: t.aimharderConnection, 'ai-apps': t.aiApps, account: t.account };
-  return `<nav class="tabs" aria-label="${escape(t.settingsNavigation)}">${(Object.keys(tabPaths) as SettingsTab[]).map(tab => `<a href="${tabPaths[tab]}"${tab === current ? ' aria-current="page"' : ''}>${escape(labels[tab])}</a>`).join('')}</nav>`;
+  const administration = options.administration ? `<a class="tabs-area" href="/admin/invitations">${escape(t.administration)}</a>` : '';
+  return `<nav class="tabs" aria-label="${escape(t.settingsNavigation)}">${(Object.keys(tabPaths) as SettingsTab[]).map(tab => `<a href="${tabPaths[tab]}"${tab === current ? ' aria-current="page"' : ''}>${escape(labels[tab])}</a>`).join('')}${administration}</nav>`;
 }
 
 export function stepIndicator(current: number, total: number, locale: Locale, labels: string[] = []): string {
@@ -185,14 +192,13 @@ export function divider(label: string): string {
   return `<p class="divider">${escape(label)}</p>`;
 }
 
-/** Hidden fields helper re-exported for page code. */
-export { hiddenFields };
-
 export type LayerKind = 'confirmation' | 'destructive' | 'celebration';
 
 /**
  * A full-screen layer. Every layer is its own URL: confirm is a form POST,
- * Cancel a link back. `imageHtml` is the celebration poster.
+ * Cancel a link back. `imageHtml` is the celebration poster. The layer carries
+ * the page's h1, so its page passes `heading: false` to the shell and renders
+ * the page it covers (if any) before it in `body`.
  */
 export function layer(options: { kind: LayerKind; title: string; body?: string | undefined; confirm: { label: string; action: string; fieldsHtml?: string | undefined }; cancel?: { label: string; href: string }; imageHtml?: string | undefined }): string {
   const tone: ButtonTone = options.kind === 'destructive' ? 'destructive' : 'primary';

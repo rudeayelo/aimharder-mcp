@@ -252,6 +252,7 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 .group { display: flex; flex-direction: column; gap: var(--space-3); }
 .group-header { display: flex; align-items: center; gap: var(--space-2); font: var(--text-label-m); letter-spacing: var(--text-label-m-tracking); color: var(--color-text-secondary); }
 .group-header .icon { color: var(--color-icon-secondary); }
+.group-description { font: var(--text-body-s); color: var(--color-text-secondary); }
 .group-body {
   display: flex; flex-direction: column;
   background: var(--color-surface-raised); border: var(--border-width-default) solid var(--color-border-default); border-radius: var(--radius-md);
@@ -273,6 +274,9 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 }
 .tabs a:hover { color: var(--color-text-primary); }
 .tabs a[aria-current=page] { color: var(--color-text-primary); border-bottom-color: var(--color-border-selected); }
+/* The way into Administration: on wide screens only; narrow screens reach it from the Settings index. */
+.tabs .tabs-area { display: none; margin-left: auto; color: var(--color-text-link); }
+@media (min-width: 48rem) { .tabs .tabs-area { display: inline-flex; } }
 
 /* Steps, guide steps, copy block, divider */
 .steps { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -336,6 +340,7 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 }
 .language summary::-webkit-details-marker { display: none; }
 .language summary:hover { background: var(--color-surface-hover); }
+.language[open] summary .icon:last-child { transform: rotate(180deg); }
 .language-menu {
   position: absolute; right: 0; bottom: calc(100% + var(--space-1)); z-index: 1; min-width: 100%;
   display: flex; flex-direction: column; padding: var(--space-1);

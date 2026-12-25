@@ -22,12 +22,12 @@ export function messages<T extends Record<string, Message>>(catalog: { en: T; es
   return locale => catalog[locale];
 }
 
-/** The first supported language in an Accept-Language header, by quality. */
 /** The label of a known value (a status, a role), or the value itself when the catalog has none. */
 export function labelOf(labels: Readonly<Record<string, string>>, value: string): string {
   return Object.hasOwn(labels, value) ? labels[value]! : value;
 }
 
+/** The first supported language in an Accept-Language header, by quality. */
 export function preferredLocale(header: string | null): Locale | undefined {
   if (!header) return undefined;
   const ranked = header.split(',').slice(0, 20).map((part, order) => {

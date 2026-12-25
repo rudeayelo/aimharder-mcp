@@ -1,7 +1,7 @@
 // Dense pure logic: the token stylesheet against Figma's own resolved values.
 import { readFile } from 'node:fs/promises';
 import { expect, test } from 'vitest';
-import { brand } from '../src/brand.js';
+import { brand, type Brand } from '../src/brand.js';
 import { cssName, figmaTokens, tokenStylesheet } from '../src/ui/tokens.js';
 
 /** Declarations of the block that starts with `selector{`, by property, each name counted. */
@@ -20,8 +20,27 @@ function block(css: string, selector: string) {
   return { values, counts };
 }
 
-test('every color role equals Figma in Light and Dark, with the brand values from brand.ts', () => {
-  const css = tokenStylesheet(brand);
+/**
+ * The brand as Figma draws it, read from the export. The product reads brand.ts
+ * instead, so a rebrand stays one file; this check is about the generator.
+ */
+function figmaBrand(): Brand {
+  const value = (name: string) => String(Object.values(figmaTokens.collections.Brand!.variables[name]!.values)[0]);
+  const depth = (mode: 'Light' | 'Dark', stop: 'top' | 'bottom') =>
+    (figmaTokens.collections.Color!.variables[`button-depth/primary/${stop}`] as unknown as { resolved: Record<string, string> }).resolved[mode]!.toLowerCase();
+  return {
+    ...brand,
+    colors: {
+      primary: value('brand/primary'), primary50: value('brand/primary-50'), primary300: value('brand/primary-300'), primary400: value('brand/primary-400'),
+      primary700: value('brand/primary-700'), primary800: value('brand/primary-800'), primary900: value('brand/primary-900'), primary950: value('brand/primary-950'),
+      accent: value('brand/accent'), accent100: value('brand/accent-100'), accent900: value('brand/accent-900'),
+      buttonDepthPrimary: { light: { top: depth('Light', 'top'), bottom: depth('Light', 'bottom') }, dark: { top: depth('Dark', 'top'), bottom: depth('Dark', 'bottom') } },
+    },
+  };
+}
+
+test('every generated color role equals Figma in Light and Dark', () => {
+  const css = tokenStylesheet(figmaBrand());
   const light = block(css, ':root');
   const dark = block(css, ':root[data-theme=dark]');
   const systemDark = block(css, '@media (prefers-color-scheme:dark){:root:not([data-theme=light])');
@@ -33,10 +52,6 @@ test('every color role equals Figma in Light and Dark, with the brand values fro
     expect(dark.values[property], `${name} Dark`).toBe(variable.resolved!.Dark.toLowerCase());
     expect(systemDark.values[property], `${name} system Dark`).toBe(variable.resolved!.Dark.toLowerCase());
   }
-  // brand.ts is the copy of Figma's Brand collection that the product reads.
-  const brandCollection = figmaTokens.collections.Brand!.variables;
-  for (const [name, value] of [['brand/name', brand.name], ['brand/wordmark-lead', brand.wordmark.lead], ['brand/wordmark-rest', brand.wordmark.rest]] as const)
-    expect(Object.values(brandCollection[name]!.values)[0], name).toBe(value);
 });
 
 test('each token is declared once, and every token the component rules use exists', async () => {

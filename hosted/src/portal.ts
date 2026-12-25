@@ -11,7 +11,6 @@ import { button, divider, faq, form, googleButton, link, listRow, message, textF
 import { page, somethingWentWrong } from './ui/shell.js';
 import { preferencesOf, safeReturnPath } from './ui/preferences.js';
 
-export { page } from './ui/shell.js';
 
 const repository = 'https://github.com/rudeayelo/aimharder-mcp';
 const text = (request: Request) => access(preferencesOf(request).locale);

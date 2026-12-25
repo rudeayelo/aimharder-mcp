@@ -109,15 +109,16 @@ test('language follows the saved choice, then the browser, then English, and ret
 
 test('the return path of every preference control accepts only portal pages on this origin', async () => {
   for (const next of ['https://attacker.example/', '//attacker.example/x', '/\\attacker.example', '\t//attacker.example',
-    '/api/auth/sign-out', '/portal/sign-out', '/assets/x', '/lang/es', '/mcp', 'javascript:alert(1)', '']) {
+    '/.//attacker.example', '/a/..//attacker.example', '/api/auth/sign-out', '/portal/sign-out', '/assets/x', '/lang/es', '/mcp', 'javascript:alert(1)', '']) {
     expect((await get(`/lang/es?next=${encodeURIComponent(next)}`)).headers.get('location'), next).toBe('/');
     expect((await postForm('/preferences/theme', { theme: 'dark', next })).headers.get('location'), next).toBe('/');
   }
   expect((await get(`/lang/es?next=${encodeURIComponent('/faq?next=/account')}`)).headers.get('location')).toBe('/faq?next=/account');
   // The FAQ's Back button uses the same rule.
   const faq = await (await get(`/faq?next=${encodeURIComponent('https://attacker.example/')}`)).text();
-  expect(faq).toContain('<a class="button button--secondary button--compact back" href="/">');
-  expect(await (await get('/faq?next=/connections')).text()).toContain('class="button button--secondary button--compact back" href="/connections"');
+  const back = (html: string) => /<a class="[^"]*\bback\b[^"]*" href="([^"]*)"/.exec(html)?.[1];
+  expect(back(faq)).toBe('/');
+  expect(back(await (await get('/faq?next=/connections')).text())).toBe('/connections');
 });
 
 test('theme is a form that cycles System, Light and Dark, is rendered by the server, and rejects other origins', async () => {

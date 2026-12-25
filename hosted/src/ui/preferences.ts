@@ -45,7 +45,8 @@ export function safeReturnPath(value: string | null | undefined, origin: string)
   if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/';
   let url: URL;
   try { url = new URL(value, origin); } catch { return '/'; }
-  if (url.origin !== origin || notPages.test(url.pathname)) return '/';
+  // Dot segments can normalize into a protocol-relative path (/.//host → //host).
+  if (url.origin !== origin || url.pathname.startsWith('//') || notPages.test(url.pathname)) return '/';
   return `${url.pathname}${url.search}`;
 }
 
