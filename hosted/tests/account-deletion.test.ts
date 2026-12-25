@@ -240,8 +240,11 @@ async function restoreFixture(snapshot:Awaited<ReturnType<typeof backupFixture>>
  await db.batch(statements);
 }
 async function freshB(email='other@example.invalid'){
+ const resets=()=>mail.filter(m=>m.to[0]===email&&/reset-password/.test(m.text)).length;const before=resets();
  const reset=await post('/api/auth/request-password-reset',{email,redirectTo:origin+'/reset-password'});expect(reset.status).toBe(200);
- const recovery=new URL(mail.findLast(m=>m.to[0]===email)!.text.match(/http[^\s]+/)![0]!);
+ // The recovery email is sent after the answer.
+ await expect.poll(resets).toBe(before+1);
+ const recovery=new URL(mail.findLast(m=>m.to[0]===email&&/reset-password/.test(m.text))!.text.match(/http[^\s]+/)![0]!);
  // The plain-text link of a portal recovery is the reset page with its token.
  expect(recovery.pathname).toBe('/reset-password');
  expect((await post('/api/auth/reset-password',{token:recovery.searchParams.get('token'),newPassword:'synthetic-new-portal-password'})).status).toBe(200);
@@ -398,7 +401,7 @@ test('after a restoration the recovery marker is no password: Account offers no 
  expect((await worker.dispatchFetch(origin+'/account/unlink-google',{redirect:'manual',headers:{cookie:google.cookie}})).headers.get('location')).toBe('/account');
  expect((await post('/api/auth/unlink-account',{accountId:'synthetic-google'},google.cookie)).status).toBe(403);
  expect(Boolean((await googleSignIn()).session)).toBe(true);
- const before=mail.length;expect((await post('/api/auth/request-password-reset',{email:'participant@example.invalid',redirectTo:origin+'/reset-password'})).status).toBe(200);expect(mail).toHaveLength(before+1);
+ const before=mail.length;expect((await post('/api/auth/request-password-reset',{email:'participant@example.invalid',redirectTo:origin+'/reset-password'})).status).toBe(200);await expect.poll(()=>mail.length).toBe(before+1);
 });
 
 test('scheduled tombstone purge removes abandoned dirty-restored payload without reopening or replaying',async()=>{

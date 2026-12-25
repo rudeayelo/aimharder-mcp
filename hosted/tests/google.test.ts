@@ -173,6 +173,8 @@ test('a Google-created participant explicitly adds a password after fresh Google
   const googleAgain = await finishGoogle(await startGoogle(), email);
   expect((await identity(cookies(googleAgain)))?.user).toMatchObject({ id: before!.user.id, name: 'My portal configuration' });
   expect((await post('/api/auth/request-password-reset', { email, redirectTo: origin + '/reset-password' })).status).toBe(200);
+  // The recovery email is sent after the answer.
+  await expect.poll(() => mail.some(item => item.to[0] === email && item.subject === `Reset your ${brand.name} password`)).toBe(true);
   const resetToken = new URL(messageUrl(email, `Reset your ${brand.name} password`)).searchParams.get('token')!;
   expect((await post('/api/auth/reset-password', { token: resetToken, newPassword: 'synthetic-recovered-password' })).status).toBe(200);
   const recovered = await post('/api/auth/sign-in/email', { email, password: 'synthetic-recovered-password' });
@@ -230,6 +232,10 @@ test('public Google forms preserve same-origin controls and show explicit accoun
   const resume = await form('/portal/google', { oauth_query: 'client_id=synthetic-client&state=synthetic-state' });
   const resumed = await finishGoogle({ google: new URL(resume.headers.get('location')!), cookie: cookies(resume) }, email);
   expect(resumed.headers.get('location')).toBe(origin + '/api/auth/oauth2/authorize?client_id=synthetic-client&state=synthetic-state');
+  // The Google sign-in just made satisfies prompt=login, as a correct password does; other prompts stay.
+  const asked = await form('/portal/google', { oauth_query: 'client_id=synthetic-client&state=synthetic-state&prompt=login+consent' });
+  const fresh = await finishGoogle({ google: new URL(asked.headers.get('location')!), cookie: cookies(asked) }, email);
+  expect(fresh.headers.get('location')).toBe(origin + '/api/auth/oauth2/authorize?client_id=synthetic-client&state=synthetic-state&prompt=consent');
 });
 
 test('old sessions and changed session owners cannot approve linking or add a Google-only password', async () => {

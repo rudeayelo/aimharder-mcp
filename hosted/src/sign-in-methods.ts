@@ -7,7 +7,7 @@
  * What restoration writes in place of a password hash (`recovery-plan.ts`):
  * email recovery stays possible, signing in with a password does not.
  */
-const recoveryMarker = 'recovery-proof-required';
+export const recoveryMarker = 'recovery-proof-required';
 
 /** `usable`: a password signs in. `recovery`: only email recovery can set one. `none`: no password record. */
 export type PasswordState = 'usable' | 'recovery' | 'none';

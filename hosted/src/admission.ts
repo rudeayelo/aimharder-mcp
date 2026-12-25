@@ -49,6 +49,14 @@ export async function pendingInvitation(env: HostedEnvironment, userId: string) 
     'SELECT i.id FROM portal_pending_admission p JOIN portal_invitation i ON i.id=p.invitationId WHERE p.userId=? AND i.revokedAt IS NULL AND ((i.expiresAt>? AND i.acceptedUserId IS NULL) OR i.acceptedUserId=?)'
   ).bind(userId, Date.now(), userId).first<{ id: string }>();
 }
+/**
+ * The unverified identity behind `email` that a current invitation still waits
+ * on: the only one a second sign-up sends a new verification link to.
+ */
+export async function awaitingVerification(env: HostedEnvironment, email: string): Promise<string | null> {
+  const user = await env.AUTH_DB.prepare('SELECT id FROM user WHERE email=? AND emailVerified=0').bind(normalizeEmail(email)).first<{ id: string }>();
+  return user && await pendingInvitation(env, user.id) ? user.id : null;
+}
 export async function admitVerifiedIdentity(env: HostedEnvironment, userId: string, token: string) {
   const delivered = await env.AUTH_DB.prepare(
     'SELECT invitationId FROM portal_verification_delivery WHERE tokenDigest=? AND userId=? AND expiresAt>?'

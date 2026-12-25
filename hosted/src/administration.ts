@@ -157,6 +157,9 @@ function issued(outcome: IssueOutcome, submitted: string, t: Text): { status: nu
 
 // Participants (H4, H5, H6)
 
+/** The name shown for a participant; a password sign-up has none, so its email stands in. */
+const shownName = (item: ParticipantRow) => item.name.trim() || item.email;
+
 async function participantsPage(request: Request, env: HostedEnvironment, actor: Actor, options: { status?: number; listMessageHtml?: string; confirm?: { change: StatusChange; target: string } } = {}): Promise<Response> {
   const { locale } = preferencesOf(request);
   const t = administration(locale);
@@ -170,8 +173,10 @@ async function participantsPage(request: Request, env: HostedEnvironment, actor:
   participants = participants.slice(0, pageLimit);
   const row = (item: ParticipantRow) => {
     const change: StatusChange = item.status === 'active' ? 'suspend' : 'reactivate';
+    const named = Boolean(item.name.trim());
+    // A password sign-up has no name: the email is the row's title, once, and breaks like an address.
     return actionRow({
-      title: item.userId === actor.userId ? t.you(item.name) : item.name, line: item.email,
+      title: item.userId === actor.userId ? t.you(shownName(item)) : shownName(item), address: !named, line: named ? item.email : undefined,
       line2: `${t.roles[item.role]} · ${item.connectionStatus === 'configured' ? t.connectionSaved : t.noConnectionSaved}`,
       // Your own row has no action; the server refuses it anyway.
       actionHtml: item.userId === actor.userId ? undefined : button({ label: t[change], href: `/admin/participants?${new URLSearchParams({ [change]: item.userId })}`, tone: 'secondary', compact: true }),
@@ -191,7 +196,7 @@ async function participantsPage(request: Request, env: HostedEnvironment, actor:
     body: `${listMessage}${active.length ? settingsGroup({ title: t.active, content: active.map(row).join('') }) : ''}${suspended.length ? settingsGroup({ title: t.suspended, content: suspended.map(row).join('') }) : ''}${more ? `<p class="text-small text-secondary">${escape(t.participantsLimit)}</p>` : ''}`,
     layer: confirming && options.confirm ? {
       kind: 'confirmation',
-      title: options.confirm.change === 'suspend' ? t.suspendTitle(confirming.name) : t.reactivateTitle(confirming.name),
+      title: options.confirm.change === 'suspend' ? t.suspendTitle(shownName(confirming)) : t.reactivateTitle(shownName(confirming)),
       body: options.confirm.change === 'suspend' ? t.suspendBody : t.reactivateBody,
       confirm: { label: t[options.confirm.change], action: `/portal/participants/${encodeURIComponent(confirming.userId)}/${options.confirm.change}`, pending: true },
       cancel: { label: t.cancel, href: '/admin/participants' },

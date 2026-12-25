@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import type { Miniflare } from 'miniflare';
 import { createEmailVerificationToken } from 'better-auth/api';
-import { accessRuntime, authSecret, buildAccessWorker, googleProfiles, invite as issue, lastLink, mail, openBindings, origin, resetLink, seedInvitation, verificationLink } from './access-runtime.js';
+import { accessRuntime, authSecret, buildAccessWorker, googleProfiles, invite as issue, lastLink, mail, mailProvider, openBindings, origin, resetLink, seedInvitation, until, verificationLink } from './access-runtime.js';
 
 const password = 'synthetic-access-password';
 let worker: Miniflare;
@@ -104,6 +104,117 @@ test('an invited person accepts with a password, verifies the email and signs in
   expect(heading(await used.text())).toBe('This invitation can’t be used');
 });
 
+test('sending the invitation form again sends a new link only while the address waits for verification', async () => {
+  // The sender fails once (A9); the same form sent again creates nothing new and sends the link.
+  const email = 'retry@example.invalid';
+  const { token } = await invite(email);
+  mailProvider.failures = 1;
+  const failed = await form('/portal/sign-up', { invitation: token, email, password });
+  expect(failed.status).toBe(503);
+  expect(await failed.text()).toContain('We can’t send email right now');
+  expect(mail.some(item => item.to === email && verificationLink.test(item.text))).toBe(false);
+  const retried = await form('/portal/sign-up', { invitation: token, email, password });
+  expect(retried.status).toBe(200);
+  const retriedHtml = await retried.text();
+  expect(heading(retriedHtml)).toBe('Check your email');
+  expect(retriedHtml).toContain(`We sent a link to ${email}.`);
+  expect((await get(lastLink(email, verificationLink))).status).toBe(302);
+  expect(location(await form('/portal/sign-in', { email, password }))).toBe('/');
+
+  // The form sent twice: each sends a link; the second password is not saved and the page does not suggest it was.
+  const twice = 'twice@example.invalid';
+  const second = await invite(twice);
+  expect((await form('/portal/sign-up', { invitation: second.token, email: twice, password })).status).toBe(200);
+  const again = await form('/portal/sign-up', { invitation: second.token, email: twice, password: 'synthetic-other-password' });
+  expect(again.status).toBe(200);
+  const againHtml = await again.text();
+  expect(againHtml).toContain(`We sent a link to ${twice}.`);
+  expect(againHtml).not.toMatch(/password (was |is )?(saved|updated|changed)/i);
+  expect(mail.filter(item => item.to === twice && verificationLink.test(item.text))).toHaveLength(2);
+  expect((await get(lastLink(twice, verificationLink))).status).toBe(302);
+  expect(location(await form('/portal/sign-in', { email: twice, password }))).toBe('/');
+  expect((await form('/portal/sign-in', { email: twice, password: 'synthetic-other-password' })).status).toBe(401);
+
+  // An address that does not wait for verification gets B5's wording and no email.
+  const verified = 'verified-again@example.invalid';
+  await admitted(verified);
+  await seedInvitation(worker, 'synthetic-second-invitation', verified);
+  const mailBefore = mail.length;
+  const existing = await form('/portal/sign-up', { invitation: 'synthetic-second-invitation', email: verified, password: 'synthetic-other-password' });
+  expect(existing.status).toBe(200);
+  const existingHtml = await existing.text();
+  expect(heading(existingHtml)).toBe('Check your email');
+  expect(existingHtml).toContain(`If ${verified} is waiting to be verified, a new link is on its way.`);
+  expect(existingHtml).not.toContain('We sent a link');
+  expect(mail.length).toBe(mailBefore);
+  expect((await form('/portal/sign-in', { email: verified, password: 'synthetic-other-password' })).status).toBe(401);
+});
+
+test('recovery and a new verification link answer before a slow provider sends; sign-up waits for it', async () => {
+  const recovering = 'slow-recovery@example.invalid';
+  await admitted(recovering);
+  const leaving = 'slow-leaving@example.invalid';
+  await admitted(leaving);
+  const leavingSession = cookies(await form('/portal/sign-in', { email: leaving, password }));
+  const waiting = 'slow-waiting@example.invalid';
+  const pending = await invite(waiting);
+  expect((await form('/portal/sign-up', { invitation: pending.token, email: waiting, password })).status).toBe(200);
+  const signing = 'slow-sign-up@example.invalid';
+  const signingInvitation = await invite(signing);
+  const sent = (email: string, link = resetLink) => mail.filter(item => item.to === email && link.test(item.text)).length;
+  mailProvider.hold();
+  try {
+    // Recovery: the answer arrives while the send is still held, as it does for an unknown address.
+    expect((await form('/portal/recovery', { email: recovering })).status).toBe(200);
+    await until(() => mailProvider.waiting === 1, 'the recovery email reached the provider');
+    expect(sent(recovering)).toBe(0);
+    expect((await form('/portal/recovery', { email: 'slow-nobody@example.invalid' })).status).toBe(200);
+    // A new verification link: the same.
+    expect((await form('/portal/send-verification', { email: waiting })).status).toBe(200);
+    await until(() => mailProvider.waiting === 2, 'the verification email reached the provider');
+    // Sign-up waits for its send, because «We can’t send email right now» depends on it.
+    let answered = false;
+    const signingUp = form('/portal/sign-up', { invitation: signingInvitation.token, email: signing, password }).then(response => { answered = true; return response; });
+    await until(() => mailProvider.waiting === 3, 'the sign-up email reached the provider');
+    expect(answered).toBe(false);
+    mailProvider.release();
+    expect((await signingUp).status).toBe(200);
+    expect(sent(signing, verificationLink)).toBe(1);
+  } finally { mailProvider.release(); }
+  await until(() => sent(recovering) === 1 && sent(waiting, verificationLink) === 2, 'the held emails were sent');
+  expect((await get(lastLink(waiting, verificationLink))).status).toBe(302);
+  const recovered = new URL(lastLink(recovering, resetLink));
+  expect(heading(await (await get(recovered.pathname + recovered.search)).text())).toBe('Set a new portal password');
+
+  // A participant suspended while the recovery email is on the way: the late link is refused on arrival and on use.
+  const suspending = 'slow-suspended@example.invalid';
+  await admitted(suspending);
+  const participants = await (await get('/api/portal/participants', admin)).json() as { participants: { userId: string; email: string }[] };
+  mailProvider.hold();
+  try {
+    expect((await form('/portal/recovery', { email: suspending })).status).toBe(200);
+    await until(() => mailProvider.waiting === 1, 'the recovery email reached the provider');
+    expect((await api(`/api/portal/participants/${participants.participants.find(item => item.email === suspending)!.userId}/suspend`, {}, admin)).status).toBe(204);
+  } finally { mailProvider.release(); }
+  await until(() => sent(suspending) === 1, 'the late recovery email was sent');
+  const suspendedLink = new URL(lastLink(suspending, resetLink));
+  expect((await get(suspendedLink.pathname + suspendedLink.search)).status).toBe(410);
+  expect((await form('/portal/reset-password', { token: suspendedLink.searchParams.get('token')!, password: 'synthetic-late-password' })).status).toBe(410);
+
+  // An account deleted while its recovery email is on the way: the late email leads nowhere.
+  mailProvider.hold();
+  try {
+    expect((await form('/portal/recovery', { email: leaving })).status).toBe(200);
+    await until(() => mailProvider.waiting === 1, 'the recovery email reached the provider');
+    expect((await api('/api/portal/account/delete', { confirmed: true }, leavingSession)).ok).toBe(true);
+  } finally { mailProvider.release(); }
+  await until(() => sent(leaving) === 1, 'the late recovery email was sent');
+  const late = new URL(lastLink(leaving, resetLink));
+  const lateLink = await get(late.pathname + late.search);
+  expect(lateLink.status).toBe(410);
+  expect((await form('/portal/reset-password', { token: late.searchParams.get('token')!, password: 'synthetic-late-password' })).status).toBe(410);
+});
+
 test('an invitation that cannot be used says why on arrival; used, withdrawn and unknown are one answer', async () => {
   const expired = await invite('expired@example.invalid');
   // Synthetic clock: the invitation's seven days are over.
@@ -143,6 +254,10 @@ test('sign-in failures never tell whether an account exists: unknown, wrong pass
   const participants = await (await get('/api/portal/participants', admin)).json() as { participants: { userId: string; email: string }[] };
   const suspended = participants.participants.find(item => item.email === 'suspended@example.invalid')!;
   expect((await api(`/api/portal/participants/${suspended.userId}/suspend`, {}, admin)).status).toBe(204);
+  // A restored account: restoration writes a recovery marker in place of the password hash.
+  await admitted('restored@example.invalid');
+  await (await worker.getD1Database('AUTH_DB')).prepare("UPDATE account SET password='recovery-proof-required' WHERE providerId='credential' AND userId=(SELECT id FROM user WHERE email=?)")
+    .bind('restored@example.invalid').run();
 
   const mailBefore = mail.length;
   const attempts = [
@@ -152,6 +267,9 @@ test('sign-in failures never tell whether an account exists: unknown, wrong pass
     { email: 'google-only@example.invalid', password },
     // The right password of a suspended participant: access stays indistinguishable (#150).
     { email: 'suspended@example.invalid', password },
+    { email: 'restored@example.invalid', password },
+    // A password longer than any the portal accepts is a wrong password too.
+    { email: 'participant@example.invalid', password: 'p'.repeat(129) },
   ];
   const answers = [];
   for (const attempt of attempts) {
@@ -201,7 +319,8 @@ test('verification links that cannot finish say why, and a new link is answered 
   expect(answers[0]!.status).toBe(200);
   expect(answers[0]!.html).toContain('If EMAIL is waiting to be verified, a new link is on its way. It works for 1 hour.');
   for (const answer of answers.slice(1)) expect(answer).toEqual(answers[0]);
-  // Only the address that can still be verified got a link, one per request.
+  // Only the address that can still be verified got a link, one per request; they are sent after the answer.
+  await until(() => mail.length >= mailBefore + 2, 'the new verification links were sent');
   expect(mail.slice(mailBefore).map(item => item.to)).toEqual(['waiting@example.invalid', 'waiting@example.invalid']);
 });
 
@@ -222,7 +341,8 @@ test('recovery answers every address the same way, then sets a new password with
   expect(answers[0]!.html).toContain('Nothing arrived? Write to <a href="mailto:support@askharder.com">');
   for (const answer of answers) expect(answer).toEqual(answers[0]);
 
-  // The email shows the portal's own page with the token.
+  // The email shows the portal's own page with the token; it is sent after the answer.
+  await until(() => mail.some(item => item.to === email && resetLink.test(item.text)), 'the reset email was sent');
   const resetUrl = new URL(lastLink(email, resetLink));
   const token = resetUrl.searchParams.get('token')!;
   const resetPage = await (await get(resetUrl.pathname + resetUrl.search)).text();
@@ -304,6 +424,47 @@ test('Google lands on Home or the page it was opened for, and each refusal has i
   expect(heading(existingHtml)).toBe('You already have an account');
   expect(existingHtml).toContain('Sign in with your portal password, then link Google in Account.');
   expect(await session(cookies(existing))).toBe(null);
+
+  // An email Google has not verified gets one answer, whether an account uses it or not.
+  const unverified = [];
+  for (const email of ['participant@example.invalid', 'unverified-stranger@example.invalid']) {
+    const started = await form('/portal/google', {});
+    const code = crypto.randomUUID();
+    googleProfiles.set(code, { email, sub: `google-unverified-${email}`, emailVerified: false });
+    const returned = await worker.dispatchFetch(`${origin}/api/auth/callback/google?${new URLSearchParams({ code, state: new URL(location(started)!).searchParams.get('state')! })}`,
+      { redirect: 'manual', headers: { cookie: cookies(started) } });
+    const result = await get(location(returned)!);
+    unverified.push({ location: location(returned), status: result.status, html: await result.text(), session: await session(cookies(returned)) });
+  }
+  expect(unverified[0]).toEqual(unverified[1]);
+  expect(heading(unverified[0]!.html)).toBe('Google sign-in didn’t work');
+  // With an invitation, the form stays, with Google unavailable (A8).
+  const unverifiedInvitation = await invite('google-unverified@example.invalid');
+  const unverifiedStart = await form('/portal/google', { invitation: unverifiedInvitation.token });
+  const unverifiedCode = crypto.randomUUID();
+  googleProfiles.set(unverifiedCode, { email: 'google-unverified@example.invalid', sub: 'google-unverified', emailVerified: false });
+  const unverifiedReturn = await worker.dispatchFetch(`${origin}/api/auth/callback/google?${new URLSearchParams({ code: unverifiedCode, state: new URL(location(unverifiedStart)!).searchParams.get('state')! })}`,
+    { redirect: 'manual', headers: { cookie: cookies(unverifiedStart) } });
+  const unverifiedForm = await get(location(unverifiedReturn)!);
+  expect(unverifiedForm.status).toBe(503);
+  expect(heading(await unverifiedForm.text())).toBe('Accept your invitation');
+
+  // A lost or reused Google state ends on the portal's own page (A6b), never Better Auth's.
+  const reused = await form('/portal/google', {});
+  const reusedState = new URL(location(reused)!).searchParams.get('state')!;
+  const firstCode = crypto.randomUUID();
+  googleProfiles.set(firstCode, { email: 'google-accept@example.invalid', sub: 'google-google-accept@example.invalid' });
+  await worker.dispatchFetch(`${origin}/api/auth/callback/google?${new URLSearchParams({ code: firstCode, state: reusedState })}`, { redirect: 'manual', headers: { cookie: cookies(reused) } });
+  for (const query of [{ code: 'synthetic-code', state: reusedState }, { code: 'synthetic-code', state: 'synthetic-unknown-state' }, { code: 'synthetic-code' }]) {
+    const lost = await worker.dispatchFetch(`${origin}/api/auth/callback/google?${new URLSearchParams(query)}`, { redirect: 'manual' });
+    expect(location(lost), JSON.stringify(query)).toMatch(/^\/google-result\?error=[a-z_]+$/);
+    const lostPage = await get(location(lost)!);
+    expect(lostPage.status).toBe(403);
+    expect(heading(await lostPage.text())).toBe('Google sign-in didn’t work');
+  }
+  // An AI app's authorization errors keep Better Auth's answer.
+  const unknownClient = await get('/api/auth/oauth2/authorize?client_id=synthetic-unknown-client&response_type=code');
+  expect(location(unknownClient) ?? '').not.toContain('/google-result');
 
   // A6b: an uninvited Google account, from an AI app's sign-in: the way back keeps its request.
   const fromApp = await throughGoogle({ oauth_query: 'client_id=fixture-client&state=synthetic-state' }, 'stranger@example.invalid');
@@ -394,3 +555,22 @@ test('without an email sender or Google, the invitation, resend and recovery for
     expect(mail.length).toBe(mailBefore);
   } finally { await closed.dispose(); }
 }, 60_000);
+
+test('a password account has no name: Account leaves the row out and Participants names it by its email', async () => {
+  const email = 'nameless@example.invalid';
+  await admitted(email);
+  const signedIn = cookies(await form('/portal/sign-in', { email, password }));
+  const accountHtml = await (await get('/account', signedIn)).text();
+  expect(accountHtml).not.toContain('<dt>Name</dt>');
+  expect(accountHtml).toContain(`<dt>Email</dt><dd>${email}</dd>`);
+  const participants = await (await get('/admin/participants', admin)).text();
+  // The email is the row's title and is not repeated as its second line.
+  expect(participants).toContain(`<span class="row-title row-title--address">${email}</span><span class="row-description">User · `);
+  expect(participants.split(email)).toHaveLength(2);
+  // The confirmations name the email.
+  const id = (await session(signedIn))!.user.id;
+  const layerTitle = (html: string) => /id="layer-title">([^<]*)</.exec(html)?.[1];
+  expect(layerTitle(await (await get(`/admin/participants?suspend=${id}`, admin)).text())).toBe(`Suspend ${email}?`);
+  expect((await form(`/portal/participants/${id}/suspend`, {}, admin)).status).toBe(303);
+  expect(layerTitle(await (await get(`/admin/participants?reactivate=${id}`, admin)).text())).toBe(`Reactivate ${email}?`);
+});

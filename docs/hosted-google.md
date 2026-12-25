@@ -12,7 +12,7 @@ A Google-created account can explicitly add a portal password through **Settings
 
 A participant with both methods can **Unlink** Google ([#156](https://github.com/rudeayelo/aimharder-mcp/issues/156)). The confirmation says what stays: password sign-in, the AimHarder connection and AI app authorizations. Unlinking needs a session at most five minutes old; an older session first signs in again with the portal password, which returns to the confirmation. Only Google can be unlinked, only while a portal password that signs in remains, and no route removes a password, so the last method stays also under concurrent requests. Afterwards Google sign-in for that email fails with `account_not_linked`, password sign-in still works, and linking again is the explicit flow above. Google-only accounts see no **Unlink** and the endpoint refuses them. The same holds after a restoration, whose recovery marker is no password: Account offers **Reset password** (`/recover`) instead. The unlink and delete confirmations cover the page, which is inert to the keyboard and assistive technology while they are open. See the [account methods decision](adr/2026-12-25-account-sign-in-methods-and-password-change.md).
 
-The sign-in page preserves a pending MCP authorization query through Google and returns only to the fixed maintained authorization endpoint. That endpoint still validates the signed request, registered client and redirect; this is not a general return-URL facility. Google login is distinct from approving an MCP client.
+The sign-in page preserves a pending MCP authorization query through Google and returns only to the fixed maintained authorization endpoint. That endpoint validates the registered client and redirect; the authorize GET does not verify the request's signature, so the consent page, which always asks, is what protects the person. This is not a general return-URL facility. Google login is distinct from approving an MCP client.
 
 ## Provider and environment setup
 
@@ -39,7 +39,7 @@ The origin above is the OAuth callback target, not the shared review link. Share
 | --- | --- |
 | `POST /api/auth/sign-in/social` | Maintained redirect-only Google sign-in; invitation capability in `x-portal-invitation` for new admission; identity scopes fixed |
 | `POST /api/auth/link-social` | Maintained explicit linking, admitted session younger than five minutes; callback rechecks the original session and verified same email |
-| `GET /api/auth/callback/google` | Maintained state, PKCE/code exchange and provider profile; application admission/link gates before session/link mutation |
+| `GET /api/auth/callback/google` | Maintained state, PKCE/code exchange and provider profile; an email Google has not verified stops before any account lookup; application admission/link gates before session/link mutation. A lost, reused or malformed state redirects to `/google-result` (A6b) instead of Better Auth's error page. An AI app's request resumes at the authorize endpoint without `prompt=login`, which this sign-in satisfies |
 | `POST /portal/google` | Same-origin browser adapter; optional invitation, return page or maintained MCP authorization continuation, or `task=add-password` to return to `/account/add-password`. Success lands on `/`, on the portal page it started from, or continues the authorization |
 | `POST /portal/link-google` | Same-origin explicit browser link initiation |
 | `GET /account` | Current participant's profile and sign-in methods with one action each; no credentials or provider tokens |

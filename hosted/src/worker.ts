@@ -156,7 +156,7 @@ export async function handleHostedRequest(request:Request,env:HostedEnvironment,
     let lease:string|null;
     try{lease=await acquireRecoveryLease(env,null);}catch{telemetry?.httpOutcome({outcome:'technical_failure',code:'RECOVERY_UNAVAILABLE'});return response=unavailable();}
     if(!lease){telemetry?.httpOutcome({outcome:'technical_failure',code:'RECOVERY_UNAVAILABLE'});return response=unavailable();}
-    try{return response=await dispatchHostedRequest(request,{...env,RECOVERY_LEASE:lease,...(telemetry?{TELEMETRY:telemetry}:{})},resolveConnection);}
+    try{return response=await dispatchHostedRequest(request,{...env,RECOVERY_LEASE:lease,...(telemetry?{TELEMETRY:telemetry}:{}),...(ctx?{BACKGROUND:(work:Promise<unknown>)=>ctx.waitUntil(work)}:{})},resolveConnection);}
     finally{await releaseRecoveryLease(env,lease);}
   }catch(error){
     if(area)return response=somethingWentWrong(request,area,500);

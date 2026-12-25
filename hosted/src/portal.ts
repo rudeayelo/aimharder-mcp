@@ -11,7 +11,7 @@
  */
 import type { HostedEnvironment } from './auth.js';
 import { createAuth, googleConfigured } from './auth.js';
-import { invitationState, normalizeEmail, participant } from './admission.js';
+import { awaitingVerification, canRecover, invitationState, normalizeEmail, participant } from './admission.js';
 import { common } from './messages/common.js';
 import { brand } from './brand.js';
 import { access } from './messages/access.js';
@@ -31,7 +31,7 @@ const redirect = (location: string) => new Response(null, { status: 303, headers
  * satisfies `prompt=login`, as the provider's own sign-in hook decides, so the
  * request does not ask for it again (which would return to Sign in forever).
  */
-function signedInJustNow(oauthQuery: string): URLSearchParams {
+export function signedInJustNow(oauthQuery: string): URLSearchParams {
   const query = new URLSearchParams(oauthQuery);
   const prompt = (query.get('prompt') ?? '').split(' ').filter(value => value && value !== 'login');
   if (prompt.length) query.set('prompt', prompt.join(' '));
@@ -39,13 +39,12 @@ function signedInJustNow(oauthQuery: string): URLSearchParams {
   return query;
 }
 
-
 /**
- * Where signing in continues: an AI app's signed authorization request
- * (resumed at the maintained authorize endpoint, which checks its signature),
- * or a portal page to go back to. Both survive a failed attempt and Google.
+ * Where signing in continues: an AI app's authorization request, resumed only
+ * at the maintained authorize endpoint (which checks the registered client and
+ * redirect, not the request's signature; the consent page is what protects the
+ * person), or a portal page to go back to. Both survive a failed attempt and Google.
  */
-/** Where a sign-in continues: an AI app's signed authorization request, or a portal page. */
 export type Continuation = { oauthQuery: string; next: string };
 const none: Continuation = { oauthQuery: '', next: '' };
 const oauthQueryOf = (query: string | null | undefined) => query && new URLSearchParams(query).has('client_id') ? query : '';
@@ -288,6 +287,17 @@ async function faqPage(request: Request, env: HostedEnvironment, auth: ReturnTyp
 const sessionCookie = /(?:^|;\s*)(?:__Secure-)?better-auth\.session_token=/;
 
 /**
+ * Consent without a session, for the page (GET) and for a decision pressed
+ * after the session ended (POST): Sign in with the AI app's request, which
+ * leads back to consent.
+ */
+export function consentSignIn(oauthQuery: string): Response {
+  const response = redirect(signInPath({ oauthQuery: oauthQueryOf(oauthQuery), next: '' }));
+  response.headers.set('referrer-policy', 'no-referrer');
+  return response;
+}
+
+/**
  * Signed-in portal pages (and MCP consent) send a reader without a current
  * session to Sign in, and back to the same page afterwards, instead of
  * answering JSON. When the browser still carried a session, Sign in says the
@@ -300,7 +310,7 @@ export async function signInFirst(request: Request, env: HostedEnvironment, auth
   if (!consent && pageArea(request) !== 'settings') return null;
   const session = await auth.api.getSession({ headers: request.headers });
   if (session && await participant(env, session.user.id)) return null;
-  if (consent) return redirect(signInPath({ oauthQuery: oauthQueryOf(url.search.slice(1)), next: '' }));
+  if (consent) return consentSignIn(url.search.slice(1));
   return redirect(signInPath({ oauthQuery: '', next: nextOf(returnPathOf(request), url.origin) }, sessionCookie.test(request.headers.get('cookie') ?? '')));
 }
 
@@ -328,9 +338,14 @@ export async function handlePortal(request: Request, env: HostedEnvironment, aut
         headers.set('x-portal-invitation', token);
         // The frames ask for no name; Google accounts bring theirs.
         const response = await call('/sign-up/email', { email: field('email'), name: '', password: field('password'), callbackURL: `${env.BASE_URL}/verification-result` });
-        if (response.ok)
-          return statePage(request, { title: t.checkEmail, description: t.linkSent(normalizeEmail(field('email'))), status: 200, returnTo: '/sign-in',
+        if (response.ok) {
+          // A new account, or one still waiting for verification, got a link (A3). Any
+          // other existing account got nothing, so the page says no more than B5.
+          const email = normalizeEmail(field('email'));
+          const sent = await awaitingVerification(env, email);
+          return statePage(request, { title: t.checkEmail, description: sent ? t.linkSent(email) : t.resendRequested(email), status: 200, returnTo: '/sign-in',
             actionHtml: link(t.sendNewLink, '/resend-verification') });
+        }
         const code = await codeOf(response);
         if (code === 'PASSWORD_TOO_SHORT') return invitationPage(request, env, token, { passwordError: true, status: 400 });
         if (code === 'EMAIL_UNAVAILABLE') return invitationPage(request, env, token, { emailUnavailable: true, status: 503 });
@@ -353,9 +368,10 @@ export async function handlePortal(request: Request, env: HostedEnvironment, aut
         if (code === 'EMAIL_NOT_VERIFIED')
           return statePage(request, { title: t.verifyFirst, description: t.verifyFirstBody(normalizeEmail(email)), status: 403, returnTo: signInPath(continuation),
             actionHtml: `<form method="post" action="/portal/send-verification">${hiddenFields({ email })}${button({ label: t.sendNewLink, block: true })}</form>` });
-        // Unknown email, wrong password, no password, malformed email and refused
-        // admission (such as suspension, #150) are one answer (C3).
-        if (['INVALID_EMAIL_OR_PASSWORD', 'INVALID_EMAIL', 'ADMISSION_REQUIRED'].includes(code))
+        // Unknown email, wrong password, no password, a password longer than any
+        // the portal accepts, malformed email and refused admission (such as
+        // suspension, #150) are one answer (C3).
+        if (['INVALID_EMAIL_OR_PASSWORD', 'PASSWORD_TOO_LONG', 'INVALID_EMAIL', 'ADMISSION_REQUIRED'].includes(code))
           return signInPage(request, env, continuation, { email, failed: true });
         return somethingWentWrong(request, 'access', response.status >= 400 ? response.status : 400);
       }
@@ -413,7 +429,8 @@ export async function handlePortal(request: Request, env: HostedEnvironment, aut
     const token = url.searchParams.get('token');
     if (url.searchParams.has('error') || !token) return resetLinkExpiredPage(request);
     const reset = await (await auth.$context).internalAdapter.findVerificationValue(`reset-password:${token}`);
-    return !reset || new Date(reset.expiresAt) <= new Date() ? resetLinkExpiredPage(request) : resetPage(request, token);
+    // A link that reaches a deleted or no longer recoverable account, such as an email delivered late, is spent too.
+    return !reset || new Date(reset.expiresAt) <= new Date() || !await canRecover(env, reset.value) ? resetLinkExpiredPage(request) : resetPage(request, token);
   }
   if (url.pathname === '/verification-result') return verificationResultPage(request);
   if (url.pathname === '/google-result') return googleResultPage(request, env);

@@ -11,7 +11,19 @@ import { initializeTestRecovery } from './recovery-fixture.js';
 export const origin = 'http://localhost:8787';
 export const authSecret = 'synthetic-access-secret-with-at-least-32-characters';
 export const mail: { to: string; subject: string; text: string }[] = [];
-export const googleProfiles = new Map<string, { email: string; sub: string }>();
+/** A Google code and the profile Google proves for it; `emailVerified` defaults to true. */
+export const googleProfiles = new Map<string, { email: string; sub: string; emailVerified?: boolean }>();
+/**
+ * The synthetic provider's behavior: `failures` sends fail with 500 first; while
+ * `held` is set, each send waits until `release()` and counts in `waiting`.
+ */
+export const mailProvider = {
+  failures: 0,
+  waiting: 0,
+  held: null as Promise<void> | null,
+  hold() { let open!: () => void; this.held = new Promise(resolve => { open = resolve; }); this.release = () => { this.held = null; open(); }; },
+  release() {},
+};
 /** Mail and Google configured. */
 export const openBindings = { MAIL_FROM: 'noreply@example.invalid', RESEND_API_KEY: 'synthetic-resend-key',
   GOOGLE_CLIENT_ID: 'synthetic-google-client', GOOGLE_CLIENT_SECRET: 'synthetic-google-secret' };
@@ -29,6 +41,8 @@ export async function accessRuntime(bindings: Record<string, string>, assetsDire
     outboundService: async request => {
       if (request.url === 'https://api.resend.com/emails' && request.method === 'POST') {
         const body = await request.json() as { to: string[]; subject: string; text: string };
+        if (mailProvider.failures > 0) { mailProvider.failures--; return new Response('synthetic outage', { status: 500 }); }
+        if (mailProvider.held) { mailProvider.waiting++; await mailProvider.held; mailProvider.waiting--; }
         mail.push({ to: body.to[0]!, subject: body.subject, text: body.text });
         return Response.json({ id: 'synthetic-message' });
       }
@@ -38,7 +52,7 @@ export async function accessRuntime(bindings: Record<string, string>, assetsDire
         if (!profile) return Response.json({ error: 'invalid_grant' }, { status: 400 });
         googleProfiles.delete(code);
         const now = Math.floor(Date.now() / 1000);
-        const idToken = [{ alg: 'RS256', typ: 'JWT' }, { ...profile, email_verified: true, name: 'Synthetic Google Participant',
+        const idToken = [{ alg: 'RS256', typ: 'JWT' }, { email: profile.email, sub: profile.sub, email_verified: profile.emailVerified ?? true, name: 'Synthetic Google Participant',
           iss: 'https://accounts.google.com', aud: 'synthetic-google-client', iat: now, exp: now + 3600 }]
           .map(part => Buffer.from(JSON.stringify(part)).toString('base64url')).concat('synthetic-signature').join('.');
         return Response.json({ access_token: 'synthetic-access', token_type: 'Bearer', expires_in: 3600, id_token: idToken });
@@ -59,6 +73,21 @@ export const verificationLink = /https?:\/\/\S+\/api\/auth\/verify-email\?[^\s<>
 /** The recovery link the email shows: the portal's own page with the token. */
 export const resetLink = /https?:\/\/\S+\/reset-password\?token=[^\s<>"]+/;
 /** The latest link of a kind sent to `email`. */
+/** Waits until `ready()` holds: background work, such as a delivery after the answer, finishes on its own time. */
+export async function until(ready: () => boolean, what: string) {
+  await expect.poll(ready, { message: what, timeout: 5_000 }).toBe(true);
+}
+/**
+ * Runs `send` and returns the link of the one new message of that kind to
+ * `email`. Recovery and new verification links are sent after the answer.
+ */
+export async function nextLink(email: string, pattern: RegExp, send: () => Promise<unknown>): Promise<string> {
+  const count = () => mail.filter(item => item.to === email && pattern.test(item.text)).length;
+  const before = count();
+  await send();
+  await until(() => count() === before + 1, `a new message to ${email}`);
+  return lastLink(email, pattern);
+}
 export function lastLink(email: string, pattern: RegExp): string {
   const message = mail.findLast(item => item.to === email && pattern.test(item.text));
   expect(message, `a message to ${email}`).toBeDefined();

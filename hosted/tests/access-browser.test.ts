@@ -10,7 +10,7 @@ import { createServer, request as httpRequest, type IncomingHttpHeaders, type Se
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import type { Miniflare } from 'miniflare';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core';
-import { accessRuntime, buildAccessWorker, googleProfiles, invite as issue, lastLink, openBindings, origin, resetLink, seedInvitation, verificationLink } from './access-runtime.js';
+import { accessRuntime, buildAccessWorker, googleProfiles, invite as issue, lastLink, nextLink, openBindings, origin, resetLink, seedInvitation, verificationLink } from './access-runtime.js';
 import { focusWalk, lowContrast, overflowProblems } from './browser-checks.js';
 
 const shots = process.env.PORTAL_SCREENSHOTS;
@@ -172,9 +172,9 @@ test('an invited person accepts, verifies, signs in and resets the portal passwo
   await press(page, 'main a[href="/recover"]');
   expect(await title(page)).toBe('Reset your portal password');
   await page.fill('input[name=email]', email);
-  await press(page, 'form[action="/portal/recovery"] button');
+  const reset = await nextLink(email, resetLink, () => press(page, 'form[action="/portal/recovery"] button'));
   expect(await title(page)).toBe('Check your email');
-  await go(page, lastLink(email, resetLink));
+  await go(page, reset);
   expect(path(page)).toBe('/reset-password');
   expect(await fieldsOf(page, '/portal/reset-password')).toEqual([{ name: 'password', type: 'password', autocomplete: 'new-password', readOnly: false }]);
   await page.fill('input[name=password]', 'synthetic-browser-new-password');
@@ -312,14 +312,12 @@ const states: [name: string, reach: (page: Page, google: Google) => Promise<unkn
   ['c8-set-new-password', async page => {
     await go(page, '/recover');
     await page.fill('input[name=email]', recovering);
-    await press(page, 'form[action="/portal/recovery"] button');
-    await go(page, lastLink(recovering, resetLink));
+    await go(page, await nextLink(recovering, resetLink, () => press(page, 'form[action="/portal/recovery"] button')));
   }],
   ['c10b-new-password-too-short', async page => {
     await go(page, '/recover');
     await page.fill('input[name=email]', recovering);
-    await press(page, 'form[action="/portal/recovery"] button');
-    await go(page, lastLink(recovering, resetLink));
+    await go(page, await nextLink(recovering, resetLink, () => press(page, 'form[action="/portal/recovery"] button')));
     await page.evaluate(() => { for (const form of document.forms) form.noValidate = true; });
     await page.fill('input[name=password]', 'short');
     await press(page, 'form[action="/portal/reset-password"] button');
@@ -327,8 +325,7 @@ const states: [name: string, reach: (page: Page, google: Google) => Promise<unkn
   ['c9-password-updated', async page => {
     await go(page, '/recover');
     await page.fill('input[name=email]', recovering);
-    await press(page, 'form[action="/portal/recovery"] button');
-    await go(page, lastLink(recovering, resetLink));
+    await go(page, await nextLink(recovering, resetLink, () => press(page, 'form[action="/portal/recovery"] button')));
     await page.fill('input[name=password]', password);
     await press(page, 'form[action="/portal/reset-password"] button');
   }],
@@ -336,8 +333,7 @@ const states: [name: string, reach: (page: Page, google: Google) => Promise<unkn
     // A link already used.
     await go(page, '/recover');
     await page.fill('input[name=email]', recovering);
-    await press(page, 'form[action="/portal/recovery"] button');
-    const link = lastLink(recovering, resetLink);
+    const link = await nextLink(recovering, resetLink, () => press(page, 'form[action="/portal/recovery"] button'));
     await go(page, link);
     await page.fill('input[name=password]', password);
     await press(page, 'form[action="/portal/reset-password"] button');
