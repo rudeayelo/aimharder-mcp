@@ -14,7 +14,10 @@ import { acquireRecoveryLease, releaseRecoveryLease } from './recovery-authority
 import { handleIdentity } from './identity.js';
 import { handlePortal } from './portal.js';
 import { handleParticipants } from './participants.js';
-import { handleInvitations } from './invitations.js';
+import { handleInvitations, handleInvitationsPage } from './invitations.js';
+import { handlePreferences } from './ui/preferences.js';
+import { somethingWentWrong } from './ui/shell.js';
+import { pageArea } from './pages.js';
 import { participant } from './admission.js';
 import { currentGrant, grantClaim } from './oauth-grants.js';
 import { handleConnections } from './connections.js';
@@ -39,6 +42,12 @@ async function dispatchHostedRequest(
   env: HostedEnvironment,
   resolveConnection?: ResolveConnection
 ): Promise<Response> {
+  const url = new URL(request.url);
+  // Static Assets serves every file under /assets/ before the Worker runs; a
+  // request that reaches the Worker names a file that does not exist.
+  if (url.pathname.startsWith('/assets/')) return new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+  const preference = await handlePreferences(request, () => somethingWentWrong(request, 'access', 403));
+  if (preference) return preference;
   const auth = createAuth(env);
   // Internal handlers need the maintained session getter to apply their own
   // admission/status response. The public getter receives the same live gate.
@@ -46,7 +55,7 @@ async function dispatchHostedRequest(
     const session = await auth.api.getSession({ headers: request.headers });
     if (session && !await participant(env, session.user.id)) return Response.json({ message: 'Portal access is unavailable.' }, { status: 403, headers: { 'cache-control': 'no-store' } });
   }
-  if (new URL(request.url).pathname !== '/mcp') return await handleAccountDeletion(request, env, auth) ?? await handleParticipants(request, env, auth) ?? await handleActivityPolicy(request, env, auth) ?? await handleAimHarderSettings(request, env, auth) ?? await handleConnections(request, env, auth) ?? await handleIdentity(request, env, auth) ?? await handleInvitations(request, env, auth) ?? await handlePortal(request, env, auth) ?? auth.handler(request);
+  if (new URL(request.url).pathname !== '/mcp') return await handleAccountDeletion(request, env, auth) ?? await handleParticipants(request, env, auth) ?? await handleActivityPolicy(request, env, auth) ?? await handleAimHarderSettings(request, env, auth) ?? await handleConnections(request, env, auth) ?? await handleIdentity(request, env, auth) ?? await handleInvitations(request, env, auth) ?? await handleInvitationsPage(request, env, auth) ?? await handlePortal(request, env, auth) ?? auth.handler(request);
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
   return requireMcpAuth(
     auth,
@@ -133,15 +142,23 @@ async function dispatchHostedRequest(
 export async function handleHostedRequest(request:Request,env:HostedEnvironment,resolveConnection?:ResolveConnection,ctx?:Pick<ExecutionContext,'waitUntil'>):Promise<Response>{
   const started=performance.now();
   const telemetry=ctx?createTelemetry(env):undefined;
+  // A portal page or browser form that fails shows «Something went wrong» with
+  // the same status; API, MCP, OAuth and .well-known keep their own answers.
+  // The error itself is never shown or logged.
+  const area=pageArea(request);
+  const unavailable=()=>area?somethingWentWrong(request,area,503):Response.json({error:'Service recovery is unavailable.'},{status:503});
   let response:Response|undefined;
   let thrown=false;
   try {
     let lease:string|null;
-    try{lease=await acquireRecoveryLease(env,null);}catch{telemetry?.httpOutcome({outcome:'technical_failure',code:'RECOVERY_UNAVAILABLE'});return response=Response.json({error:'Service recovery is unavailable.'},{status:503});}
-    if(!lease){telemetry?.httpOutcome({outcome:'technical_failure',code:'RECOVERY_UNAVAILABLE'});return response=Response.json({error:'Service recovery is unavailable.'},{status:503});}
+    try{lease=await acquireRecoveryLease(env,null);}catch{telemetry?.httpOutcome({outcome:'technical_failure',code:'RECOVERY_UNAVAILABLE'});return response=unavailable();}
+    if(!lease){telemetry?.httpOutcome({outcome:'technical_failure',code:'RECOVERY_UNAVAILABLE'});return response=unavailable();}
     try{return response=await dispatchHostedRequest(request,{...env,RECOVERY_LEASE:lease,...(telemetry?{TELEMETRY:telemetry}:{})},resolveConnection);}
     finally{await releaseRecoveryLease(env,lease);}
-  }catch(error){thrown=true;throw error;}
+  }catch(error){
+    if(area)return response=somethingWentWrong(request,area,500);
+    thrown=true;throw error;
+  }
   finally{if(telemetry){telemetry.http(request,started,thrown?undefined:response,thrown);ctx!.waitUntil(telemetry.flush());}}
 }
 

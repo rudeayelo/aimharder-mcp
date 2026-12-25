@@ -99,25 +99,26 @@ class ParticipantClient implements OAuthClientProvider {
   codeVerifier = () => this.verifier;
 }
 const sdk = new ParticipantClient();
-async function browserCallback(provider: ParticipantClient, accept = true) {
-  const response = await fetch(provider.authorizationUrl!, { headers: { cookie, accept: 'application/json' }, redirect: 'manual' });
+async function browserCallback(provider: ParticipantClient, accept = true, session = cookie) {
+  const response = await fetch(provider.authorizationUrl!, { headers: { cookie: session, accept: 'application/json' }, redirect: 'manual' });
   expect(response.status).toBe(200);
   const target = new URL((await response.json() as { url: string }).url, origin);
   expect(target.pathname).toBe('/consent');
-  const screen = await fetch(target, { headers: { cookie } });
+  const screen = await fetch(target, { headers: { cookie: session } });
   expect(screen.status).toBe(200);
-  expect(screen.headers.get('content-security-policy')).toContain("form-action 'self' http://127.0.0.1:9999;");
-  expect(screen.headers.get('content-security-policy')).not.toContain('accounts.google.com');
+  // Consent allows forms to this origin and the client's exact callback origin, and runs no script.
+  expect(screen.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self' http://127.0.0.1:9999; frame-ancestors 'none'; base-uri 'none'");
   const tamperedCallback = new URL(target);
   tamperedCallback.searchParams.set('redirect_uri', 'https://attacker.invalid/callback');
-  const rejectedPage = await fetch(tamperedCallback, { headers: { cookie } });
+  const rejectedPage = await fetch(tamperedCallback, { headers: { cookie: session } });
   expect(rejectedPage.status).toBe(400);
   expect(rejectedPage.headers.get('content-security-policy')).not.toContain('attacker.invalid');
   const html = await screen.text();
+  expect(html).not.toContain('<script');
   expect(html).toContain(provider.id === 'fixture-client' ? 'Synthetic MCP harness' : 'Other synthetic client');
   expect(html).toContain('Authorize');
   const consent = await fetch(origin + '/portal/oauth/consent', { method: 'POST', redirect: 'manual',
-    headers: { origin, cookie, 'content-type': 'application/x-www-form-urlencoded' },
+    headers: { origin, cookie: session, 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ oauth_query: target.search.slice(1), accept: String(accept) }) });
   expect(consent.status).toBe(303);
   return new URL(consent.headers.get('location')!);
@@ -207,6 +208,43 @@ test('portal password login preserves the signed OAuth continuation without acce
   expect(next.origin).toBe(origin);
   expect(next.pathname).toBe('/api/auth/oauth2/authorize');
   expect(next.searchParams.get('state')).toBe(fresh.state());
+});
+
+test('after a failed sign-in from an AI app, changing language or theme keeps its authorization request, and signing in then finishes it', async () => {
+  const fresh = new ParticipantClient('other-client');
+  await authorizeSdk(fresh, { serverUrl: origin + '/mcp', forceReauthorization: true });
+  const authorization = await fetch(fresh.authorizationUrl!, { headers: { accept: 'application/json' }, redirect: 'manual' });
+  const login = new URL((await authorization.json() as { url: string }).url, origin);
+  const request = login.pathname + login.search;
+  const form = { 'content-type': 'application/x-www-form-urlencoded', origin };
+  const failed = await fetch(origin + '/portal/sign-in', { method: 'POST', redirect: 'manual', headers: form,
+    body: new URLSearchParams({ email: 'participant@example.invalid', password: 'not-the-password', oauth_query: login.search.slice(1) }) });
+  expect(failed.status).toBe(401);
+  const html = (await failed.text()).replaceAll('&amp;', '&');
+  const languageLink = /href="(\/lang\/es\?[^"]*)"/.exec(html)![1]!;
+  const themeNext = /name="next" value="([^"]*)"/.exec(html)![1]!;
+  // Nothing typed into the form travels in a URL.
+  for (const typed of ['participant', 'not-the-password']) expect(languageLink + themeNext).not.toContain(typed);
+
+  const theme = await fetch(origin + '/preferences/theme', { method: 'POST', redirect: 'manual', headers: form, body: new URLSearchParams({ theme: 'dark', next: themeNext }) });
+  expect([theme.status, theme.headers.get('location')]).toEqual([303, request]);
+  const language = await fetch(origin + languageLink, { redirect: 'manual' });
+  expect([language.status, language.headers.get('location')]).toEqual([303, request]);
+  const preferences = [...language.headers.getSetCookie(), ...theme.headers.getSetCookie()].map(value => value.split(';')[0]).join('; ');
+
+  const retry = await (await fetch(origin + request, { headers: { cookie: preferences } })).text();
+  expect(retry).toContain('<html lang="es" data-theme="dark">');
+  const oauthQuery = /name="oauth_query" value="([^"]*)"/.exec(retry)![1]!.replaceAll('&amp;', '&');
+  const signIn = await fetch(origin + '/portal/sign-in', { method: 'POST', redirect: 'manual', headers: { ...form, cookie: preferences },
+    body: new URLSearchParams({ email: 'participant@example.invalid', password: 'synthetic-portal-password', oauth_query: oauthQuery }) });
+  expect(signIn.status).toBe(303);
+  fresh.authorizationUrl = new URL(signIn.headers.get('location')!, origin);
+  expect(fresh.authorizationUrl.pathname).toBe('/api/auth/oauth2/authorize');
+  const session = signIn.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+  const callback = await browserCallback(fresh, true, session);
+  expect(callback.searchParams.get('state')).toBe(fresh.state());
+  expect((await fetch(callback)).status).toBe(200);
+  expect(fresh.savedTokens?.access_token).toBeTruthy();
 });
 
 test('the real loopback callback rejects a mismatched state and SDK rejects a mismatched issuer', async () => {

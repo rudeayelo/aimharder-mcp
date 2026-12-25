@@ -1,10 +1,22 @@
 import { createAuth, googleConfigured, type HostedEnvironment } from './auth.js';
 import { participant } from './admission.js';
-import { page } from './portal.js';
+import { account } from './messages/account.js';
+import { escape } from './ui/html.js';
+import { button, checkbox, form, googleButton, link, message, settingsGroup, textField } from './ui/components.js';
+import { page } from './ui/shell.js';
+import { preferencesOf } from './ui/preferences.js';
+
+type Text = ReturnType<typeof account>;
+/** A short page: one message and at most one way on, which Language and Theme also return to. */
+function notice(request: Request, title: string, body: string, status: number, action?: { label: string; href: string }, tone: 'error' | 'success' = 'error', returnTo = action?.href): Response {
+  return page(request, { title, status, returnTo, body: `${message({ tone, body })}${action ? link(action.label, action.href) : ''}` });
+}
 
 /** Browser account-method management; credentials stay inside maintained auth. */
 export async function handleIdentity(request: Request, env: HostedEnvironment, auth: ReturnType<typeof createAuth>): Promise<Response | null> {
   const url = new URL(request.url);
+  const t: Text = account(preferencesOf(request).locale);
+  const signIn = { label: t.signIn, href: '/sign-in' };
   const googleStart = ['/portal/google', '/portal/link-google'].includes(url.pathname);
   const addPassword = ['/portal/add-password', '/api/portal/password'].includes(url.pathname);
   if (request.method === 'POST' && (googleStart || addPassword)) {
@@ -13,7 +25,7 @@ export async function handleIdentity(request: Request, env: HostedEnvironment, a
       const session = await auth.api.getSession({ headers: request.headers });
       if (!session) return new Response(null, { status: 401 });
       if (!await participant(env, session.user.id) || Date.now() - new Date(session.session.createdAt).getTime() > 5 * 60_000)
-        return page('Sign in again', '<p>Sign in with Google again, then add your portal password within five minutes.</p><a href="/sign-in">Sign in</a>', 403);
+        return notice(request, t.signInAgain, t.signInAgainBody, 403, signIn);
       const accounts = await env.AUTH_DB.prepare('SELECT providerId FROM account WHERE userId=?').bind(session.user.id).all<{ providerId: string }>();
       if (accounts.results.some(account => account.providerId === 'credential')) return new Response(null, { status: 409 });
       if (!accounts.results.some(account => account.providerId === 'google')) return new Response(null, { status: 403 });
@@ -25,10 +37,10 @@ export async function handleIdentity(request: Request, env: HostedEnvironment, a
         // above supplies same-origin, current admission and fresh Google proof.
         await auth.api.setPassword({ headers: request.headers, body: { newPassword: body.newPassword } });
         return url.pathname.startsWith('/api/') ? Response.json({ status: true })
-          : page('Portal password added', '<p>You can now sign in using Google or your portal password.</p><a href="/account">Account access</a>');
-      } catch { return page('Unable to add password', '<p>Use a password with at least eight characters and sign in with Google again before retrying.</p>', 400); }
+          : notice(request, t.passwordAdded, t.passwordAddedBody, 200, { label: t.accountAccess, href: '/account' }, 'success');
+      } catch { return notice(request, t.unableToAddPassword, t.unableToAddPasswordBody, 400, undefined, 'error', '/account'); }
     }
-    if (!googleConfigured(env)) {env.TELEMETRY?.httpOutcome({outcome:'denied',code:'GOOGLE_UNAVAILABLE'});return page('Google unavailable', '<p>Google sign-in is unavailable. Use your portal password or try later.</p>', 503);}
+    if (!googleConfigured(env)) {env.TELEMETRY?.httpOutcome({outcome:'denied',code:'GOOGLE_UNAVAILABLE'});return notice(request, t.googleUnavailable, t.googleUnavailableBody, 503, undefined, 'error', url.pathname === '/portal/link-google' ? '/account' : '/sign-in');}
     const form = await request.formData();
     const linking = url.pathname === '/portal/link-google';
     const continuation = new URLSearchParams(String(form.get('oauth_query') ?? ''));
@@ -42,19 +54,28 @@ export async function handleIdentity(request: Request, env: HostedEnvironment, a
     const response = await auth.handler(new Request(`${env.BASE_URL}/api/auth/${linking ? 'link-social' : 'sign-in/social'}`, {
       method: 'POST', headers, body: JSON.stringify({ provider: 'google', callbackURL, errorCallbackURL: `${env.BASE_URL}/google-result` }),
     }));
-    if (!response.ok) return page('Unable to continue', '<p>Sign in again before linking Google. An invitation for the verified Google email is required for a new account.</p><a href="/sign-in">Sign in</a>', response.status);
+    if (!response.ok) return notice(request, t.unableToContinue, t.linkGoogleFailed, response.status, signIn, 'error', linking ? '/account' : continuation.has('client_id') ? `/sign-in?${continuation}` : '/sign-in');
     const result = await response.json() as { url: string };
     const redirect = new Response(null, { status: 303, headers: { location: result.url, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
     for (const cookie of response.headers.getSetCookie()) redirect.headers.append('set-cookie', cookie);
     return redirect;
   }
   if (request.method !== 'GET') return null;
-  if (url.pathname === '/google-result') return page('Google sign-in unavailable', '<p>Your Google email must be verified and match your invitation or existing portal account. Existing password accounts must sign in first and explicitly link Google in Account access. Revoked or expired invitations require a new invitation. If a linking session expired, sign in again and restart linking.</p><a href="/sign-in">Sign in</a>');
+  if (url.pathname === '/google-result') return notice(request, t.googleSignInUnavailable, t.googleSignInUnavailableBody, 200, signIn);
   if (url.pathname !== '/account') return null;
   const session = await auth.api.getSession({ headers: request.headers });
-  if (!session || !await participant(env, session.user.id)) return page('Sign in required', '<a href="/sign-in">Sign in</a>', 401);
+  if (!session || !await participant(env, session.user.id)) return page(request, { title: t.signInRequired, status: 401, body: link(t.signIn, '/sign-in') });
   const accounts = await env.AUTH_DB.prepare('SELECT providerId FROM account WHERE userId=?').bind(session.user.id).all<{ providerId: string }>();
   const google = accounts.results.some(account => account.providerId === 'google');
   const password = accounts.results.some(account => account.providerId === 'credential');
-  return page('Account access', `<p>These methods use the same portal account and keep your configuration. Your AimHarder login is separate.</p>${google ? '<p>Google is linked.</p>' : googleConfigured(env) ? '<p>Sign in with your existing method again, then link the Google account with the same verified email within five minutes.</p><form method="post" action="/portal/link-google"><button>Link Google to this account</button></form>' : '<p>Google is currently unavailable.</p>'}${password ? '<p>A portal password is configured.</p><a href="/recover">Recover portal access</a>' : '<p>To add a password, sign in with Google again and submit this form within five minutes. Recovery becomes available after you add a password.</p><form method="post" action="/portal/add-password"><label>New portal password<input name="password" type="password" minlength="8" required autocomplete="new-password"></label><button>Add portal password</button></form>'}<h2>Delete portal account</h2><p>Remove portal access, linked sign-in methods, MCP grants and stored AimHarder credentials. Your AimHarder bookings and activity stay unchanged. This cannot be undone.</p><form method="post" action="/portal/account/delete"><label><input type="checkbox" name="confirmed" value="true" required>I confirm permanent portal account deletion</label><button>Delete portal account</button></form><p><a href="/">Return to portal</a></p>`, 200, !google && googleConfigured(env));
+  const linkGoogle = googleConfigured(env) && !google;
+  const googleMethod = google ? `<p>${escape(t.googleLinked)}</p>` : googleConfigured(env)
+    ? `<p>${escape(t.linkGoogleHint)}</p><form method="post" action="/portal/link-google">${googleButton(t.linkGoogle)}</form>` : `<p>${escape(t.googleCurrentlyUnavailable)}</p>`;
+  const passwordMethod = password ? `<p>${escape(t.passwordConfigured)}</p>${link(t.recoverAccess, '/recover')}`
+    : `<p>${escape(t.addPasswordHint)}</p>${form('/portal/add-password', `${textField({ label: t.newPortalPassword, name: 'password', type: 'password', minlength: 8, required: true, autocomplete: 'new-password' })}${button({ label: t.addPassword, tone: 'secondary' })}`)}`;
+  const deletion = settingsGroup({ title: t.deleteAccount, id: 'delete-account', content: `<div class="prose"><p>${escape(t.deleteAccountBody)}</p></div>${form('/portal/account/delete', `${checkbox({ label: t.confirmDeletion, name: 'confirmed', value: 'true', required: true })}${button({ label: t.deleteAccount, tone: 'destructive' })}`)}` });
+  return page(request, {
+    title: t.accountAccess, layout: 'settings', tab: 'account', google: linkGoogle,
+    body: `<p>${escape(t.methodsIntro)}</p><div class="stack"><div class="stack stack--tight">${googleMethod}</div><div class="stack stack--tight">${passwordMethod}</div></div>${deletion}${link(t.returnToPortal, '/')}`,
+  });
 }

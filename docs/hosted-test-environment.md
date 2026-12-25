@@ -118,7 +118,7 @@ pnpm test
 pnpm build
 ```
 
-Copy `hosted/wrangler.test.example.jsonc` into a private directory outside the checkout. Resolve `account_id` and the dedicated `database_id` there, using fresh operator read-back of the exact resource names. Replace `main` and `migrations_dir` with absolute paths to this checkout's `hosted/dist/worker.js` and `hosted/migrations/`. Do not put operational IDs, credentials, recipient addresses or raw provider responses in the template, repository or shared logs. Keep the resolved file private. The template includes no secret or email binding and does not create a database automatically.
+Copy `hosted/wrangler.test.example.jsonc` into a private directory outside the checkout. Resolve `account_id` and the dedicated `database_id` there, using fresh operator read-back of the exact resource names. Replace `main`, `assets.directory` and `migrations_dir` with absolute paths to this checkout's `hosted/dist/worker.js`, `hosted/dist-assets/worker/` and `hosted/migrations/`. `pnpm build` writes both the bundle and its Static Assets directory (the portal stylesheet, fonts and scripts under `/assets/`, with their `_headers`); deploy them from the same build. Do not put operational IDs, credentials, recipient addresses or raw provider responses in the template, repository or shared logs. Keep the resolved file private. The template includes no secret or email binding and does not create a database automatically.
 
 Supply the path as `TEST_WORKER_CONFIG` in a trusted local environment. A local dry-run does not authorize upload or routing:
 

@@ -13,13 +13,18 @@
     "types": [
       "node",
       "@cloudflare/workers-types"
-    ]
+    ],
+    "resolveJsonModule": true
   },
   "include": [
     "src/**/*.ts",
     "tests/**/*.ts",
     "scripts/prepare-owner.ts",
     "scripts/preview.ts",
+    "scripts/local-portal.ts",
+    "scripts/gallery.ts",
+    "scripts/gallery-page.ts",
+    "scripts/gallery-worker.ts",
     "scripts/smoke-test-environment.ts",
     "scripts/prepare-mcp-client.ts",
     "build.mjs",

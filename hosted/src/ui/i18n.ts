@@ -1,0 +1,39 @@
+/**
+ * Languages. Every user-facing text lives in a message catalog with an
+ * English and a Spanish entry; `messages()` makes a missing or extra Spanish
+ * key a type error. A message is a string, or a function when it takes values
+ * (an escaped name, or markup the caller built). Catalogs live next to the
+ * code of their area (src/messages/<area>.ts), so screens of different areas
+ * do not edit one file.
+ */
+export const locales = ['en', 'es'] as const;
+export type Locale = (typeof locales)[number];
+export const defaultLocale: Locale = 'en';
+/** Each language named in itself; never translated. */
+export const localeNames: Record<Locale, string> = { en: 'English', es: 'Español' };
+
+export function isLocale(value: unknown): value is Locale {
+  return typeof value === 'string' && (locales as readonly string[]).includes(value);
+}
+
+type Message = string | ((...values: never[]) => string) | { readonly [key: string]: Message };
+
+export function messages<T extends Record<string, Message>>(catalog: { en: T; es: NoInfer<T> }): (locale: Locale) => T {
+  return locale => catalog[locale];
+}
+
+/** The label of a known value (a status, a role), or the value itself when the catalog has none. */
+export function labelOf(labels: Readonly<Record<string, string>>, value: string): string {
+  return Object.hasOwn(labels, value) ? labels[value]! : value;
+}
+
+/** The first supported language in an Accept-Language header, by quality. */
+export function preferredLocale(header: string | null): Locale | undefined {
+  if (!header) return undefined;
+  const ranked = header.split(',').slice(0, 20).map((part, order) => {
+    const [range = '', ...params] = part.trim().split(';');
+    const quality = Number(params.map(param => param.trim()).find(param => param.startsWith('q='))?.slice(2) ?? 1);
+    return { language: range.trim().toLowerCase().split('-')[0], quality: Number.isFinite(quality) ? quality : 0, order };
+  }).filter(entry => entry.quality > 0).sort((a, b) => b.quality - a.quality || a.order - b.order);
+  return ranked.map(entry => entry.language).find(isLocale);
+}

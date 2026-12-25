@@ -81,7 +81,7 @@ Preparation has no network side effects, applies no SQL and sends no email. Re-r
 
 ## Public HTTP contract
 
-HTML forms use `/portal/*` POST routes with same-origin checks and maintained auth handlers. The maintained `/api/auth/*` routes remain public, and enforce the same admission/session policy. Programmatic signup sends the invitation capability in `x-portal-invitation`; neither listing nor subsequent account/session APIs return it. Email matching lowercases strings without alias expansion.
+HTML forms use `/portal/*` POST routes with same-origin checks and maintained auth handlers. `/` without a session redirects to `/sign-in`; there is no public home. `/faq` is public. Every page is in English and Spanish, with Light, Dark and System themes, chosen through `GET /lang/<code>` and `POST /preferences/theme` (see [portal shell, static files, page CSP, language and theme](adr/2026-12-25-portal-shell-assets-csp-and-preferences.md)). A wrong email or password on `/sign-in` shows the same form again with an error message (HTTP 401); other sign-in failures keep their existing page. After a failed sign-in started by an AI app, Language and Theme return to the same signed authorization request, so signing in still finishes it. A portal page or form that fails in the Worker shows «Something went wrong» with its status; API, MCP, OAuth and `.well-known` routes keep their own answers. The maintained `/api/auth/*` routes remain public, and enforce the same admission/session policy. Programmatic signup sends the invitation capability in `x-portal-invitation`; neither listing nor subsequent account/session APIs return it. Email matching lowercases strings without alias expansion.
 
 | Route | Access / behavior |
 | --- | --- |

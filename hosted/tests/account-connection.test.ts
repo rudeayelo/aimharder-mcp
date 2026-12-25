@@ -363,6 +363,13 @@ test('membership changes leave verified choices available so the owner can repai
   const retry = await missing.text();
   expect(retry).toContain('action="/portal/aimharder/settings"');
   expect(retry).not.toContain('value="synthetic-upstream-password"');
+  // Language and Theme on this answer lead back to the connection page, where the gym is chosen again.
+  expect(retry).toContain('href="/lang/es?next=%2Faimharder"');
+  expect(retry).toContain('<input type="hidden" name="next" value="/aimharder">');
+  const spanish = await (await worker.dispatchFetch(origin+'/aimharder',{headers:{cookie:`${cookie}; portal_lang=es`}})).text();
+  expect(spanish).toContain('action="/portal/aimharder/settings"');
+  expect(spanish).toContain('Elige un box predeterminado');
+  expect(spanish).toContain('Estado: Falta el box predeterminado.');
   expect(JSON.stringify(await context(cookie))).toContain('GYM_NOT_ACCESSIBLE');
   const repair = await worker.dispatchFetch(origin+'/portal/aimharder/settings',{method:'POST',headers:{origin,cookie,'content-type':'application/x-www-form-urlencoded'},
     body:new URLSearchParams({defaultGym:'third-gym','zone:third-gym':'Europe/London','zone:new-gym':''}).toString(),redirect:'manual'});
