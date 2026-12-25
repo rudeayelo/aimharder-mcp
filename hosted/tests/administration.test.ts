@@ -106,6 +106,7 @@ test('only administrators see the way in, and every administration page and form
   expect(home).toContain('<a class="list-row" href="/admin"><span class="row-text"><span class="row-title">Administration</span><span class="row-description">Invitations, participants and permissions</span>');
   expect(await (await get('/connections', owner)).text()).toContain('<a class="tabs-area" href="/admin/invitations">Administration</a>');
   expect(await (await get('/account', owner)).text()).toContain('<a class="tabs-area" href="/admin/invitations">Administration</a>');
+  expect(await (await get('/account/change-password', owner)).text()).toContain('<a class="tabs-area" href="/admin/invitations">Administration</a>');
   for (const path of ['/', '/connections', '/account']) expect(await (await get(path, member)).text(), path).not.toContain('/admin');
 
   const index = await (await get('/admin', owner)).text();
@@ -179,7 +180,7 @@ test('invitations: send, the outcome of every server answer, revoke after confir
   const confirmHtml = await confirm.text();
   expect(confirmHtml).toContain('role="dialog"');
   expect(text(confirmHtml)).toContain('Revoke this invitation? The link sent to david.romero@example.invalid will stop working. You can send a new invitation at any time.');
-  expect(confirmHtml).toContain(`<form method="post" action="/portal/invitations/${id}/revoke">`);
+  expect(confirmHtml).toContain(`<form method="post" action="/portal/invitations/${id}/revoke" data-pending>`);
   expect(confirmHtml).toContain('href="/admin/invitations">');
   // Nothing happens until the administrator confirms.
   expect((await database.prepare('SELECT revokedAt FROM portal_invitation WHERE id=?').bind(id).first())?.revokedAt).toBeNull();
@@ -251,7 +252,7 @@ test('participants: own row has no action and is refused anyway; suspend and rea
 
   const confirm = await (await get(`/admin/participants?suspend=${target}`, owner)).text();
   expect(text(confirm)).toContain("Suspend Lucía Moreno? They'll be signed out and their AI apps will stop working. Their settings are kept.");
-  expect(confirm).toContain(`<form method="post" action="/portal/participants/${target}/suspend">`);
+  expect(confirm).toContain(`<form method="post" action="/portal/participants/${target}/suspend" data-pending>`);
   expect((await get('/connections', member)).status).toBe(200);
 
   const suspended = await form(`/portal/participants/${target}/suspend`, {}, owner);

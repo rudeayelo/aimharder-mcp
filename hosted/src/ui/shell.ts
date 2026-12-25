@@ -16,7 +16,7 @@ declare const PORTAL_ASSETS: Record<string, string>;
 export const assets: Record<string, string> = typeof PORTAL_ASSETS === 'undefined' ? {} : PORTAL_ASSETS;
 
 export type Layout = 'access' | 'guide' | 'settings';
-export type PageScript = 'copy.js' | 'pending.js' | 'busy.js';
+export type PageScript = 'copy.js' | 'pending.js';
 
 export type PageOptions = {
   /** Document title and, unless `heading` is false, the page title. */
@@ -34,8 +34,6 @@ export type PageOptions = {
   tab?: SettingsTab | undefined;
   /** A page inside a section (Change password, Sign in again): its own title, visible in both sizes, and no Back to Settings. `back` implies it. */
   inside?: boolean | undefined;
-  /** The reader is an administrator: the Settings tab bar shows the way into Administration. */
-  administrator?: boolean | undefined;
   heading?: boolean | undefined;
   /**
    * A confirmation layer over this page (E4, F8). The page beneath is rendered
@@ -97,6 +95,17 @@ function footer(preferences: Preferences, next: string, faqNext: string): string
   return `<footer class="shell-footer"><nav class="footer-links" aria-label="${escape(brand.name)}"><a href="/faq?${new URLSearchParams({ next: faqNext })}">${escape(t.faq)}</a><a href="mailto:${escape(brand.supportEmail)}">${escape(brand.supportEmail)}</a></nav><p class="footer-disclosure">${escape(t.disclosure)}</p><div class="footer-bottom"><p>${escape(t.copyright(brand.name, new Date().getUTCFullYear()))}</p><div class="footer-preferences">${languageMenu(preferences.locale, next)}${themeToggle(preferences, next)}</div></div></footer>`;
 }
 
+const administrators = new WeakSet<Request>();
+
+/**
+ * Records who reads this request, once the handler has the participant: an
+ * administrator's Settings tab bar shows the way into Administration. A page
+ * whose handler never calls it shows no way in.
+ */
+export function readBy(request: Request, reader: { role: string } | null | undefined): void {
+  if (reader?.role === 'admin') administrators.add(request);
+}
+
 export function page(request: Request, options: PageOptions): Response {
   const preferences = preferencesOf(request);
   const url = new URL(request.url);
@@ -108,7 +117,7 @@ export function page(request: Request, options: PageOptions): Response {
   const scripts = (options.scripts ?? []).map(name => `<script src="${escape(assets[name] ?? '')}" defer></script>`).join('');
   const sectionTop = Boolean(options.tab) && !options.back && !options.inside;
   const intro = [
-    options.tab ? tabBar(options.tab, preferences.locale, { administration: options.administrator }) : '',
+    options.tab ? tabBar(options.tab, preferences.locale, { administration: administrators.has(request) }) : '',
     // The Settings index is `/` (#112); the tab bar replaces this Back on wide screens.
     sectionTop ? backLink('/', preferences.locale, common(preferences.locale).settings, 'back back--narrow') : '',
     options.before ?? '',

@@ -1688,7 +1688,7 @@ Administration now has a way in from Settings for administrators only, an index 
 - On the final code:
   - Root `pnpm typecheck`, `pnpm test` (21 files, 578 tests), `pnpm build` and `pnpm test:package` passed.
   - Hosted `pnpm typecheck` and `pnpm build` passed.
-  - `pnpm exec vitest run --no-file-parallelism --testTimeout=30000`, inside `unshare -rn` with loopback up, passed 26 files: 285 tests, with 2 skipped (the opt-in screenshot runs), after the round 2 fixes and the rebase on `main` with #115 and #171.
+  - `pnpm exec vitest run --no-file-parallelism --testTimeout=30000`, inside `unshare -rn` with loopback up, passed 29 files: 309 tests, with 3 skipped (the opt-in screenshot runs), after the round 2 fixes and the rebase on `main` with #115, #171, #172 and #181.
 
 ### Round 2 (review fixes)
 
@@ -1698,7 +1698,16 @@ Administration now has a way in from Settings for administrators only, an index 
 - When the list or policy cannot be read after a known result (a sent invitation, a «Nothing changed», an incomplete permissions form), the page keeps the result, says that section didn't load and links to its GET page.
 - After a failed administration form (a cross-site form, or an exception the Worker answers with «Something went wrong»), Language and Theme return to that form's administration page.
 - After the rebase on `main`, the administration form sends the invitation email in the administrator's portal language like the JSON API (#171), and #171's language test now expects that form's 201 page instead of the old redirect.
-- The browser check of the Loading state no longer holds the form request in the test router. While Chromium waits for a held form request, scripts in that page do not answer, so the old check depended on timing and failed on CI (reproduced locally with CPU throttling). The check now cancels the first submission after `busy.js` has marked the button, asserts the spinner and that a second press is cancelled, then sends the form and expects exactly one POST. Removing either the spinner or the second-press guard from `busy.js` makes it fail.
+- The browser check of the Loading state no longer holds the form request in the test router. While Chromium waits for a held form request, scripts in that page do not answer, so the old check depended on timing and failed on CI (reproduced locally with CPU throttling). The check now cancels the first submission while the Loading script still marks the button, asserts the spinner and that a second press is cancelled, then sends the form and expects exactly one POST. Removing either the spinner or the second-press guard from the script makes it fail; this held for `busy.js` and again for `pending.js` after the rebase below.
+- After the rebase on `main` with #172 (Account) and #181 (AimHarder connection), administration uses their shared foundation and drops its duplicates:
+  - Confirmations pass the shell's `layer`. The page beneath is inert, and the layer carries the h1 and the document title. The `.covered` wrapper is gone.
+  - The send, save and confirmation forms use #181's `pending.js` with `data-pending`, and `busy.js` is gone. The Loading check fails with the guard removed («expected false to be true») and with the spinner removed (a `waitForSelector` timeout).
+  - End actions use `.cluster--end` instead of `.actions-end`.
+  - The narrow Back uses `.back--narrow`.
+  - On narrow screens the Permissions line sits 8 px under the title, as a page description.
+  - The way into Administration is recorded once per request with the shell's `readBy`. `administration.test.ts` now also checks it on Change password; that check failed with the Account handler's `readBy` removed.
+  - #172 keeps whole words in row titles. An email address is one long word, so an action row's lines, and a title marked `address` (invitations), break anywhere. Without that, the gallery at 200% text on a 320 px phone was 786 px wide.
+  - Measured against the Round 8 frames, two- and three-line action rows are now 6–8 px taller than drawn: a two-line row is 70 px against 62 px. #172's shared padding (12 px) and line gap (2 px) cause this. It was kept as the shared rule; nothing else differs in the refreshed captures.
 - These four new tests failed against the round 1 code for the expected reasons (200 instead of 403, the wrong reason, 500 instead of 201, `/aimharder` instead of `/admin/permissions`), and pass now.
 
 ### Not verified here

@@ -12,7 +12,7 @@ import { readActivityPolicy, saveActivityPolicy, type ActivityFeature, type Acti
 import { administration } from './messages/administration.js';
 import { common } from './messages/common.js';
 import { escape, hiddenFields } from './ui/html.js';
-import { actionRow, administrationPaths, administrationTabBar, backLink, button, form, layer, link, listRow, message, settingsGroup, switchRow, textField, type AdministrationTab } from './ui/components.js';
+import { actionRow, administrationPaths, administrationTabBar, backLink, button, form, link, listRow, message, settingsGroup, switchRow, textField, type AdministrationTab, type LayerOptions } from './ui/components.js';
 import { page, somethingWentWrong } from './ui/shell.js';
 import { preferencesOf } from './ui/preferences.js';
 import type { Locale } from './ui/i18n.js';
@@ -34,25 +34,27 @@ function date(value: number, t: Text): string {
  * screens, the Administration tabs. Narrow screens title the page with its
  * section and go back to the index; wide screens title it Administration and
  * go back to Settings. `covered`: a confirmation layer is on top and carries
- * the page's h1.
+ * the page's h1. `description`: the line under the title, 8 px under it on
+ * narrow screens (the page description) and under the tabs on wide ones.
  */
-function frame(locale: Locale, tab: AdministrationTab, covered = false): string {
+function frame(locale: Locale, tab: AdministrationTab, options: { covered?: boolean | undefined; description?: string | undefined } = {}): string {
   const t = administration(locale);
   const c = common(locale);
-  const heading = covered ? 'p' : 'h1';
-  return `<div class="narrow-only">${backLink('/admin', locale, t.administration)}</div><div class="wide-only">${backLink('/', locale, c.settings)}</div>`
-    + `<${heading} class="page-title"><span class="wide-only">${escape(t.administration)}</span><span class="narrow-only">${escape(t[tab])}</span></${heading}>`
-    + administrationTabBar(tab, locale);
+  const heading = options.covered ? 'p' : 'h1';
+  const title = `<${heading} class="page-title"><span class="wide-only">${escape(t.administration)}</span><span class="narrow-only">${escape(t[tab])}</span></${heading}>`;
+  return `${backLink('/admin', locale, t.administration, 'back back--narrow')}<div class="wide-only">${backLink('/', locale, c.settings)}</div>`
+    + (options.description ? `<div class="page-head">${title}<p class="page-description narrow-only">${escape(options.description)}</p></div>` : title)
+    + administrationTabBar(tab, locale)
+    + (options.description ? `<p class="text-secondary wide-only">${escape(options.description)}</p>` : '');
 }
 
-function administrationPage(request: Request, options: { tab: AdministrationTab; body: string; status?: number | undefined; layerHtml?: string | undefined }): Response {
+/** An administration page; `layer` is a confirmation over it (H3, H5, H6), which the shell renders over the page made inert. */
+function administrationPage(request: Request, options: { tab: AdministrationTab; body: string; description?: string | undefined; status?: number | undefined; layer?: LayerOptions | undefined }): Response {
   const { locale } = preferencesOf(request);
-  const covered = Boolean(options.layerHtml);
-  const content = `${frame(locale, options.tab, covered)}${options.body}`;
   return page(request, {
-    title: administration(locale)[options.tab], layout: 'settings', heading: false, status: options.status, scripts: ['busy.js'],
+    title: options.layer?.title ?? administration(locale)[options.tab], layout: 'settings', heading: false, status: options.status, scripts: ['pending.js'],
     returnTo: request.method === 'GET' ? undefined : administrationPaths[options.tab],
-    body: covered ? `<div class="covered" inert>${content}</div>${options.layerHtml}` : content,
+    body: `${frame(locale, options.tab, { covered: Boolean(options.layer), description: options.description })}${options.body}`, layer: options.layer,
   });
 }
 
@@ -102,7 +104,7 @@ type InvitationForm = { value?: string | undefined; fieldError?: string | undefi
 async function invitationsPage(request: Request, env: HostedEnvironment, options: { status?: number; form?: InvitationForm; listMessageHtml?: string; revoke?: string | null } = {}): Promise<Response> {
   const { locale } = preferencesOf(request);
   const t = administration(locale);
-  const send = form('/portal/invitations', `${options.form?.messageHtml ?? ''}${textField({ label: t.email, name: 'email', type: 'email', required: true, autocomplete: 'off', placeholder: t.emailPlaceholder, value: options.form?.value, error: options.form?.fieldError })}<div class="actions-end">${button({ label: t.sendInvitation })}</div>`);
+  const send = form('/portal/invitations', `${options.form?.messageHtml ?? ''}${textField({ label: t.email, name: 'email', type: 'email', required: true, autocomplete: 'off', placeholder: t.emailPlaceholder, value: options.form?.value, error: options.form?.fieldError })}<div class="cluster cluster--end">${button({ label: t.sendInvitation })}</div>`, { pending: true });
   let invitations: InvitationRow[];
   try { invitations = await listInvitations(env, pageLimit + 1); }
   catch {
@@ -112,7 +114,7 @@ async function invitationsPage(request: Request, env: HostedEnvironment, options
   const more = invitations.length > pageLimit;
   invitations = invitations.slice(0, pageLimit);
   const row = (item: InvitationRow) => actionRow({
-    title: item.email,
+    title: item.email, address: true,
     line: item.status === 'pending' ? t.expiresOn(date(item.expiresAt, t)) : item.status === 'expired' ? t.expiredOn(date(item.expiresAt, t)) : item.status === 'accepted' ? t.accepted : t.revoked,
     actionHtml: item.status === 'pending' ? button({ label: t.revoke, href: `/admin/invitations?${new URLSearchParams({ revoke: item.id })}`, tone: 'secondary', compact: true }) : undefined,
   });
@@ -129,10 +131,10 @@ async function invitationsPage(request: Request, env: HostedEnvironment, options
   return administrationPage(request, {
     tab: 'invitations', status: options.status ?? (options.revoke && !target ? 404 : stale ? 409 : 200),
     body: `${send}${listMessage}${groups}`,
-    layerHtml: confirming ? layer({
+    layer: confirming ? {
       kind: 'confirmation', title: t.revokeTitle, body: t.revokeBody(confirming.email),
-      confirm: { label: t.revoke, action: `/portal/invitations/${encodeURIComponent(confirming.id)}/revoke` }, cancel: { label: t.cancel, href: '/admin/invitations' },
-    }) : undefined,
+      confirm: { label: t.revoke, action: `/portal/invitations/${encodeURIComponent(confirming.id)}/revoke`, pending: true }, cancel: { label: t.cancel, href: '/admin/invitations' },
+    } : undefined,
   });
 }
 
@@ -186,13 +188,13 @@ async function participantsPage(request: Request, env: HostedEnvironment, actor:
   return administrationPage(request, {
     tab: 'participants', status: options.status ?? (options.confirm && !target ? 404 : stale ? 409 : 200),
     body: `${listMessage}${active.length ? settingsGroup({ title: t.active, content: active.map(row).join('') }) : ''}${suspended.length ? settingsGroup({ title: t.suspended, content: suspended.map(row).join('') }) : ''}${more ? `<p class="text-small text-secondary">${escape(t.participantsLimit)}</p>` : ''}`,
-    layerHtml: confirming && options.confirm ? layer({
+    layer: confirming && options.confirm ? {
       kind: 'confirmation',
       title: options.confirm.change === 'suspend' ? t.suspendTitle(confirming.name) : t.reactivateTitle(confirming.name),
       body: options.confirm.change === 'suspend' ? t.suspendBody : t.reactivateBody,
-      confirm: { label: t[options.confirm.change], action: `/portal/participants/${encodeURIComponent(confirming.userId)}/${options.confirm.change}` },
+      confirm: { label: t[options.confirm.change], action: `/portal/participants/${encodeURIComponent(confirming.userId)}/${options.confirm.change}`, pending: true },
       cancel: { label: t.cancel, href: '/admin/participants' },
-    }) : undefined,
+    } : undefined,
   });
 }
 
@@ -221,8 +223,8 @@ function permissionsPage(request: Request, policy: ActivityPolicy, options: { st
       + switchRow({ label: t.deleteWorkouts, name: switchName(role, 'deletion'), value: 'on', checked: policy[role].deletion }),
   });
   return administrationPage(request, {
-    tab: 'permissions', status: options.status,
-    body: `<p class="text-secondary">${escape(t.permissionsLine)}</p>${options.messageHtml ?? ''}${form('/portal/permissions', `${hiddenFields({ switches: declared })}${roleGroup('user')}${roleGroup('admin')}<div class="actions-end">${button({ label: t.savePermissions })}</div>`)}`,
+    tab: 'permissions', status: options.status, description: t.permissionsLine,
+    body: `${options.messageHtml ?? ''}${form('/portal/permissions', `${hiddenFields({ switches: declared })}${roleGroup('user')}${roleGroup('admin')}<div class="cluster cluster--end">${button({ label: t.savePermissions })}</div>`, { pending: true })}`,
   });
 }
 
@@ -294,7 +296,7 @@ export async function handleAdministration(request: Request, env: HostedEnvironm
     const notSaved = message({ tone: 'error', title: t.permissionsNotSaved, body: t.permissionsIncomplete });
     let stored: ActivityPolicy;
     try { stored = await readActivityPolicy(env); }
-    catch { return administrationPage(request, { tab: 'permissions', status: 400, body: `<p class="text-secondary">${escape(t.permissionsLine)}</p>${notSaved}${sectionNotLoaded(t, 'permissions')}` }); }
+    catch { return administrationPage(request, { tab: 'permissions', status: 400, description: t.permissionsLine, body: `${notSaved}${sectionNotLoaded(t, 'permissions')}` }); }
     return permissionsPage(request, stored, { status: 400, messageHtml: notSaved });
   }
   let committed: ActivityPolicy | null;

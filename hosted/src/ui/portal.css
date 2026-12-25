@@ -268,6 +268,8 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 .action-row form, .action-row > .button { margin-left: auto; }
 /* Words in the title stay whole: with large text the action wraps below instead. */
 .action-row > .row-text { overflow-wrap: break-word; min-width: min-content; }
+/* An email address is one long word: in a row it breaks anywhere rather than widen the page. */
+.action-row .row-description, .row-title--address { overflow-wrap: anywhere; }
 .row-value { font: var(--text-body-m); letter-spacing: var(--text-body-m-tracking); color: var(--color-text-secondary); overflow-wrap: anywhere; }
 .group { display: flex; flex-direction: column; gap: var(--space-3); }
 .group-header { display: flex; align-items: center; gap: var(--space-2); font: var(--text-label-m); letter-spacing: var(--text-label-m-tracking); color: var(--color-text-secondary); }
@@ -401,9 +403,6 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 .theme-toggle button:hover { background: var(--color-surface-hover); }
 
 /* Responsive parts of a page: administration pages show their section title and Back to the index on narrow screens, and Administration with its tabs on wide ones. */
-.actions-end { display: flex; justify-content: flex-end; }
-/* A page under a confirmation layer keeps its layout; the layer carries the h1. */
-.covered { display: contents; }
 @media (width < 48rem) { .wide-only, .tabs--wide { display: none; } }
 @media (min-width: 48rem) { .narrow-only { display: none; } }
 

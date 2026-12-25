@@ -23,7 +23,7 @@ import { button, detailRow, detailRows, form, listRow, message, pageTitle, selec
 
 /** A form's buttons at the end of the column (the foundation's end cluster). */
 const endActions = (content: string) => `<div class="cluster cluster--end">${content}</div>`;
-import { page, somethingWentWrong } from './ui/shell.js';
+import { page, readBy, somethingWentWrong } from './ui/shell.js';
 import { preferencesOf, safeReturnPath } from './ui/preferences.js';
 import type { Locale } from './ui/i18n.js';
 
@@ -214,7 +214,9 @@ export async function handleAimHarderSettings(request: Request, env: HostedEnvir
   const path = url.pathname;
   if (!routes.includes(path)) return null;
   const session = await auth.api.getSession({ headers: request.headers });
-  if (!session || !await participant(env, session.user.id)) return Response.json({ status: 'unauthorized' }, { status: session ? 403 : 401 });
+  const actor = session && await participant(env, session.user.id);
+  if (!session || !actor) return Response.json({ status: 'unauthorized' }, { status: session ? 403 : 401 });
+  readBy(request, actor);
   if (!['GET', 'POST'].includes(request.method) || request.method === 'GET' && path !== '/api/portal/aimharder' && !pagePaths.includes(path) || request.method === 'POST' && pagePaths.includes(path)) return new Response(null, { status: 405 });
   if (request.method === 'POST' && request.headers.get('origin') !== new URL(env.BASE_URL).origin) return Response.json({ status: 'forbidden' }, { status: 403 });
   const subject = session.user.id;

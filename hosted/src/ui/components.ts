@@ -155,11 +155,12 @@ export function listRow(options: { title: string; description?: string | undefin
  * and one compact action (a form or a link the caller built). Value and action
  * are optional: an Account sign-in method shows «Not linked» with or without
  * «Link Google», and the own participant row in Administration has no action.
+ * `address`: the title is an email address, which may break anywhere.
  */
-export function actionRow(options: { title: string; line?: string | undefined; line2?: string | undefined; leadingHtml?: string | undefined; value?: string | undefined; actionHtml?: string | undefined }): string {
+export function actionRow(options: { title: string; address?: boolean | undefined; line?: string | undefined; line2?: string | undefined; leadingHtml?: string | undefined; value?: string | undefined; actionHtml?: string | undefined }): string {
   const lines = [options.line, options.line2].filter(Boolean).map(line => `<span class="row-description">${escape(line!)}</span>`).join('');
   // A single line (with a value or an action) names itself in regular text; a row with a second line in the medium label.
-  return `<div class="action-row">${options.leadingHtml ?? ''}<span class="row-text"><span class="row-title${lines ? '' : ' row-title--regular'}">${escape(options.title)}</span>${lines}</span>${options.value ? `<span class="row-value">${escape(options.value)}</span>` : ''}${options.actionHtml ?? ''}</div>`;
+  return `<div class="action-row">${options.leadingHtml ?? ''}<span class="row-text"><span class="row-title${lines ? '' : ' row-title--regular'}${options.address ? ' row-title--address' : ''}">${escape(options.title)}</span>${lines}</span>${options.value ? `<span class="row-value">${escape(options.value)}</span>` : ''}${options.actionHtml ?? ''}</div>`;
 }
 
 /**
@@ -231,7 +232,7 @@ export function divider(label: string): string {
 
 export type LayerKind = 'confirmation' | 'destructive' | 'celebration';
 
-export type LayerOptions = { kind: LayerKind; title: string; body?: string | undefined; confirm: { label: string; action: string; fieldsHtml?: string | undefined }; cancel?: { label: string; href: string }; imageHtml?: string | undefined };
+export type LayerOptions = { kind: LayerKind; title: string; body?: string | undefined; confirm: { label: string; action: string; fieldsHtml?: string | undefined; pending?: boolean | undefined }; cancel?: { label: string; href: string }; imageHtml?: string | undefined };
 
 /**
  * A full-screen layer. Every layer is its own URL: confirm is a form POST,
@@ -239,11 +240,12 @@ export type LayerOptions = { kind: LayerKind; title: string; body?: string | und
  * by passing these options as the shell's `layer`: the shell renders the page
  * it covers as usual but inert, and this layer, which carries the page's h1,
  * after it. `modal` (set by the shell) puts the first focus inside the layer
- * without script.
+ * without script. `confirm.pending` marks its form for pending.js, as `form`
+ * does.
  */
 export function layer(options: LayerOptions & { modal?: boolean | undefined }): string {
   const tone: ButtonTone = options.kind === 'destructive' ? 'destructive' : 'primary';
-  return `<div class="layer" role="dialog" aria-modal="true" aria-labelledby="layer-title"${options.modal ? ' tabindex="-1" autofocus' : ''}><div class="layer-content">${options.imageHtml ?? ''}<div class="layer-text"><h1 class="page-title" id="layer-title">${escape(options.title)}</h1>${options.body ? `<p class="text-secondary">${escape(options.body)}</p>` : ''}</div><div class="layer-actions"><form method="post" action="${escape(options.confirm.action)}">${options.confirm.fieldsHtml ?? ''}${button({ label: options.confirm.label, tone, block: true })}</form>${options.cancel ? button({ label: options.cancel.label, href: options.cancel.href, tone: 'secondary', block: true }) : ''}</div></div></div>`;
+  return `<div class="layer" role="dialog" aria-modal="true" aria-labelledby="layer-title"${options.modal ? ' tabindex="-1" autofocus' : ''}><div class="layer-content">${options.imageHtml ?? ''}<div class="layer-text"><h1 class="page-title" id="layer-title">${escape(options.title)}</h1>${options.body ? `<p class="text-secondary">${escape(options.body)}</p>` : ''}</div><div class="layer-actions"><form method="post" action="${escape(options.confirm.action)}"${options.confirm.pending ? ' data-pending' : ''}>${options.confirm.fieldsHtml ?? ''}${button({ label: options.confirm.label, tone, block: true })}</form>${options.cancel ? button({ label: options.cancel.label, href: options.cancel.href, tone: 'secondary', block: true }) : ''}</div></div></div>`;
 }
 
 export type FaqItem = { question: string; answer: string; linkHtml?: string | undefined };

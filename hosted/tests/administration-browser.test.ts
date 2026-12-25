@@ -99,9 +99,9 @@ async function open(path: string, options: Options = {}): Promise<{ page: Page; 
 
 /**
  * Presses the button and returns with its Loading state on screen, before the
- * form leaves the page: the first submission is cancelled after `busy.js` has
- * marked it (Chromium does not paint or run scripts in a page whose form request
- * is held, so the page is caught before that). `release` sends the form.
+ * form leaves the page: the first submission is cancelled, and `pending.js`
+ * still marks the button (Chromium does not paint or run scripts in a page whose
+ * form request is held, so the page is caught before that). `release` sends the form.
  */
 async function pressAndHold(page: Page, selector: string) {
   await page.evaluate(target => {
@@ -158,14 +158,15 @@ test('a pressed button shows its Loading state until the next page arrives, and 
   await page.click('input[name="user-publication"]');
   const posts: string[] = [];
   page.on('request', request => { if (request.method() === 'POST') posts.push(request.url()); });
-  const release = await pressAndHold(page, '.actions-end button');
+  const release = await pressAndHold(page, '.cluster--end button');
   // A second press while the first is on its way is cancelled by the page.
   expect(await page.evaluate(() => {
-    const form = document.querySelector<HTMLButtonElement>('.actions-end button')!.form!;
-    let cancelled = false;
-    form.addEventListener('submit', event => { cancelled = event.defaultPrevented; }, { once: true });
-    document.querySelector<HTMLButtonElement>('.actions-end button')!.click();
-    return cancelled;
+    const form = document.querySelector<HTMLButtonElement>('.cluster--end button')!.form!;
+    // pending.js listens on the document, after this listener: read the event once the press is over.
+    let second: Event | undefined;
+    form.addEventListener('submit', event => { second = event; }, { once: true });
+    document.querySelector<HTMLButtonElement>('.cluster--end button')!.click();
+    return second?.defaultPrevented;
   })).toBe(true);
   if (shots) await page.screenshot({ path: `${shots}/h7-permissions-saving-mobile-en-light.png`, fullPage: true });
   await release();
@@ -174,7 +175,7 @@ test('a pressed button shows its Loading state until the next page arrives, and 
   expect(await page.locator('input[name="user-publication"]').isChecked()).toBe(true);
   // Put the stored policy back for the other checks.
   await page.click('input[name="user-publication"]');
-  await Promise.all([page.waitForNavigation(), page.click('.actions-end button')]);
+  await Promise.all([page.waitForNavigation(), page.click('.cluster--end button')]);
   await context.close();
 }, 60_000);
 
@@ -195,7 +196,7 @@ test.runIf(Boolean(shots))('screenshots of every administration state', async ()
   const send = (email: string, validate = true): Step => async page => {
     if (!validate) await page.evaluate(() => { document.querySelector('form')!.noValidate = true; });
     await page.fill('#field-email', email);
-    await Promise.all([page.waitForNavigation(), page.click('.actions-end button')]);
+    await Promise.all([page.waitForNavigation(), page.click('.cluster--end button')]);
   };
   const reset = async () => {
     await database.exec("DELETE FROM portal_invitation WHERE email IN ('david.romero@example.com') AND acceptedAt IS NULL;");
@@ -220,7 +221,7 @@ test.runIf(Boolean(shots))('screenshots of every administration state', async ()
   for (const width of [390, 1280]) for (const theme of ['light', 'dark'] as const) {
     const { page, context } = await open('/admin/invitations', { width, theme });
     await page.fill('#field-email', 'david.romero@example.com');
-    const release = await pressAndHold(page, '.actions-end button');
+    const release = await pressAndHold(page, '.cluster--end button');
     await page.screenshot({ path: name('h2-invitations-sending', width, 'en', theme), fullPage: true });
     await release();
     await page.screenshot({ path: name('h2-invitations-sent', width, 'en', theme), fullPage: true });
@@ -273,14 +274,14 @@ test.runIf(Boolean(shots))('screenshots of every administration state', async ()
 
   // H7 Permissions.
   await shoot('h7-permissions-default', '/admin/permissions');
-  const save: Step = async page => { await page.click('input[name="user-publication"]'); await Promise.all([page.waitForNavigation(), page.click('.actions-end button')]); };
+  const save: Step = async page => { await page.click('input[name="user-publication"]'); await Promise.all([page.waitForNavigation(), page.click('.cluster--end button')]); };
   await shoot('h7-permissions-saved', '/admin/permissions', { steps: async page => { await save(page); await reset(); } });
   await database.exec("CREATE TRIGGER screenshot_policy_failure BEFORE UPDATE ON portal_activity_policy BEGIN SELECT RAISE(ABORT,'synthetic'); END;");
   try { await shoot('h7-permissions-could-not-be-saved', '/admin/permissions', { steps: save }); }
   finally { await database.exec('DROP TRIGGER screenshot_policy_failure;'); }
   await shoot('h7-permissions-saving', '/admin/permissions', { steps: async page => {
     await page.click('input[name="user-publication"]');
-    await pressAndHold(page, '.actions-end button');
+    await pressAndHold(page, '.cluster--end button');
   } });
 
 
