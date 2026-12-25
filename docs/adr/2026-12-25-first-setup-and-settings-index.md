@@ -31,4 +31,4 @@ Signing in landed on a list of links at `/`. The approved frames (Rounds 6, 7, 8
 - D15 is not shown when the first app is authorized before AimHarder is connected: the consent answer sets no cookie, and the index's notice takes its place.
 - The celebration page downloads about 1.1 MB uncompressed (the bundle is 0.58 MB, about 0.15 MB with gzip; the body 0.41 MB; the WebP poster 33 KB); no other page loads any of it. three.js's MIT notice is published at `/assets/licenses/three.<hash>.txt`, and the bundle's first line points to it.
 - The index shows a rejected sign-in only after something used the stored credentials (a chat request, the AimHarder tab); until then it shows nothing, because nothing asks AimHarder just to draw the index.
-- The Kettle body's third-party license check ([Kettle asset](../../design/assets/kettle/README.md#licenses)) is with the maintainer's manager; it blocks deployment, not this change.
+- The model terms behind the Kettle body were read on 2026-12-25 ([Kettle asset](../../design/assets/kettle/README.md#licenses)): the free pilot can publish it on this page; a commercial version needs the body regenerated first.

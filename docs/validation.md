@@ -1748,7 +1748,7 @@ Each new check in `hosted/tests/first-setup.test.ts` failed with the rule it cov
 
 ### Not verified here
 
-- No real AI app, AimHarder account or GPU was used. The licence check of the Kettle body is with the maintainer's manager and blocks deployment ([Kettle asset](../design/assets/kettle/README.md#licenses)).
+- No real AI app, AimHarder account or GPU was used. The model terms behind the Kettle body were read on 2026-12-25: the free pilot can publish it ([Kettle asset](../design/assets/kettle/README.md#licenses)).
 - The deployed Worker still serves the previous pages.
 
 ## AI apps in Settings (#109, #110, 2026-12-25)

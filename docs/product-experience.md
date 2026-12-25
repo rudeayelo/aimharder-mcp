@@ -267,5 +267,5 @@ Use the terms in [CONTEXT.md](../CONTEXT.md), especially portal account, AimHard
 - The landing's Kettle surface defaults, including the footer's `double-blink` and whether the landing uses `curiosity`, `look-around` or `rock` ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)).
 - Final landing copy, including the hero headline and supporting line, and which apps the **Works with** row shows while the pilot offers ChatGPT and Hermes only ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)).
 - Privacy policy content beyond the design draft.
-- Licenses of the models behind the Kettle's source reconstruction, for public use (see the [asset notes](../design/assets/kettle/README.md#licenses)).
+- Before a commercial version, regenerating the Kettle body with an Apache-2.0 autoencoder; the free pilot can publish it as it is (see the [asset notes](../design/assets/kettle/README.md#licenses)).
 - Support inbox activation and `askharder.com` activation in DNS, OAuth, Resend and the Worker, coordinated with the maintainer ([#116](https://github.com/rudeayelo/aimharder-mcp/issues/116), [#142](https://github.com/rudeayelo/aimharder-mcp/issues/142)).
