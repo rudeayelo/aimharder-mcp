@@ -28,6 +28,6 @@ Connections stored before this change, with or without overrides, need no migrat
 
 Existing non-Madrid overrides keep working unchanged and stay labelled `user-confirmed`. A participant without overrides can use date queries and every confirmation-gated action under the assumed Madrid zone, and each result still says `assumed`. If an assumed zone is wrong for a gym, relative dates and gym-local wall times can be wrong; the fix is a manual backend override, not a participant setting.
 
-Service-authored AI-chat wording that still mentions zone confirmation is handled separately (#115). The hosted booking preparation tool descriptions no longer state a user-confirmed zone requirement, because that requirement no longer applies there.
+The hosted booking preparation tool descriptions no longer state a user-confirmed zone requirement, because that requirement no longer applies there. Service-authored AI-chat wording that mentioned zones was removed under #115: the [hosted chat texts decision](2026-12-25-hosted-chat-texts.md) leaves zone explanations out of hosted notices, tool descriptions and errors, while results keep `timeZone` and `timeZoneStatus`.
 
 Exact sporting-action previews, the confirmation switches defined in the [write confirmation preference decision](2026-10-30-account-write-confirmation-preference.md), mandatory confirmation for cancellations and deletion, role rules, single-use execution, upstream state checks and honest original-account read-back are unchanged. A change to zone confirmation is not removal of those action safeguards.

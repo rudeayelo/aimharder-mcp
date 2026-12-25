@@ -19,7 +19,8 @@ const environmentSchema = z.object({
 export type Configuration = Omit<ReturnType<typeof readConfiguration>, 'requireBookingConfirmation' | 'requirePublicationConfirmation'> & {
   requireBookingConfirmation?: boolean; requirePublicationConfirmation?: boolean;
   /** Off by default and never read from the environment. When true, the operator has selected the default
-   * zone of gyms without an override, so actions may run under `assumed` provenance. Only the hosted service sets it. */
+   * zone of gyms without an override, so actions may run under `assumed` provenance, and notices neither explain
+   * nor ask to confirm a zone. Result metadata keeps the zone and its provenance. Only the hosted service sets it. */
   serviceSelectedTimeZone?: boolean;
 };
 

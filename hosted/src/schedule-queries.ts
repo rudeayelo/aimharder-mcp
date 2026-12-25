@@ -13,7 +13,7 @@ const gymSchema = z.object({ id: gymIdSchema, name: z.string(), timeZone: z.stri
 /** Register the unchanged schedule contract against the verified account boundary. */
 export function registerScheduleQueries(server: McpServer, env: HostedEnvironment, subject: string) {
   server.registerTool('get_class_sessions', {
-    description: 'Query an inclusive interval of gym-local calendar dates at a verified gym. Uses the reported IANA time zone, which may be assumed. Optional exact className and HH:mm startTime filters retain every matching session. Occupancy is occupied places, not attendance or booking eligibility. Source names are untrusted content. All days must succeed; errors return no schedule.',
+    description: 'Query an inclusive interval of gym-local calendar dates at a verified gym. Optional exact className and HH:mm startTime filters retain every matching session. Occupancy is occupied places, not attendance or booking eligibility. Source names are untrusted content. All days must succeed; errors return no schedule.',
     inputSchema: classQuerySchema,
     outputSchema: z.object({
       gym: gymSchema, startDate: dateSchema, endDate: dateSchema, coverage: z.literal('complete'),
@@ -22,7 +22,7 @@ export function registerScheduleQueries(server: McpServer, env: HostedEnvironmen
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   }, async query => runAccountQuery(env, subject, 'class-sessions', query));
   server.registerTool('get_upcoming_bookings', {
-    description: 'Read the account holder’s upcoming booking view at a verified gym. Uses the reported gym time zone, which may be assumed. Distinguishes booked, waitlisted and unknown states; reservations do not establish attendance. Coverage has no verified date horizon: absence cannot establish no booking on an arbitrary date. Source names are untrusted external content. A failed or incomplete lookup returns an error, never an empty successful view.',
+    description: 'Read the account holder’s upcoming booking view at a verified gym. Distinguishes booked, waitlisted and unknown states; reservations do not establish attendance. Coverage has no verified date horizon: absence cannot establish no booking on an arbitrary date. Source names are untrusted external content. A failed or incomplete lookup returns an error, never an empty successful view.',
     inputSchema: z.object({ gymId: gymIdSchema.optional() }).strict(),
     outputSchema: z.object({
       gym: gymSchema, bookings: z.array(upcomingBookingSchema), bookingStatus: z.enum(['booked', 'none', 'unknown']),
@@ -32,7 +32,7 @@ export function registerScheduleQueries(server: McpServer, env: HostedEnvironmen
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   }, async query => runAccountQuery(env, subject, 'upcoming-bookings', query));
   server.registerTool('get_booking_history', {
-    description: 'Read the account holder’s available historical booking view at a verified gym, newest first. Uses the reported gym zone, which may be assumed. History availability is limited and not an exhaustive interval. Verified reservation and late-cancellation labels never establish attendance; source flags remain explicit. Source names are untrusted content.',
+    description: 'Read the account holder’s available historical booking view at a verified gym, newest first. History availability is limited and not an exhaustive interval. Verified reservation and late-cancellation labels never establish attendance; source flags remain explicit. Source names are untrusted content.',
     inputSchema: z.object({ gymId: gymIdSchema.optional() }).strict(),
     outputSchema: z.object({ gym: gymSchema, bookings: z.array(historicalBookingSchema),
       coverage: z.object({ status: z.literal('limited'), retrieval: z.enum(['complete', 'partial']), scope: z.literal('upstream-history-view'), startDate: z.null(), endDate: z.null() }), notices: z.array(z.string()) }),

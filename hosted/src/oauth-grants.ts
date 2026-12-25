@@ -2,6 +2,11 @@ import { recoveryAdmission } from './recovery-authority.js';
 import { APIError } from 'better-auth/api';
 import type { HostedEnvironment } from './auth.js';
 import { digest, participant } from './admission.js';
+import { AimHarderError } from '../../src/errors.js';
+/** The AI app's grant stopped being current during an action. It keeps the `ACCESS_RESTRICTED` code but is not an AimHarder answer. */
+export class ClientAccessInactive extends AimHarderError {
+  constructor() { super('ACCESS_RESTRICTED'); }
+}
 export const grantClaim = 'https://askharder.com/mcp-grant';
 interface Grant { id: string; userId: string; clientId: string; revocationGeneration: number; }
 function invalidGrant(): never {

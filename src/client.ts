@@ -37,6 +37,8 @@ const identitySchema = z.object({
   })).max(1),
 });
 
+/** Exported so the hosted service can state its own, unconditional confirmation rule instead. */
+export const uncertainDeletionNotice = 'The DELETE transport or response was uncertain. A new explicitly requested attempt requires a new preview and separate confirmation when enabled.';
 export interface Gym {
   id: string;
   name: string;
@@ -102,6 +104,11 @@ export class AimHarderClient {
     return gym.timeZone !== null && (gym.timeZoneStatus === 'user-confirmed' || this.configuration.serviceSelectedTimeZone === true);
   }
 
+  /** Under a service-selected zone the person never chose a zone, so notices do not explain or ask about one. */
+  #zoneNotice(local: string, serviceSelected: string) {
+    return this.configuration.serviceSelectedTimeZone === true ? serviceSelected : local;
+  }
+
   /** An action runs only under the zone and provenance it was prepared under. */
   #sameActionZone(gym: Gym, prepared: { timeZone: string; timeZoneStatus: Gym['timeZoneStatus'] }): gym is Gym & { timeZone: string } {
     return this.#hasActionZone(gym) && gym.timeZone === prepared.timeZone && gym.timeZoneStatus === prepared.timeZoneStatus;
@@ -140,7 +147,7 @@ export class AimHarderClient {
     return this.#query(gymId, async (gyms, selected) => ({
       writeConfirmationPolicy: { bookingCreation: this.configuration.requireBookingConfirmation !== false, activityPublication: this.configuration.requirePublicationConfirmation !== false },
       account: { authenticated: true }, gyms: gyms.map((entry) => entry.gym), selectedGym: selected.gym,
-      notices: gyms.some(({ gym }) => gym.timeZoneStatus === 'assumed')
+      notices: this.configuration.serviceSelectedTimeZone === true ? [] : gyms.some(({ gym }) => gym.timeZoneStatus === 'assumed')
         ? ['Europe/Madrid is assumed for gyms without an explicit time-zone mapping. Confirm the gym zone for reliable date queries; AimHarder has not supplied an authoritative zone.']
         : ['Gym time zones come from explicit user configuration, not an upstream time-zone field.'],
     }));
@@ -166,7 +173,8 @@ export class AimHarderClient {
         gym, startDate: query.startDate, endDate: query.endDate, coverage: 'complete', sessions,
         notices: [
           'Occupancy is the source occupied-place count, not actual attendance. Capacity alone does not establish booking eligibility.',
-          'Times are gym-local wall times in the reported IANA zone. The zone may be assumed; no UTC instant is inferred, including at daylight-saving transitions.',
+          this.#zoneNotice('Times are gym-local wall times in the reported IANA zone. The zone may be assumed; no UTC instant is inferred, including at daylight-saving transitions.',
+            'Times are gym-local wall times. No UTC instant is inferred, including at daylight-saving transitions.'),
           'Coverage describes successful daily schedule retrieval, not all possible future publications or booking availability.',
         ],
       };
@@ -221,7 +229,7 @@ export class AimHarderClient {
       const target = preview.target;
       const base = { action: 'create' as const, gym, target };
       if (boxId !== entry.boxId || !this.#sameActionZone(gym, preview.gym) || gym.name !== preview.gym.name) {
-        return { ...base, status: 'stale' as const, observedState: 'unknown' as const, notices: ['Account, gym, or confirmed time zone changed. No booking request was sent.'] };
+        return { ...base, status: 'stale' as const, observedState: 'unknown' as const, notices: [this.#zoneNotice('Account, gym, or confirmed time zone changed. No booking request was sent.', 'The account, gym or gym settings changed after preparation. No booking request was sent.')] };
       }
       const before = bookingCandidates(await this.#request({ kind: 'classes', gymId: gym.id, boxId, date: target.date }), gym.id, target.date, gym.timeZone, target);
       if (before.length !== 1 || before[0]!.sourceId !== entry.sourceId || before[0]!.eligibility !== 'offered') {
@@ -373,7 +381,7 @@ export class AimHarderClient {
       const base = { action: 'cancel' as const, gym, target, credit: preview.credit };
       if (boxId !== entry.boxId || !this.#sameActionZone(gym, preview.gym) || gym.name !== preview.gym.name) {
         return { ...base, status: 'stale' as const, observedState: 'unknown' as const,
-          notices: ['Account, gym, or confirmed time zone changed. No cancellation request was sent.'] };
+          notices: [this.#zoneNotice('Account, gym, or confirmed time zone changed. No cancellation request was sent.', 'The account, gym or gym settings changed after preparation. No cancellation request was sent.')] };
       }
       const before = cancellationCandidates(await this.#request({ kind: 'classes', gymId: gym.id, boxId, date: target.date }), gym.id, target.date, gym.timeZone!, target);
       if (before.length !== 1 || before[0]!.reservationId !== entry.reservationId || before[0]!.eligibility !== 'offered') {
@@ -469,7 +477,8 @@ export class AimHarderClient {
         notices: [
           'Coverage is the current AimHarder upcoming view, not a verified calendar interval or unlimited future horizon. Do not infer no booking for an arbitrary date from absence here.',
           'Bookings are reservations, not attendance. Waitlisted entries are not confirmed reservations; unknown states must not be treated as no booking.',
-          'Times are gym-local wall times in the reported zone, which may be assumed, without an inferred UTC instant. Only the verified Spanish date format is supported.',
+          this.#zoneNotice('Times are gym-local wall times in the reported zone, which may be assumed, without an inferred UTC instant. Only the verified Spanish date format is supported.',
+            'Times are gym-local wall times without an inferred UTC instant. Only the verified Spanish date format is supported.'),
           'The upcoming source ID is not a verified class-session ID. Match date, time and class type cautiously and retain ambiguous alternatives.',
         ],
       };
@@ -487,7 +496,8 @@ export class AimHarderClient {
         notices: [
           'Only the returned history view is available. The observed view contained 30 records; neither an exhaustive date interval nor a pagination contract is verified. Empty does not establish empty lifetime history.',
           'States follow the official history renderer, including late-cancellation precedence. Attendance remains unverified even when assist is 1; simultaneous assist and lateCancel flags do not establish attendance.',
-          'Dates and times are gym-local in the reported zone, which may be assumed. Results are sorted newest first; source IDs are not verified class-session IDs.',
+          this.#zoneNotice('Dates and times are gym-local in the reported zone, which may be assumed. Results are sorted newest first; source IDs are not verified class-session IDs.',
+            'Dates and times are gym-local. Results are sorted newest first; source IDs are not verified class-session IDs.'),
           ...(partial ? ['Some malformed or conflicting records were omitted; recovered records are partial and cannot establish absence.'] : []),
         ],
       };
@@ -545,7 +555,8 @@ export class AimHarderClient {
         coverage: { status: reason ? 'incomplete' as const : 'complete' as const, scope: 'account-activity-calendar' as const, completedDates, reason },
         notices: [
           'Activity entries are personal records, not verified distinct training sessions or attendance. Session grouping and within-day training times remain unverified.',
-          'Dates are calendar record dates in the reported gym zone, which may be assumed, not publication timestamps. Equal-date entries have no verified within-day order.',
+          this.#zoneNotice('Dates are calendar record dates in the reported gym zone, which may be assumed, not publication timestamps. Equal-date entries have no verified within-day order.',
+            'Dates are gym-local calendar record dates, not publication timestamps. Equal-date entries have no verified within-day order.'),
           'Coverage describes fully retrieved calendar dates and their verified gym details, not an atomic snapshot. No retained entry date alone proves coverage.',
           'Block result.time is measured in seconds (user-confirmed). result.desc preserves the matching activity/block source description; its format and round notation are not assumed universal across gyms. Other result fields retain source encodings without inferred score meanings. Missing or null values do not establish zero; rxstr is the source label and rx=false alone does not establish a scaled result.',
           'Exercise prescription.valueUnit labels valor1 and loadUnit labels valor2/valor2h/valor2m only for verified source format and unit codes. Exercise time values remain in seconds; %RM is a relative load label, not kilograms. Unknown codes and absent values are not assigned a unit.',
@@ -633,7 +644,7 @@ export class AimHarderClient {
         responseStatus: 'not-sent' as const, observedState: 'unreadable' as const, notices: [notice] });
       if (!this.#sameActionZone(gym, preview.gym)
         || gym.name !== preview.gym.name || boxId !== stored.boxId)
-        return stale('The account, gym, membership, or confirmed time zone changed. No DELETE was sent.');
+        return stale(this.#zoneNotice('The account, gym, membership, or confirmed time zone changed. No DELETE was sent.', 'The account, gym, membership or gym settings changed after preparation. No DELETE was sent.'));
       const month = preview.target.date.slice(0, 7);
       try {
         const calendar = parseActivityCalendar(await this.#request({ kind: 'activity-calendar', month }), month);
@@ -729,7 +740,7 @@ export class AimHarderClient {
           : observedState === 'still-visible' ? 'The same own entry remains visible in a fresh account calendar and detail view.'
             : observedState === 'conflicting-identity' ? 'The fresh view has conflicting target identity or date; the deletion outcome is uncertain.'
               : 'Fresh account coverage is incomplete; the deletion outcome is uncertain.',
-        responseStatus === 'uncertain' ? 'The DELETE transport or response was uncertain. A new explicitly requested attempt requires a new preview and separate confirmation when enabled.'
+        responseStatus === 'uncertain' ? uncertainDeletionNotice
           : 'The HTTP response was readable, but its deletion semantics have not been verified.',
       ] };
   }
@@ -923,7 +934,7 @@ export class AimHarderClient {
       if (!stored) throw new AimHarderError('ACTIVITY_REFERENCE_INVALID');
       const preview = stored.preview;
       if (boxId !== stored.boxId || !this.#sameActionZone(gym, preview.gym))
-        return { status: 'stale' as const, preview, notices: ['Account, gym, membership, or confirmed zone changed. No activity write was sent.'] };
+        return { status: 'stale' as const, preview, notices: [this.#zoneNotice('Account, gym, membership, or confirmed zone changed. No activity write was sent.', 'The account, gym, membership or gym settings changed after preparation. No activity write was sent.')] };
       let source: { workout: Workout; copy: CopySource; audience: PublicationAudience } | null;
       try { source = (await this.#readPublicationSource(gym, boxId, stored.query.sourceActivityId)).source; }
       catch { return { status: 'stale' as const, preview, notices: ['The source or account audience could not be reverified. No activity write was sent.'] }; }

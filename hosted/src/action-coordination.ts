@@ -70,8 +70,13 @@ export class AccountActionCoordinator {
     const rows=(await this.env.AUTH_DB.prepare('SELECT action,referenceDigest,revision,expires,instance,phase,facts FROM portal_action_journal WHERE userId=?').bind(options.subject).all<Journal>()).results;
     const previous=rows.find(row=>row.referenceDigest===referenceDigest);
     if(previous&&previous.action===options.action&&previous.instance!==this.#instance&&previous.phase!=='consumed'&&previous.facts){
-      await options.authorize();
-      const facts=await decryptActionFacts(this.env,options.subject,previous.revision,previous.action+':'+referenceDigest,previous.facts) as F;
+      // A write may already have reached AimHarder. A service-side failure before
+      // read-back must say so, never invite another attempt. Domain refusals stay.
+      try{await options.authorize();}
+      catch(error){if(error instanceof AimHarderError)throw error;throw new AimHarderError('ACTION_OUTCOME_UNCERTAIN');}
+      let facts:F;
+      try{facts=await decryptActionFacts(this.env,options.subject,previous.revision,previous.action+':'+referenceDigest,previous.facts) as F;}
+      catch{throw new AimHarderError('ACTION_OUTCOME_UNCERTAIN');}
       try{await this.env.AUTH_DB.prepare('UPDATE portal_action_journal SET instance=? WHERE userId=? AND referenceDigest=?').bind(this.#instance,options.subject,referenceDigest).run();}
       catch{
         // This marker only bounds duplicate read-only recovery. The retained

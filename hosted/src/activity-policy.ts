@@ -15,8 +15,12 @@ export async function activityAllowed(env: HostedEnvironment, subject: string, f
   const row = await env.AUTH_DB.prepare(`SELECT f.publication,f.deletion FROM portal_activity_policy f JOIN portal_participant p ON p.role=f.role JOIN user u ON u.id=p.userId WHERE p.userId=? AND p.status='active' AND u.emailVerified=1`).bind(subject).first<{publication:number;deletion:number}>();
   return row?.[feature] === 1;
 }
+/** The role policy of this service refused the feature. It keeps the `ACCESS_RESTRICTED` code but is not an AimHarder answer. */
+export class ActivityNotAllowed extends AimHarderError {
+  constructor(readonly feature: ActivityFeature) { super('ACCESS_RESTRICTED'); }
+}
 export async function requireActivityPermission(env: HostedEnvironment, subject: string, feature: ActivityFeature) {
-  if (!await activityAllowed(env, subject, feature)) throw new AimHarderError('ACCESS_RESTRICTED');
+  if (!await activityAllowed(env, subject, feature)) throw new ActivityNotAllowed(feature);
 }
 export function renderActivityControl(role: 'admin'|'user', feature: ActivityFeature, enabled: number, locale: Locale) {
   const t = administration(locale);

@@ -2,13 +2,51 @@
 
 Retired host note (2026-11-25): `ahmcp.link` in entries dated before this note is the retired host, kept as it was observed or decided at the time. The service moves to `askharder.com`, with the isolated test environment at `pilot-test.askharder.com`, in [#142](https://github.com/rudeayelo/aimharder-mcp/issues/142). There is no redirect, and the old hosts are removed once the switch is verified.
 
+## Hosted chat texts (#115, 2026-12-25)
+
+[Issue #115](https://github.com/rudeayelo/aimharder-mcp/issues/115) implements the [hosted chat texts decision](adr/2026-12-25-hosted-chat-texts.md), revised after a second-model review. Root typecheck, build, the full fixture suite and the packaged-install check pass. The local server's texts and tests are unchanged.
+
+`hosted/tests/chat-texts.test.ts` runs through the real Worker, OAuth, SDK HTTP MCP, D1 and Durable Objects, with synthetic AimHarder responses. It checks meaning, not whole sentences:
+
+- **Not connected:** `not-connected` with the address of Settings › AimHarder connection.
+- **Rejected sign-in:** `AUTHENTICATION_FAILED` naming «Update AimHarder password» and the address, without restart advice.
+- **AimHarder fails:** `REQUEST_FAILED`, no page, and a suggestion to try later. A read that fails after its one reauthentication retry does not claim that nothing was retried.
+- **New membership without a default gym:** `DEFAULT_GYM_REQUIRED` with the address.
+- **Saved default gym no longer available:** `GYM_NOT_ACCESSIBLE` naming the default gym and the address.
+- **Partial activity read ended by a rejected sign-in:** keeps its empty entries and completed dates. Both the structured result and its text copy name the password step in `coverage.reason`, without restart advice.
+- **Unopenable recovery facts:** when a booking that was sent has a journal whose facts cannot be opened, recovery answers `ACTION_OUTCOME_UNCERTAIN`, with no «try later» and no second write.
+- **Zone metadata:** account context, class sessions and a booking preview carry no zone notice, while `timeZone` and `timeZoneStatus` stay `Europe/Madrid` and `assumed`.
+- **Stale booking:** a booking whose gym changed after preparation returns `stale`, with no write and no zone talk.
+- **Role denial:** a `user` role preparing a publication gets exactly `unavailable` with `ACCESS_RESTRICTED`, and a message saying the service does not allow it.
+- **Tool descriptions:** they mention no zone. They keep «not attendance or booking eligibility», the late credit-loss confirmation and the mandatory full preview.
+
+In `hosted/tests/activity-publication.test.ts`:
+
+- **Role change during the final guard:** answers `ACCESS_RESTRICTED` without «AimHarder denied».
+- **AI app revoked during the final guard:** answers `unavailable` with `ACCESS_RESTRICTED`, says the app's access is no longer active, and makes no publication write.
+
+`hosted/tests/chat-texts-mapping.test.ts` is a table test over every code of the shared catalog:
+
+- No hosted text carries local advice or zone talk.
+- Only the fixable codes name a portal step.
+- The hosted deletion texts state confirmation as always required.
+- The bare `unavailable` text limits its no-send claim to this request.
+
+Each new assertion was checked by reverting its rule once. All ten reverts failed for the expected reason.
+
+The full hosted suite passes except `tests/mcp-auth.test.ts`. That file cannot listen on port 9999 on the development machine; CI runs it.
+
+**Not covered by a test:** keeping a completed result when the account-operation lease cannot be released. That failure is not reachable through the public boundary without replacing the recovery database.
+
+**Not verified here:** deployment, and real ChatGPT or Hermes clients showing these texts.
+
 ## Hosted Madrid zone policy (#108, 2026-12-25)
 
 [Issue #108](https://github.com/rudeayelo/aimharder-mcp/issues/108) implements the [hosted Madrid provenance and action policy](adr/2026-10-28-hosted-frontend-madrid-time-zone.md#provenance-and-action-policy-2026-12-25-108). Root typecheck, build, the full fixture suite and the packaged-install check pass. Existing local tests are unchanged: the local server still refuses booking, cancellation and publication preparation without a configured zone. One shared-client test was added: with the hosted option on, a kept booking preparation returns `stale` with no write after its zone changes, and also after only its provenance changes. Hosted typecheck and build pass.
 
 New hosted tests run through the real Worker, OAuth, SDK HTTP MCP, D1 and Durable Objects with synthetic AimHarder responses and writes. Without a stored zone, booking creation, standard and late cancellation, activity publication and activity deletion each prepare and execute once, and their results report `Europe/Madrid` as `assumed`. Booking creation, standard cancellation, publication and deletion are also read back after a persistent restart under that provenance, with no new write. A publication journal entry rewritten without `timeZoneStatus`, as the previous release stored it, is still read back as `user-confirmed` after a restart. A stored `Europe/London` override books and stays `user-confirmed`. A stored zone added, changed or removed between preparation and execution refuses the reference with no write; booking creation covers all three changes and the other actions one each, through the same connection-revision mechanism. Settings tests verify that API saves without zones, browser saves (including a stale form that still posts a zone field), a restart and a password update keep a stored `America/New_York` zone; that `{}` clears it; that replacement starts without zones; that a lost gym's stored zone does not block the membership repair and is still effective when the membership returns; and that the connection page contains no zone field or text.
 
-Not verified here: deployment, real ChatGPT or Hermes clients, and a connection written by the deployed service before this change. The stored connection format is unchanged, so no migration is needed. Service-authored chat texts that still mention zone confirmation, such as the account-context notice, are left for #115.
+Not verified here: deployment, real ChatGPT or Hermes clients, and a connection written by the deployed service before this change. The stored connection format is unchanged, so no migration is needed. Service-authored chat texts that mentioned zone confirmation, such as the account-context notice, were changed later under #115 (see below).
 
 ## Independent booking and workout switches (2026-10-30)
 

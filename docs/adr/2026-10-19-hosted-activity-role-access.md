@@ -1,6 +1,6 @@
 # ADR: hosted activity role access
 
-Status: accepted on 2026-10-19 for [#79](https://github.com/rudeayelo/aimharder-mcp/issues/79) and [#80](https://github.com/rudeayelo/aimharder-mcp/issues/80).
+Status: accepted on 2026-10-19 for [#79](https://github.com/rudeayelo/aimharder-mcp/issues/79) and [#80](https://github.com/rudeayelo/aimharder-mcp/issues/80). Amended 2026-12-25 by the [hosted chat texts decision](2026-12-25-hosted-chat-texts.md): a role denial keeps the `ACCESS_RESTRICTED` code but is reported with status `unavailable` and says the service does not allow the action for this account, not that AimHarder denied access.
 
 ## Context
 
