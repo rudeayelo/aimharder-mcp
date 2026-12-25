@@ -107,7 +107,13 @@ export class AimHarderClient {
   #publicationPreparations = new PublicationPreparationStore();
   #activityDeletionPreparations = new ActivityDeletionPreparationStore();
 
-  constructor(private readonly configuration: Configuration, private expectedAccountId?: number) {}
+  /**
+   * `signInRejected`: AimHarder already rejected these credentials, as remembered outside this
+   * client. It starts latched, so it never sends them again; rebuild it with new credentials.
+   */
+  constructor(private readonly configuration: Configuration, private expectedAccountId?: number, signInRejected = false) {
+    if (signInRejected) this.#authenticationFailure = new AimHarderError('AUTHENTICATION_FAILED');
+  }
 
   /** A zone an action may be prepared under: an override, or the assumed default when the service selected it. */
   #hasActionZone(gym: Gym): gym is Gym & { timeZone: string } {

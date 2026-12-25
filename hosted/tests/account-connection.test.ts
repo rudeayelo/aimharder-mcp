@@ -196,14 +196,18 @@ test('a concurrent connection revision change refuses the password update withou
   }
 });
 
-test('AimHarder down at the first sign-in after a restart is not remembered, while a rejected password is never sent twice', async () => {
+test('AimHarder down at the first sign-in is not remembered, while a rejected password is not sent again, not even after a restart', async () => {
   const a = portalCookies.get('participant@example.invalid')!;
+  const credentials = {username:'upstream-a@example.invalid',password:'synthetic-upstream-password'};
   const rejectedNotice = async () => (await (await worker.dispatchFetch(origin+'/',{headers:{cookie:a}})).text()).includes('We could not verify your AimHarder sign-in');
   const signIns = () => logins.filter(name=>name==='upstream-a@example.invalid').length;
-  // A restart leaves the account object with no session, so the next query signs in first.
-  await worker.dispose();
-  await start();
+  // Its own connection, whatever earlier tests left.
+  expect((await post('/api/portal/aimharder/disconnect',{},a)).status).toBe(200);
+  expect((await post('/api/portal/aimharder',credentials,a)).status).toBe(200);
   try {
+    // A restart leaves the account object with no session, so the next query signs in first.
+    await worker.dispose();
+    await start();
     const before = signIns();
     loginDownA = 1;
     const down = await context(a);
@@ -216,18 +220,31 @@ test('AimHarder down at the first sign-in after a restart is not remembered, whi
     expect(recovered.isError).not.toBe(true);
     expect(recovered.structuredContent).toMatchObject({selectedGym:{name:'A gym'}});
     expect(signIns()).toBe(before+2);
-    // A rejection is still remembered: the password is sent once and the index says so.
+    // A rejection is remembered: the password is sent once and the index says so.
     rejectA = true;
     expireA = 1;
     expect(JSON.stringify(await context(a))).toContain('AUTHENTICATION_FAILED');
     expect(JSON.stringify(await context(a))).toContain('AUTHENTICATION_FAILED');
     expect(signIns()).toBe(before+3);
     expect(await rejectedNotice()).toBe(true);
-  } finally {
-    rejectA = false; expireA = 0; loginDownA = 0;
-    // A fresh account object again, so the remembered rejection does not reach the next test.
+    // Still remembered after a restart: neither a query nor the AimHarder page sends it again.
     await worker.dispose();
     await start();
+    expect(JSON.stringify(await context(a))).toContain('AUTHENTICATION_FAILED');
+    expect(await (await worker.dispatchFetch(origin+'/aimharder',{headers:{cookie:a}})).text()).toContain('AimHarder did not accept your sign-in');
+    expect(signIns()).toBe(before+3);
+    expect(await rejectedNotice()).toBe(true);
+    // A new password that AimHarder accepts clears it: the query and the page work again.
+    rejectA = false;
+    expect((await post('/api/portal/aimharder/password',{password:credentials.password},a)).status).toBe(200);
+    expect(signIns()).toBe(before+4);
+    expect((await context(a)).structuredContent).toMatchObject({selectedGym:{name:'A gym'}});
+    expect(await (await worker.dispatchFetch(origin+'/aimharder',{headers:{cookie:a}})).text()).toContain('A gym');
+    expect(await rejectedNotice()).toBe(false);
+  } finally {
+    rejectA = false; expireA = 0; loginDownA = 0;
+    // Leave a working connection and no remembered rejection for the next test.
+    await post('/api/portal/aimharder/password',{password:credentials.password},a);
   }
 });
 
@@ -255,6 +272,8 @@ test('a held account operation, bounded recovery and latched authentication fail
   expect((await context(b)).structuredContent).toMatchObject({selectedGym:{name:'B gym'}});
   expect(logins.length).toBe(afterFailure);
   rejectA = false;
+  // The rejection is remembered across restarts: a new password clears it.
+  expect((await post('/api/portal/aimharder/password',{password:'synthetic-upstream-password'},a)).status).toBe(200);
 });
 
 test('restart restores the encrypted connection but rejects a different upstream identity, a wrong key and copied ciphertext without upstream access', async () => {

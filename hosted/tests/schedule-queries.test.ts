@@ -273,6 +273,8 @@ test('bounded query recovery and one account authentication latch remain isolate
  expect(JSON.stringify(await call(a(),'get_class_sessions',args))).toContain('AUTHENTICATION_FAILED');
  expect((await call(b(),'get_class_sessions',args)).structuredContent).toMatchObject({gym:{name:'B gym'}});expect(logins).toHaveLength(after);
  rejectA=false;expired=0;
+ // A rejection outlasts a restart: a new password clears it.
+ expect((await post('/api/portal/aimharder/password',{password:'synthetic-upstream-password'},a())).status).toBe(200);
  await worker.dispose();await start();
  for(const [cookie,name] of [[a(),'A gym'],[b(),'B gym']])expect((await call(cookie!,'get_class_sessions',args)).structuredContent).toMatchObject({gym:{name}});
 });

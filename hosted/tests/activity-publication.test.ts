@@ -279,6 +279,26 @@ test('lost response, rejection and conflicting own detail preserve uncertainty a
   await worker.dispose();await start();expect((await executePublication(reference)).structuredContent?.status).toBe(expected);expect(publicationWrites).toBe(1);
  }
 });
+test('an uncertain publication stays uncertain while a rejected sign-in is remembered across a restart, without sending the password again',async()=>{
+ resetPublication();
+ synthetic=request=>{const url=new URL(request.url);if(url.pathname==='/api/activity'&&!url.search){publicationWrites++;throw new Error('Synthetic lost response');}return publicationSource(request);};
+ const prepared=await preparePublication();const reference=prepared.structuredContent!.actionReference as string;
+ expect((await executePublication(reference)).structuredContent?.status).toBe('uncertain');
+ await worker.dispose();await start();
+ rejectA=true;
+ try{
+  // The fresh account object signs in once, is rejected, and remembers it.
+  expect(JSON.stringify(await call(a(),'get_account_context'))).toContain('AUTHENTICATION_FAILED');
+  const signIns=logins.length;
+  await worker.dispose();await start();
+  const recovered=await executePublication(reference);
+  expect(recovered.isError).toBe(true);expect(JSON.stringify(recovered)).toContain('ACTION_OUTCOME_UNCERTAIN');
+  expect(logins.length).toBe(signIns);expect(publicationWrites).toBe(1);
+ }finally{
+  rejectA=false;
+  expect((await post('/api/portal/aimharder/password',{password:'synthetic-upstream-password'},a())).status).toBe(200);
+ }
+});
 test('post-send journal failures retain original own read-back and the durable fence without another POST',async()=>{
  for(const [point,skip]of [['/action/possibly-sent/before',1],['/action/finished/before',0]]as const){
   resetPublication();const prepared=await preparePublication();const reference=prepared.structuredContent!.actionReference as string;

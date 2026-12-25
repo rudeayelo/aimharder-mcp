@@ -51,8 +51,8 @@ function configuration(value: z.infer<typeof input>): Configuration {
     AIMHARDER_DEFAULT_GYM: value.defaultGym, AIMHARDER_GYM_TIME_ZONES: JSON.stringify(value.gymTimeZones ?? {}) });
 }
 /** The service selects Europe/Madrid for gyms without a stored zone. Applied on every build, never stored. */
-function hostedClient(config: Configuration, identity?: number) {
-  return new AimHarderClient({ ...config, serviceSelectedTimeZone: true }, identity);
+function hostedClient(config: Configuration, identity?: number, signInRejected = false) {
+  return new AimHarderClient({ ...config, serviceSelectedTimeZone: true }, identity, signInRejected);
 }
 /** Storage key: AimHarder rejected the stored sign-in, and nothing has gone through since. */
 const signInRejected = 'signInRejected';
@@ -161,7 +161,8 @@ export class AccountConnection {
       if (operation.kind === 'stored') return Response.json({ status: 'stored', aimharderEmail: payload.configuration.username, defaultGymSaved: Boolean(payload.configuration.defaultGym), signInRejected: Boolean(await this.state.storage.get(signInRejected)) });
       if (!this.#client || this.#client.revision !== row.revision || this.#client.envelope !== row.envelope) {
         this.#actions.discardPreparations();
-        this.#client = { revision: row.revision, envelope: row.envelope, client: hostedClient(payload.configuration, payload.identity) };
+        // A rejection remembered across restarts: the stored credentials are not sent again.
+        this.#client = { revision: row.revision, envelope: row.envelope, client: hostedClient(payload.configuration, payload.identity, Boolean(await this.state.storage.get(signInRejected))) };
       }
       if (operation.kind === 'password') {
         const parsed = z.object({password:z.string().min(1).max(4096)}).strict().safeParse(operation.input);
