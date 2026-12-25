@@ -1872,6 +1872,7 @@ The ChatGPT and Hermes guides carry each app's shared client ID (`askharder-chat
 - `hosted/tests/first-setup.test.ts`:
   - The index opens with the dialog and loads no script under it. `/?later=1` shows the notice, whose Reconnect link is `/`, and loads `settings-wide.js`.
   - Saving Settings with one gym during onboarding keeps a two-step setup.
+- `hosted/tests/account-connection.test.ts`: #183's restart test looked for the gym's name in the default gym select once a new password was saved. With one gym there is no select, so it now checks that the settings form is back and the reconnect dialog is gone.
 - `hosted/tests/chat-texts.test.ts` and `chat-texts-mapping.test.ts`: `AUTHENTICATION_FAILED` tells the AI app to reconnect with the new password in Settings › AimHarder connection, and no longer names «Update AimHarder password».
 - Browser checks in the system Chromium:
   - `aimharder-connection-browser.test.ts` adds states for one gym, the dialog (plain, rejected password, AimHarder not responding), reconnected and Not now. It checks WCAG AA contrast in Light and Dark, including Disconnect's red container.
@@ -1884,9 +1885,9 @@ The ChatGPT and Hermes guides carry each app's shared client ID (`askharder-chat
   - Light: secondary text 4.77:1, primary text 13.07:1, the destructive button 5.75:1.
   - Dark: secondary text 8.3:1, primary text 15.61:1, the destructive button 7.41:1.
 - Checks on the final code:
-  - Root `pnpm typecheck`, `pnpm test` (21 files, 578 tests), `pnpm build` and `pnpm test:package` passed.
+  - Rebased on #183 (PR #191). Root `pnpm typecheck`, `pnpm test` (21 files, 582 tests), `pnpm build` and `pnpm test:package` passed.
   - Hosted `pnpm typecheck` and `pnpm build` passed.
-  - The hosted suite (`pnpm exec vitest run --no-file-parallelism --testTimeout=30000` inside `unshare -rn` with loopback up) passed 37 files: 356 tests, and 6 skipped opt-in screenshot tests.
+  - The hosted suite (`pnpm exec vitest run --no-file-parallelism --testTimeout=30000` inside `unshare -rn` with loopback up) passed 37 files: 358 tests, and 6 skipped opt-in screenshot tests.
 - Screenshots were taken in English and Spanish, Light and Dark, at 390px and 1440px, and are kept outside the repository with the delivery notes. They cover the connection page with one gym and with several, the dialog over the index and the connection page (plain, rejected, not responding), the pages after Not now, Account and the dialog at 200% text.
 
 ### Not verified here

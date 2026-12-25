@@ -240,7 +240,10 @@ test('AimHarder down at the first sign-in is not remembered, while a rejected pa
     expect((await post('/api/portal/aimharder/password',{password:credentials.password},a)).status).toBe(200);
     expect(signIns()).toBe(before+4);
     expect((await context(a)).structuredContent).toMatchObject({selectedGym:{name:'A gym'}});
-    expect(await (await worker.dispatchFetch(origin+'/aimharder',{headers:{cookie:a}})).text()).toContain('A gym');
+    // With one gym the page has no gym to choose; the settings form is back and the dialog is gone.
+    const page = await (await worker.dispatchFetch(origin+'/aimharder',{headers:{cookie:a}})).text();
+    expect(page).toContain('action="/portal/aimharder/settings"');
+    expect(page).not.toContain('AimHarder did not accept your sign-in');
     expect(await rejectedNotice()).toBe(false);
   } finally {
     rejectA = false; expireA = 0; loginDownA = 0;
