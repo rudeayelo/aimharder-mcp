@@ -160,7 +160,19 @@ HOSTED_SMOKE_MAIL_STAGE=configured pnpm smoke:test-environment
 
 The default `disabled` stage is only for a loopback `pnpm preview` without a sender.
 
-It uses no credentials, cookies or real recipient data and prints only check labels/statuses. It checks public page content, anonymous administrator denial, absent fixture/bootstrap routes, the maintained MCP challenge/resource discovery, same-origin enrollment/recovery's safe missing-sender outcome, and foreign-origin form rejection. The synthetic `.invalid` inputs cannot establish a participant or send mail in this disabled stage. The default `HOSTED_SMOKE_MAIL_STAGE=disabled` explicitly checks missing-mail outcomes and fails if mail is enabled. Once mail is configured, use `HOSTED_SMOKE_MAIL_STAGE=configured pnpm smoke:test-environment`: this runs eleven safe checks and omits both enrollment/recovery probes. It never tests a recipient, creates a pending identity or requests mail in the configured stage. The stage flag is an operator assertion, not proof of provider readiness. It does not verify login, real email, Google, MCP client onboarding or AimHarder connectivity.
+It uses no credentials, cookies or real recipient data and prints only check labels and statuses, never a body or a query string. It checks that:
+
+- `/` redirects to `/sign-in`, `/sign-in` and `/recover` render, a signed-out `/admin/invitations` redirects to `/sign-in?next=/admin/invitations` and the portal API answers 401;
+- the fixture and bootstrap routes are absent;
+- one hashed file under `/assets/` that `/sign-in` links answers 200 with a one-year `immutable` cache;
+- anonymous `/mcp` gets the protected-resource challenge, the protected resource metadata names this origin's `/mcp`, and the authorization server metadata has the same `issuer` and `authorization_response_iss_parameter_supported: true`;
+- each shared client in [`ai-app-clients.ts`](../hosted/src/ai-app-clients.ts) starts an authorization that reaches `/sign-in`, not `/consent/unavailable`. This needs the clients registered (`pnpm client:prepare`), so it fails naming the client when one is missing. A loopback target skips it and reports it as `skipped`, because a fresh local preview registers none;
+- in the disabled stage only, same-origin enrollment and recovery answer the safe missing-sender 503;
+- a foreign-origin form POST is rejected.
+
+The synthetic `.invalid` inputs cannot establish a participant or send mail. The default `HOSTED_SMOKE_MAIL_STAGE=disabled` checks the missing-mail outcomes and fails if mail is enabled. Once mail is configured, use `HOSTED_SMOKE_MAIL_STAGE=configured pnpm smoke:test-environment`: this runs fifteen safe checks and omits both enrollment/recovery probes. It never tests a recipient, creates a pending identity or requests mail in the configured stage; the authorization requests use a fixed example PKCE challenge and never reach consent or a code. The stage flag is an operator assertion, not proof of provider readiness. It does not verify login, real email, Google, a completed MCP authorization or AimHarder connectivity.
+
+`hosted/tests/smoke-test-environment.test.ts` runs the script in both stages against the local Worker that `pnpm preview` serves, so its expectations follow the portal.
 
 For local testing, set `HOSTED_SMOKE_BASE_URL` to the loopback origin used by `pnpm preview`. Keep shared browser review accessible through Tailscale as described in the [preview instructions](hosted-admission.md#local-checks-and-anonymous-preview). Share a Tailscale-routed review link; the deployed origin separately supplies actual Cloudflare HTTPS evidence.
 

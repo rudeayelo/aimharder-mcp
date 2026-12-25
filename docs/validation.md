@@ -1826,3 +1826,13 @@ The ChatGPT and Hermes guides carry each app's shared client ID (`askharder-chat
 ### Not verified here
 
 - No environment has the shared clients registered yet, and no real ChatGPT or Hermes connected with them. Whether ChatGPT's form shows the stable callback for this server is not observed. The order of its OAuth fields is not documented by OpenAI; the guide follows its previous sentence: client ID, then scopes.
+
+## Anonymous smoke script after the portal redesign (part of #142, 2026-12-25)
+
+- `hosted/scripts/smoke-test-environment.ts` now expects what the redesigned portal answers. Its added checks and the configured stage are described in [Anonymous smoke checks](hosted-test-environment.md#anonymous-smoke-checks).
+- `hosted/tests/smoke-test-environment.test.ts` runs the script in both mail stages against the local Worker of `scripts/local-portal.ts`, the one `pnpm preview` serves. Against the previous script it failed on `GET /`, which now redirects to `/sign-in`.
+- Manual run against the same local Worker after applying the SQL of `scripts/prepare-mcp-client.ts` for both kinds, rewritten for the loopback origin, with the loopback skip removed in a scratch copy. Both shared clients reached `/sign-in`. Before the SQL was applied, the script failed with `GET /api/auth/oauth2/authorize (chatgpt): does not reach /sign-in (is the client registered?)`. To a script, the authorization server answers a registered client with 200 and JSON `{"redirect":true,"url":"/sign-in?…"}`, not with a 3xx redirect. The check accepts either form.
+
+### Not verified here
+
+- The script has not been run against the deployed host by this change. The deployed host's shared clients are not known to be registered.
