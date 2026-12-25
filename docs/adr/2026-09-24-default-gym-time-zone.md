@@ -2,7 +2,7 @@
 
 Status: accepted on 2026-09-24. Supersedes the explicit-mapping requirement in the [class time-zone decision](2026-09-22-class-schedules-and-confirmed-time-zones.md).
 
-Hosted frontend amendment, 2026-10-28: the [fixed Madrid frontend decision](2026-10-28-hosted-frontend-madrid-time-zone.md) replaces the hosted participant-facing zone controls/checks with a fixed Madrid experience, while preserving backend overrides and local stdio configuration. Implementation and reconciliation with action provenance checks remain pending; the existing runtime behavior described below has not yet changed.
+Hosted frontend amendment, 2026-10-28: the [fixed Madrid frontend decision](2026-10-28-hosted-frontend-madrid-time-zone.md) replaces the hosted participant-facing zone controls/checks with a fixed Madrid experience, while preserving backend overrides and local stdio configuration. Its 2026-12-25 provenance and action policy (#108) keeps the decision below: unconfigured gyms stay `assumed` and overrides stay `user-confirmed`. Only the hosted service, through an explicit client option that is off by default, also lets actions run under the assumed zone. Local stdio behavior below is unchanged.
 
 ## Context
 
