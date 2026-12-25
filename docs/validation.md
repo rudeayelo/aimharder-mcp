@@ -1846,6 +1846,7 @@ The ChatGPT and Hermes guides carry each app's shared client ID (`askharder-chat
 - `tests/context.test.ts`, through the local MCP server with MSW at the AimHarder HTTP boundary: three tool calls meet a network failure, a 503 and a 500 at sign-in. Each answers `REQUEST_FAILED` after exactly one login request; the fourth call signs in and returns the gym. Against the previous client it failed after the first call: no further login request was sent.
 - The same file still shows that HTTP 401, 403, 429, 400 and 302 at sign-in, and unsupported, challenge or cookie-less login answers, send one login request and none on the next call.
 - `hosted/tests/account-connection.test.ts`, at the Worker boundary with the real OAuth, SDK HTTP MCP, D1 and Durable Objects: after a restart, the first sign-in meets a 503 and the MCP call answers `REQUEST_FAILED`; the Settings index shows no rejected sign-in; the next call works with no settings change. A later rejected password is sent once for two calls, and the index then says AimHarder rejected the sign-in. Against the previous client the recovery step failed.
+- Final code: root `pnpm typecheck`, `pnpm test` (21 files, 580 tests), `pnpm build` and `pnpm test:package` passed. Hosted `pnpm typecheck` and `pnpm build` passed. `pnpm exec vitest run --no-file-parallelism --testTimeout=30000` inside `unshare -rn` passed 37 files: 353 tests, 6 skipped.
 
 ### Not verified here
 
