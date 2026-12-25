@@ -79,7 +79,7 @@ test('the invited owner verifies email before password sign-in, through maintain
   expect(signIn.status).toBe(200);
   adminCookie = cookies(signIn);
   const pageAfter = await worker.dispatchFetch(origin + '/', { headers: { cookie: adminCookie } });
-  expect(await pageAfter.text()).toContain('Manage invitations');
+  expect(await pageAfter.text()).toContain('href="/admin"');
 });
 
 async function issueInvitation(email: string) {
@@ -106,7 +106,7 @@ test('only the administrator issues, lists and revokes email-bound invitations; 
   expect(signIn.status).toBe(200);
   const memberCookie = cookies(signIn);
   const home = await worker.dispatchFetch(origin + '/', { headers: { cookie: memberCookie } });
-  expect(await home.text()).not.toContain('Manage invitations');
+  expect(await home.text()).not.toContain('/admin');
   expect((await post('/api/portal/invitations', { email: 'other@example.invalid' }, { cookie: memberCookie })).status).toBe(403);
   const list = await worker.dispatchFetch(origin + '/api/portal/invitations', { headers: { cookie: adminCookie } });
   const text = await list.text();
@@ -223,7 +223,8 @@ function form(path: string, fields: Record<string, string>, headers: Record<stri
 test('each email is sent as HTML and plain text in the portal language of whoever asked for it, with nothing that runs, tracks or loads from elsewhere', async () => {
   // An administrator whose portal is in Spanish invites; the invitee signs up from a Spanish
   // browser with no saved language; the invitee later asks for a password reset from a portal set to Spanish.
-  expect((await form('/portal/invitations', { email: 'languages@example.invalid' }, { cookie: `${adminCookie}; portal_lang=es` })).status).toBe(303);
+  // The administration form answers with the Invitations page and its «sent» message.
+  expect((await form('/portal/invitations', { email: 'languages@example.invalid' }, { cookie: `${adminCookie}; portal_lang=es` })).status).toBe(201);
   const invitation = messages.findLast(item => item.to === 'languages@example.invalid')!;
   expect(invitation.subject).toBe(`Tu invitación a ${brand.name}`);
   const token = new URL(invitation.text.match(/http\S+/)![0]!).searchParams.get('token')!;

@@ -1662,3 +1662,61 @@ The connection tab and its sub-pages follow the redesign: settings (E7), choose 
 - No real AimHarder account was used; the states come from synthetic responses.
 - An unexpected internal error is reported with the code `REQUEST_FAILED`, the same as a failed AimHarder request, so it shows «AimHarder isn't responding».
 - The deployed Worker serves the previous connection page until an operator deploys this build.
+
+
+## Administration (#114, 2026-12-25)
+
+Administration now has a way in from Settings for administrators only, an index on mobile, and Invitations, Participants and Permissions pages with a confirmation before revoke, suspend and reactivate. See [administration pages](adr/2026-12-25-administration-pages.md) and the [role-access amendment](adr/2026-10-19-hosted-activity-role-access.md#amendment-2026-12-25-114). Nothing was deployed; there was no request to AimHarder, Google, Resend or a production host. Mail is a synthetic Resend endpoint inside the test.
+
+### Local evidence
+
+- `hosted/tests/administration.test.ts`, at the Worker boundary with real Better Auth sessions and D1 in the local runtime:
+  - The way in is rendered only for administrators. A cross-site form is refused (403) even with an administrator's cookie; this check failed with the origin check removed. A participant gets the 403 «No access» page on every administration page and form, and a signed-out request is sent to `/sign-in`. `/admin/activity-access` redirects to `/admin/permissions`.
+  - Every test joins its people through the forms beforehand and runs on its own.
+  - Invitations: sent (201), invalid address (400), already a participant (409), not delivered (503, the invitation revoked and the page saying so), and email delivery unavailable (503, from a runtime without mail bindings). The typed address is kept after every failure.
+  - The revoke confirmation; a revoke after another administrator revoked it, or after the invitation was accepted, answers «can't be revoked» (409); a stale confirmation link says the same, and one for an invitation that only expired does not claim it.
+  - Participants: the own row has no action, and a forged POST for oneself is refused (409). The suspend and reactivate confirmations work, and a change another administrator made first answers «Nothing changed» (409) with the list as it is now. The JSON answers of `/api/portal/invitations` and `/api/portal/participants` are asserted unchanged.
+  - Permissions: the page shows the stored values after saving. Six malformed forms (a missing switch, a repeated one, an unknown field, a value other than `on`, no declaration, a wrong declaration) answer 400 and leave the policy unchanged.
+  - Atomicity: a synthetic D1 trigger aborts the second statement of the batch, and the page answers 503 with nothing stored. With the batch replaced by two sequential writes, this check failed, as intended.
+  - The 100-row limit lines appear for invitations and participants, and a failing list read shows «This page didn't load» (500).
+  - The tests failed first for the expected reasons, before the module existed.
+- `hosted/tests/activity-publication.test.ts`, `activity-deletion.test.ts` and `account-deletion.test.ts` now change the policy through the four-switch form (`hosted/tests/permissions-form.ts`). Their enforcement assertions on tokens, prepared references and dispatch are unchanged and pass.
+- `hosted/tests/administration-browser.test.ts`, with the system Chromium through `playwright-core`:
+  - Tab reaches every control of Invitations and Permissions in reading order, each with a visible focus indicator.
+  - A pressed form button shows its Loading state until the next page arrives, and a second press sends no second POST.
+  - `hosted/tests/portal-browser.test.ts` now also runs its contrast check (Light and Dark) and its 200%-text check at 320px (no sideways scrolling, nothing clipped) on the five administration pages. The 200% check led to one change: an action row moves its button under the text when the text would be narrower than 10rem.
+- On the final code:
+  - Root `pnpm typecheck`, `pnpm test` (21 files, 578 tests), `pnpm build` and `pnpm test:package` passed.
+  - Hosted `pnpm typecheck` and `pnpm build` passed.
+  - `pnpm exec vitest run --no-file-parallelism --testTimeout=30000`, inside `unshare -rn` with loopback up, passed 29 files: 311 tests, with 3 skipped (the opt-in screenshot runs), after the round 2 fixes and the rebase on `main` with #115, #171, #172 and #181.
+
+### Round 2 (review fixes)
+
+- A test-only barrier in `hosted/tests/portal-fixture-worker.ts` holds a form's body after the router's role check, so the test can commit a change in between. Through it, an administrator suspended by another administrator while their form is on its way gets the 403 «No access» page: a permissions save stores nothing, and a suspend changes nothing and shows no list.
+- A suspend for a participant who is no longer in the portal says so, and a revoke of an invitation that no longer exists says «It no longer exists.», without claiming another administrator acted.
+- An email that fails while the invitation is accepted meanwhile answers «Delivery not confirmed» and does not claim it was revoked; the invitation stays unrevoked.
+- When the list or policy cannot be read after a known result (a sent invitation, a «Nothing changed», an incomplete permissions form), the page keeps the result, says that section didn't load and links to its GET page.
+- After a failed administration form (a cross-site form, or an exception the Worker answers with «Something went wrong»), Language and Theme return to that form's administration page.
+- After the rebase on `main`, the administration form sends the invitation email in the administrator's portal language like the JSON API (#171), and #171's language test now expects that form's 201 page instead of the old redirect.
+- The browser check of the Loading state no longer holds the form request in the test router. While Chromium waits for a held form request, scripts in that page do not answer, so the old check depended on timing and failed on CI (reproduced locally with CPU throttling). The check now cancels the first submission while the Loading script still marks the button, asserts the spinner and that a second press is cancelled, then sends the form and expects exactly one POST. Removing either the spinner or the second-press guard from the script makes it fail; this held before and after the two Loading scripts were merged below.
+- After the rebase on `main` with #172 (Account) and #181 (AimHarder connection), administration uses their shared foundation and drops its duplicates:
+  - Confirmations pass the shell's `layer`. The page beneath is inert, and the layer carries the h1 and the document title. The `.covered` wrapper is gone.
+  - The send, save and confirmation forms use #181's `pending.js` with `data-pending` (and `confirm.pending` on a layer), and this branch's own `busy.js` is gone. The administration Loading check fails with the guard removed («expected false to be true»), with the spinner removed (a `waitForSelector` timeout), and when a page restored by Back keeps its spinner. That last case is checked with a back-forward-cache `pageshow`.
+  - End actions use `.cluster--end` instead of `.actions-end`.
+  - The narrow Back uses `.back--narrow`.
+  - On narrow screens the Permissions line sits 8 px under the title, as a page description.
+  - The way into Administration is recorded once per request with the shell's `readBy`. `administration.test.ts` now also checks it on Change password; that check failed with the Account handler's `readBy` removed.
+  - #172 keeps whole words in row titles. An email address is one long word, so an action row's lines, and a title marked `address` (invitations), break anywhere. Without that, the gallery at 200% text on a 320 px phone was 786 px wide.
+  - The page title sits 24 px under Back, as the frames draw it, instead of the column's 32 px: one shell rule in `portal.css`. `portal-browser.test.ts` measures it on Account (phone), Change password, Permissions and Participants at 375 and 1440 px. It failed at 32 px without the rule.
+  - The focus-indicator checks (`focusWalk` in `hosted/tests/browser-checks.ts` and the administration keyboard check) compare an element's ring focused and blurred. A button's ring has a short transition, so a read could land inside it and see no change. That made the administration check fail once on CI, on the desktop Back. Both checks now finish running animations before each read. They still fail with the button focus ring removed.
+  - #172's layer focus check sometimes read the focus before the browser had applied `autofocus` (about one run in six of `portal-browser.test.ts` inside `unshare -rn`). It now waits up to 5 s for focus to enter the layer: six runs out of six pass, and it fails with `autofocus` removed.
+  - An action row with a second line now has the frames' padding: 8 px above and below, 12 px on the right, and 16 px on the left. A two-line row is 62 px and a three-line row 84 px, as the Round 8 frames measure. A single-line action row stays at 64 px. The gallery measure in `portal-browser.test.ts` checks all three. It failed at 70 and 92 px with #172's padding.
+  - Round 3: the telemetry route list in `hosted/src/telemetry.ts` now names every page and form added by #172 and #114: `/faq`, the Account sub-pages, `/admin`, `/admin/permissions`, `/portal/permissions` and the three `/portal/account/…` forms. It drops `/portal/activity-access`, which no longer exists. `tests/telemetry.test.ts` checks that every page in `portalPages` has its own template. It failed with `/admin` removed (`unmatched`).
+- These four new tests failed against the round 1 code for the expected reasons (200 instead of 403, the wrong reason, 500 instead of 201, `/aimharder` instead of `/admin/permissions`), and pass now.
+
+### Not verified here
+
+- Screenshots of every state next to its Round 8 frame were compared by eye; they are review evidence, not a pixel test.
+- In the screenshot run, the test router follows a form's 303 itself, because Chromium does not route the request that follows a fulfilled redirect. The redirect is asserted at the HTTP boundary instead.
+- The Empty frame of Invitations cannot be reached in a working deployment (see the ADR).
+- No real administrator used these pages on a deployed Worker.

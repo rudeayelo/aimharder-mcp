@@ -91,12 +91,12 @@ Administrators have everything a participant has, plus:
 
 | Page | Route | State | Ticket |
 | --- | --- | --- | --- |
-| Way in | Mobile: a second group on the Settings index. Desktop: a navigation link | Target (today: links on `/`) | #114 |
-| Administration index (mobile) | `/admin` | Target | #114 |
+| Way in | Mobile: a second group on the Settings index. Desktop: a navigation link | Today | #114 |
+| Administration index (mobile) | `/admin` | Today | #114 |
 | Invitations (desktop landing) | `/admin/invitations` | Today | #114 |
 | Participants | `/admin/participants` | Today | #114 |
-| Permissions | `/admin/permissions` | Target; today `/admin/activity-access`, which will redirect there | #114 |
-| No access (H8) | Any `/admin` route for a non-administrator | Today a 403 text page. Target: designed page | #114 |
+| Permissions | `/admin/permissions` | Today; `/admin/activity-access` redirects there | #114 |
+| No access (H8) | Any `/admin` route for a non-administrator | Today (403) | #114 |
 
 ## Product requirements
 

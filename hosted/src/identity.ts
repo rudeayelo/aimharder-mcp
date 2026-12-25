@@ -11,7 +11,7 @@ import { participant } from './admission.js';
 import { account } from './messages/account.js';
 import { escape, hiddenFields } from './ui/html.js';
 import { actionRow, button, checkbox, detailRows, form, googleButton, link, message, settingsGroup, textField, type LayerOptions } from './ui/components.js';
-import { page, somethingWentWrong } from './ui/shell.js';
+import { page, readBy, somethingWentWrong } from './ui/shell.js';
 import { preferencesOf } from './ui/preferences.js';
 
 type Text = ReturnType<typeof account>;
@@ -44,7 +44,9 @@ const methodsOf = (env: HostedEnvironment, userId: string): Promise<Methods> => 
 
 async function signedIn(request: Request, env: HostedEnvironment, auth: Auth): Promise<Session | null> {
   const session = await auth.api.getSession({ headers: request.headers });
-  return session && await participant(env, session.user.id) ? session : null;
+  const reader = session && await participant(env, session.user.id);
+  readBy(request, reader);
+  return reader ? session : null;
 }
 
 function signInRequired(request: Request, t: Text): Response {
@@ -169,7 +171,11 @@ export async function handleIdentity(request: Request, env: HostedEnvironment, a
       const task = isTask(fields.get('task')) ? fields.get('task') as Task : 'link-google';
       const email = String(fields.get('email') ?? '');
       const response = await maintained('sign-in/email', { email, password: String(fields.get('password') ?? '') });
-      if (response.status === 401) return signInAgain(request, env, task, { email, failed: true, status: 401 });
+      if (response.status === 401) {
+        const reader = await auth.api.getSession({ headers: request.headers });
+        readBy(request, reader && await participant(env, reader.user.id));
+        return signInAgain(request, env, task, { email, failed: true, status: 401 });
+      }
       if (!response.ok) return somethingWentWrong(request, 'settings', response.status);
       // The task continues only for the account that asked for it; another valid
       // login ends in its own Account page.
@@ -181,7 +187,9 @@ export async function handleIdentity(request: Request, env: HostedEnvironment, a
     if (url.pathname === '/portal/add-password' || url.pathname === '/api/portal/password') {
       const session = await auth.api.getSession({ headers: request.headers });
       if (!session) return api ? new Response(null, { status: 401 }) : signInRequired(request, t);
-      if (!await participant(env, session.user.id)) return api ? new Response(null, { status: 403 }) : signInRequired(request, t);
+      const reader = await participant(env, session.user.id);
+      if (!reader) return api ? new Response(null, { status: 403 }) : signInRequired(request, t);
+      readBy(request, reader);
       if (!fresh(session)) return api ? new Response(null, { status: 403 }) : signInAgain(request, env, 'add-password', { email: session.user.email, status: 403 });
       const methods = await methodsOf(env, session.user.id);
       if (methods.password !== 'none') return api ? new Response(null, { status: 409 }) : redirect('/account');

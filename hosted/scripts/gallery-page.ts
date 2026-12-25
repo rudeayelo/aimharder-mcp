@@ -7,10 +7,11 @@ import { access } from '../src/messages/access.js';
 import { aimharderConnection } from '../src/messages/aimharder-connection.js';
 import { aiApps } from '../src/messages/ai-apps.js';
 import { account } from '../src/messages/account.js';
+import { administration } from '../src/messages/administration.js';
 import { escape } from '../src/ui/html.js';
 import { lucide, type IconName } from '../src/ui/icons.js';
 import {
-  actionRow, backLink, button, checkbox, copyBlock, detailRow, detailRows, divider, faq, form, googleButton, guideStep, icon, iconButton,
+  actionRow, administrationTabBar, backLink, button, checkbox, copyBlock, detailRow, detailRows, divider, faq, form, googleButton, guideStep, icon, iconButton,
   layer, link, listRow, mark, message, pageHead, pageTitle, select, settingsGroup, stepIndicator, switchRow, tabBar, textField,
 } from '../src/ui/components.js';
 import { page } from '../src/ui/shell.js';
@@ -26,6 +27,7 @@ export function galleryPage(request: Request): Response {
   const c = aimharderConnection(locale);
   const apps = aiApps(locale);
   const acc = account(locale);
+  const adm = administration(locale);
   const tones = ['primary', 'secondary', 'destructive'] as const;
   const body = [
     section('Page title and back', `${backLink('/gallery', locale, t.settings)}${pageTitle(a.commonQuestions)}`),
@@ -40,6 +42,7 @@ export function galleryPage(request: Request): Response {
     section('Icon button and link', row(`${iconButton({ icon: 'copy', label: t.copy })}${iconButton({ icon: 'x', label: t.back })}${link(a.forgotPassword, '/gallery')}${link(a.faqOtherLink, 'https://example.invalid', { external: true })}`)),
     section('Text fields', form('/gallery', [
       textField({ label: a.email, name: 'email', type: 'email', autocomplete: 'off' }),
+      textField({ label: adm.email, name: 'placeholder', type: 'email', autocomplete: 'off', placeholder: adm.emailPlaceholder }),
       textField({ label: a.portalPassword, name: 'password', type: 'password', helper: a.notAimHarderPassword, autocomplete: 'off' }),
       textField({ label: a.email, name: 'invalid', type: 'email', value: 'participant@example', error: a.incorrectTitle, id: 'gallery-invalid' }),
       textField({ label: apps.serverUrl, name: 'readonly', value: 'https://portal.example.invalid/mcp', readonly: true }),
@@ -56,13 +59,13 @@ export function galleryPage(request: Request): Response {
       message({ tone: 'info', body: c.confirmationsNote }),
       message({ tone: 'info', body: c.confirmationsNote, banner: true }),
     ].join('')),
-    section('List and action rows', `<div class="rows">${listRow({ title: a.accountAccess, description: acc.googleOnlyNote, href: '/gallery' })}${listRow({ title: a.connectClients, href: '/gallery' })}</div><div class="group-body">${actionRow({ title: 'ChatGPT', line: apps.connectedClients, leadingHtml: mark('chatgpt'), actionHtml: button({ label: apps.revoke, tone: 'secondary', compact: true }) })}${actionRow({ title: 'Hermes', leadingHtml: mark('hermes'), actionHtml: button({ label: t.connected, compact: true, success: true }) })}</div><div class="group-body">${actionRow({ title: acc.google, value: acc.notLinked, actionHtml: button({ label: acc.linkGoogle, tone: 'secondary', compact: true }) })}${actionRow({ title: acc.google, value: acc.onlyMethod })}${actionRow({ title: acc.password, actionHtml: button({ label: acc.changePassword, tone: 'secondary', compact: true, href: '/gallery' }) })}</div>`),
+    section('List and action rows', `<div class="rows">${listRow({ title: a.accountAccess, description: acc.googleOnlyNote, href: '/gallery' })}${listRow({ title: a.connectClients, href: '/gallery' })}</div><div class="group-body">${actionRow({ title: 'ChatGPT', line: apps.connectedClients, leadingHtml: mark('chatgpt'), actionHtml: button({ label: apps.revoke, tone: 'secondary', compact: true }) })}${actionRow({ title: 'Hermes', leadingHtml: mark('hermes'), actionHtml: button({ label: t.connected, compact: true, success: true }) })}</div><div class="group-body">${actionRow({ title: acc.google, value: acc.notLinked, actionHtml: button({ label: acc.linkGoogle, tone: 'secondary', compact: true }) })}${actionRow({ title: acc.google, value: acc.onlyMethod })}${actionRow({ title: acc.password, actionHtml: button({ label: acc.changePassword, tone: 'secondary', compact: true, href: '/gallery' }) })}</div><div class="group-body">${actionRow({ title: adm.you('Marta Ruiz'), line: 'marta.ruiz@example.invalid', line2: `${adm.roles.admin} · ${adm.connectionSaved}` })}${actionRow({ title: 'María de los Ángeles Fernández-Villaverde Castellanos', line: 'mangeles.fernandezvillaverde.castellanos@example.invalid', line2: `${adm.roles.user} · ${adm.noConnectionSaved}`, actionHtml: button({ label: adm.suspend, href: '/gallery', tone: 'secondary', compact: true }) })}</div>`),
     section('Settings group and detail rows', `${settingsGroup({ title: c.title, description: c.confirmationsNote, content: `<div class="prose"><p>${escape(c.aiAppsStay)}</p></div>` })}${settingsGroup({ title: c.title, icon: 'dumbbell', content: `<div class="prose"><p>${escape(c.aiAppsStay)}</p></div>` })}${settingsGroup({ title: acc.deleteAccount, description: acc.deleteAccountBody, plain: true, content: `<div class="cluster cluster--end">${button({ label: acc.deleteAccount, tone: 'destructive' })}</div>` })}${detailRows([{ label: a.email, value: 'participant@example.invalid' }, { label: c.defaultGym, value: 'Synthetic Gym' }])}`),
     // A detail row and a field inside one group, as on the AimHarder connection page.
     section('Detail row and field in a group', settingsGroup({ title: c.account, content: `${detailRow(c.email, 'participant@example.invalid')}${select({ label: c.defaultGym, name: 'gym-in-group', helper: c.defaultGymHelper, options: [{ value: 'a', label: 'Synthetic Gym', selected: true }] })}` })),
     // A settings form: sections spaced like the page, its action at the end; while it saves, the pressed button shows Loading (pending.js).
     section('Settings form', form('/gallery', `${settingsGroup({ title: c.confirmations, description: c.confirmationsNote, content: switchRow({ label: c.confirmBooking, name: 'form-on', checked: true }) })}<div class="cluster cluster--end">${button({ label: c.save })}</div><div class="cluster cluster--end">${button({ label: c.save, busy: true })}</div>`, { className: 'form form--sections', pending: true })),
-    section('Tab bar (desktop breakpoint up)', `${tabBar('aimharder', locale)}${tabBar('ai-apps', locale, { administration: true })}`),
+    section('Tab bar (desktop breakpoint up)', `${tabBar('aimharder', locale)}${tabBar('ai-apps', locale, { administration: true })}${administrationTabBar('participants', locale)}`),
     // A section's own page: the tab bar from the breakpoint up; below it, Back to Settings and the title (shown here as a paragraph, the page has one h1).
     section('Settings section header', `${tabBar('account', locale)}${backLink('/gallery', locale, t.settings, 'back back--narrow')}<p class="page-title page-title--section">${escape(acc.account)}</p>`),
     section('Step indicator and guide steps', `${stepIndicator(2, 4, locale, ['One', 'Two', 'Three', 'Four'])}${guideStep(1, apps.connectClients, `<p>${escape(apps.chatgpt)}</p>`)}${guideStep(2, apps.authorizeClient, `<p>${escape(apps.consentReview)}</p>`)}`),

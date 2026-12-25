@@ -12,6 +12,7 @@ import { buildWorker } from '../build.mjs';
 import { initializeTestRecovery } from './recovery-fixture.js';
 import { brand } from '../src/brand.js';
 import { focusWalk, lowContrast, overflowProblems } from './browser-checks.js';
+import { seedAdministration } from './administration-seed.js';
 
 const origin = 'http://localhost:8787';
 const shots = process.env.PORTAL_SCREENSHOTS;
@@ -38,6 +39,7 @@ beforeAll(async () => {
   await worker.dispatchFetch(`${origin}/__fixture`);
   const signIn = await worker.dispatchFetch(`${origin}/api/auth/sign-in/email`, { method: 'POST', headers: { origin, 'content-type': 'application/json' },
     body: JSON.stringify({ email: 'participant@example.invalid', password: 'synthetic-portal-password' }) });
+  await seedAdministration(database);
   session = signIn.headers.getSetCookie().map(cookie => { const [name, ...value] = cookie.split(';')[0]!.split('='); return { name: name!, value: value.join('=') }; });
   browser = await chromium.launch({ executablePath });
   if (shots) await mkdir(shots, { recursive: true });
@@ -75,9 +77,11 @@ async function open(path: string, options: Options = {}): Promise<{ page: Page; 
 }
 
 const pages = ['/sign-in', '/faq', '/__something-went-wrong', '/gallery'];
+/** Administration pages, seen by the fixture participant as an administrator; the last one is a confirmation layer. */
+const administrationPages = ['/admin', '/admin/invitations', '/admin/participants', '/admin/permissions', '/admin/participants?suspend=other-participant'];
 
 test('text meets WCAG AA contrast on every page and component, in Light and Dark', async () => {
-  for (const theme of ['light', 'dark'] as const) for (const path of [...pages, '/account', '/account/change-password', '/account/delete']) {
+  for (const theme of ['light', 'dark'] as const) for (const path of [...pages, '/account', '/account/change-password', '/account/delete', ...administrationPages]) {
     const { page, context } = await open(path, { theme, signedIn: true });
     await page.evaluate(() => { for (const details of document.querySelectorAll('details')) details.open = true; });
     expect(await lowContrast(page), `${theme} ${path}`).toEqual([]);
@@ -121,6 +125,21 @@ test('a Settings section shows Back to Settings and its title on a phone and the
   }
 }, 120_000);
 
+test('the page title sits 24 px under Back, as the frames draw it, on a phone and on a wide screen', async () => {
+  for (const path of ['/account', '/account/change-password', '/admin/permissions', '/admin/participants']) for (const width of [375, 1440]) {
+    // A section's own page shows Back only on a phone.
+    if (path === '/account' && width > 600) continue;
+    const { page, context } = await open(path, { signedIn: true, width });
+    const gap = await page.evaluate(() => {
+      const visible = (element: Element) => { const box = element.getBoundingClientRect(); return box.width > 1 && box.height > 1; };
+      const back = [...document.querySelectorAll('.back')].find(visible)!;
+      return Math.round(document.querySelector('h1')!.getBoundingClientRect().top - back.getBoundingClientRect().bottom);
+    });
+    expect(gap, `${path} ${width}`).toBe(24);
+    await context.close();
+  }
+}, 120_000);
+
 test('rows and titles keep the frames\' measures: row names, row heights, separators and the text under a title', async () => {
   const { page, context } = await open('/gallery', { width: 375 });
   const measured = await page.evaluate(() => {
@@ -128,6 +147,7 @@ test('rows and titles keep the frames\' measures: row names, row heights, separa
     const weight = (selector: string) => getComputedStyle(document.querySelector(selector)!).fontWeight;
     const navigating = [...document.querySelectorAll('.list-row')].find(row => !row.querySelector('.row-description'))!;
     const action = [...document.querySelectorAll('.action-row')].find(row => row.querySelector('.row-title--regular') && row.querySelector('.button'))!;
+    const lines = (count: number) => [...document.querySelectorAll('.action-row')].find(row => row.querySelectorAll('.row-description').length === count - 1 && row.querySelector('.row-title')!.getClientRects().length === 1 && box(row.querySelector('.row-title')!).height < 30)!;
     const separated = document.querySelector('.group-body > * + *')!;
     const head = document.querySelector('.page-head')!;
     const layerText = [...document.querySelectorAll('.layer-text')].find(text => text.querySelector('p'))!;
@@ -135,6 +155,7 @@ test('rows and titles keep the frames\' measures: row names, row heights, separa
       singleLineName: weight('.action-row .row-title--regular'), secondLineName: weight('.action-row .row-title:not(.row-title--regular)'),
       detailName: weight('.detail-row dt'), navigatingName: weight('.list-row .row-title'),
       navigatingRow: Math.round(box(navigating).height), actionRow: Math.round(box(action).height),
+      twoLineRow: Math.round(box(lines(2)).height), threeLineRow: Math.round(box(lines(3)).height),
       actionEnd: Math.round(box(action).right - box(action.querySelector('.button')!).right),
       separatorStart: Math.round(parseFloat(getComputedStyle(separated, '::before').left)),
       underTitle: Math.round(box(head.querySelector('.page-description')!).top - box(head.querySelector('.page-title')!).bottom),
@@ -142,7 +163,7 @@ test('rows and titles keep the frames\' measures: row names, row heights, separa
     };
   });
   expect(measured).toEqual({ singleLineName: '400', secondLineName: '500', detailName: '400', navigatingName: '500',
-    navigatingRow: 64, actionRow: 64, actionEnd: 16, separatorStart: 16, underTitle: 8, underLayerTitle: 12 });
+    navigatingRow: 64, actionRow: 64, twoLineRow: 62, threeLineRow: 84, actionEnd: 16, separatorStart: 16, underTitle: 8, underLayerTitle: 12 });
   await context.close();
 }, 60_000);
 
@@ -155,7 +176,8 @@ test('a confirmation layer keeps the keyboard inside it: the page beneath is ine
   try {
     for (const [path, controls] of [['/account/delete', ['checkbox', 'Delete account', 'Cancel']], ['/account/unlink-google', ['Unlink Google', 'Cancel']]] as const) {
       const { page, context } = await open(path, { signedIn: true, width: 375 });
-      expect(await page.evaluate(() => Boolean(document.activeElement?.closest('.layer'))), path).toBe(true);
+      // The browser applies autofocus at its next rendering step, not at load: wait for it (no page script is involved).
+      await page.waitForFunction(() => Boolean(document.activeElement?.closest('.layer')), undefined, { timeout: 5000 });
       const reached: string[] = [];
       for (let step = 0; step < 8; step++) {
         await page.keyboard.press('Tab');
@@ -175,8 +197,8 @@ test('a confirmation layer keeps the keyboard inside it: the page beneath is ine
 }, 120_000);
 
 test('200% text on a 320px phone keeps every page readable: no sideways scrolling, no clipped controls', async () => {
-  for (const path of [...pages, '/account', '/account/change-password']) {
-    const { page, context } = await open(path, { width: 320, textScale: 2, locale: 'es', signedIn: path.startsWith('/account') });
+  for (const path of [...pages, '/account', '/account/change-password', ...administrationPages]) {
+    const { page, context } = await open(path, { width: 320, textScale: 2, locale: 'es', signedIn: path.startsWith('/account') || path.startsWith('/admin') });
     expect(await page.evaluate(() => getComputedStyle(document.body).fontSize), path).toBe('32px');
     const problems = await overflowProblems(page);
     expect(problems, path).toEqual([]);

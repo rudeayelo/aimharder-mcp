@@ -2,10 +2,10 @@
 import type { HostedEnvironment } from './auth.js';
 import { createAuth, googleConfigured } from './auth.js';
 import { participant } from './admission.js';
-import { handleInvitations, invitationUnavailable } from './invitations.js';
 import { common } from './messages/common.js';
 import { brand } from './brand.js';
 import { access } from './messages/access.js';
+import { administration } from './messages/administration.js';
 import { escape, hiddenFields } from './ui/html.js';
 import { button, divider, faq, form, googleButton, link, listRow, message, textField } from './ui/components.js';
 import { page, somethingWentWrong } from './ui/shell.js';
@@ -110,15 +110,8 @@ export async function handlePortal(request: Request, env: HostedEnvironment, aut
       case '/portal/sign-out':
         path = '/sign-out'; body = {}; success = new Response(null, { status: 303, headers: { location: '/sign-in' } });
         break;
-      default: {
-        const revoke = /^\/portal\/invitations\/([^/]+)\/revoke$/.exec(url.pathname);
-        if (url.pathname !== '/portal/invitations' && !revoke) return null;
-        const response = await handleInvitations(new Request(`${env.BASE_URL}/api/portal/invitations${revoke ? `/${revoke[1]}/revoke` : ''}`, {
-          method: 'POST', headers, body: JSON.stringify(revoke ? {} : { email: field('email') }),
-        }), env, auth);
-        if (!response?.ok) return invitationUnavailable(request, response?.status ?? 400);
-        return new Response(null, { status: 303, headers: { location: '/admin/invitations' } });
-      }
+      default:
+        return null;
     }
     const response = await auth.handler(new Request(`${env.BASE_URL}/api/auth${path}`, { method: 'POST', headers, body: JSON.stringify(body) }));
     if (!response.ok) {
@@ -165,11 +158,15 @@ export async function handlePortal(request: Request, env: HostedEnvironment, aut
     if (!actor) return new Response(null, { status: 303, headers: { location: '/sign-in', 'cache-control': 'no-store' } });
     const rows = [
       [t.accountAccess, '/account'], [t.aimharderConnection, '/aimharder'], [t.connectedClients, '/connections'], [t.connectClients, '/connect-clients'],
-      ...(actor.role === 'admin' ? [[t.manageInvitations, '/admin/invitations'], [t.manageParticipants, '/admin/participants'], [t.activityAccess, '/admin/activity-access']] : []),
     ].map(([title, href]) => listRow({ title: title!, href: href! })).join('');
+    // The way into Administration, for administrators only (r8 H0).
+    const admin = administration(preferencesOf(request).locale);
+    // The administration index is a mobile page; on desktop Administration opens on Invitations.
+    const wayIn = (href: string, width: string) => `<div class="group-body ${width}">${listRow({ title: admin.administration, description: admin.wayIn, href })}</div>`;
+    const administrationGroup = actor.role === 'admin' ? wayIn('/admin', 'narrow-only') + wayIn('/admin/invitations', 'wide-only') : '';
     return page(request, {
       title: brand.name,
-      body: `<p>${escape(t.signedIn)}</p><div class="rows">${rows}</div><form method="post" action="/portal/sign-out">${button({ label: t.signOut, tone: 'secondary' })}</form>`,
+      body: `<p>${escape(t.signedIn)}</p><div class="rows">${rows}</div>${administrationGroup}<form method="post" action="/portal/sign-out">${button({ label: t.signOut, tone: 'secondary' })}</form>`,
     });
   }
   return null;

@@ -9,6 +9,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { buildWorker } from '../build.mjs';
 import { createHash } from 'node:crypto';
 import { decryptActionFacts, encryptActionFacts } from '../src/vault.js';
+import { savePermission } from './permissions-form.js';
 let telemetryMode: 'off'|'success'|'reject'|'timeout' = 'success';
 const telemetryEvents: Array<{trace_id:string;context:Record<string,unknown>}> = [];
 const telemetryWarnings: string[] = [];
@@ -133,14 +134,15 @@ beforeEach(()=>{requests.length=0; synthetic=()=>{return failOutbound();};});
 
 
 test('publication availability defaults by role and only an administrator can change a role policy through the portal',async()=>{
- const admin=await worker.dispatchFetch(origin+'/admin/activity-access',{headers:{cookie:a()}});
- expect(admin.status).toBe(200);expect(await admin.text()).toContain('Activity publication');
- expect((await worker.dispatchFetch(origin+'/admin/activity-access',{headers:{cookie:b()}})).status).toBe(403);
- const form=(cookie:string,body:string)=>worker.dispatchFetch(origin+'/portal/activity-access',{method:'POST',headers:{origin,cookie,'content-type':'application/x-www-form-urlencoded'},body,redirect:'manual'});
- expect((await form(b(),'role=user&feature=publication&enabled=1')).status).toBe(403);
- expect((await form(a(),'role=user&feature=publication&enabled=1&userId=other-participant')).status).toBe(400);
- expect((await form(a(),'role=user&feature=publication&enabled=1')).status).toBe(303);
- expect((await form(a(),'role=user&feature=publication&enabled=0')).status).toBe(303);
+ const admin=await worker.dispatchFetch(origin+'/admin/permissions',{headers:{cookie:a()}});
+ expect(admin.status).toBe(200);expect(await admin.text()).toContain('Post workouts');
+ expect((await worker.dispatchFetch(origin+'/admin/permissions',{headers:{cookie:b()}})).status).toBe(403);
+ const form=(cookie:string,body:string)=>worker.dispatchFetch(origin+'/portal/permissions',{method:'POST',headers:{origin,cookie,'content-type':'application/x-www-form-urlencoded'},body,redirect:'manual'});
+ const all='switches=user-publication+user-deletion+admin-publication+admin-deletion&admin-publication=on&admin-deletion=on';
+ expect((await form(b(),`${all}&user-publication=on`)).status).toBe(403);
+ expect((await form(a(),`${all}&user-publication=on&userId=other-participant`)).status).toBe(400);
+ expect((await form(a(),`${all}&user-publication=on`)).status).toBe(200);
+ expect((await form(a(),all)).status).toBe(200);
 });
 const sourceId=8001;
 const sourceBlock={notes:'Complete for time',deleted:false,type:1,timecap:600};
@@ -177,7 +179,7 @@ function publicationSource(request:QueryRequest){
  return failOutbound();
 }
 const publication={sourceActivityId:sourceId,blockResults:[{blockIndex:0,kind:'time-seconds',value:275}]};
-async function setPolicy(role:string,enabled:boolean){return worker.dispatchFetch(origin+'/portal/activity-access',{method:'POST',headers:{origin,cookie:a(),'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({role,feature:'publication',enabled:enabled?'1':'0'}).toString(),redirect:'manual'});}
+async function setPolicy(role:'admin'|'user',enabled:boolean){return savePermission((url,init)=>worker.dispatchFetch(url,init),origin,a(),role,'publication',enabled);}
 async function preparePublication(cookie=a(),extra:Record<string,unknown>={}){return call(cookie,'prepare_activity_publication',{...publication,...extra});}
 async function executePublication(actionReference:string,cookie=a(),extra:Record<string,unknown>={}){return call(cookie,'execute_activity_publication',{actionReference,confirmed:true,...extra});}
 function resetPublication(){prescribedLoad='80';sourceBlockTime=undefined;ownActualLoad=undefined;publicationComment=null;sourceNotes='Complete for time';published=false;publicationWrites=0;audience=1;sourceChanged=false;sourceOnPage3=false;synthetic=publicationSource;}
@@ -364,7 +366,7 @@ test('a source change masked by an achieved load after dispatch leaves live orig
 });
 
 test('fresh authorization after reactivation cannot reuse a warm publication preparation',async()=>{
- resetPublication();expect((await setPolicy('user',true)).status).toBe(303);
+ resetPublication();expect((await setPolicy('user',true)).status).toBe(200);
  const prepared=await preparePublication(b());expect(prepared.structuredContent?.status).toBe('ready');
  expect((await post('/api/portal/participants/other-participant/suspend',{},a())).status).toBe(204);
  expect((await post('/api/portal/participants/other-participant/reactivate',{},a())).status).toBe(204);
@@ -372,11 +374,11 @@ test('fresh authorization after reactivation cannot reuse a warm publication pre
  portalCookies.set('other@example.invalid',signIn.headers.getSetCookie().map(value=>value.split(';')[0]).join('; '));
  const result=await executePublication(prepared.structuredContent!.actionReference as string,b());
  expect(result.isError).toBe(true);expect(JSON.stringify(result)).toContain('ACTIVITY_REFERENCE_INVALID');expect(publicationWrites).toBe(0);
- expect((await setPolicy('user',false)).status).toBe(303);
+ expect((await setPolicy('user',false)).status).toBe(200);
 });
 
 test('suspension during a possibly sent publication preserves original read-back and restart recovery cannot repost',async()=>{
- resetPublication();expect((await setPolicy('user',true)).status).toBe(303);
+ resetPublication();expect((await setPolicy('user',true)).status).toBe(200);
  const prepared=await preparePublication(b());const actionReference=prepared.structuredContent!.actionReference as string;
  let release!:()=>void;let entered!:()=>void;const held=new Promise<void>(resolve=>{release=resolve});const arrived=new Promise<void>(resolve=>{entered=resolve});
  synthetic=async request=>{const url=new URL(request.url);if(url.pathname==='/api/activity'&&!url.search){entered();await held;}return publicationSource(request);};
@@ -389,7 +391,7 @@ test('suspension during a possibly sent publication preserves original read-back
  synthetic=publicationSource;requests.length=0;
  expect((await executePublication(actionReference,b())).structuredContent).toMatchObject({status:'confirmed',observedEntry:'matched'});
  const recovered=requests.filter(value=>value.url.host==='aimharder.es');expect(recovered.map(value=>value.url.pathname)).toContain('/api/activity/workout');expect(recovered.every(value=>value.cookie==='amhrdrauth=synthetic-b')).toBe(true);expect(publicationWrites).toBe(1);
- expect((await executePublication(actionReference,b())).isError).toBe(true);expect(publicationWrites).toBe(1);expect((await setPolicy('user',false)).status).toBe(303);
+ expect((await executePublication(actionReference,b())).isError).toBe(true);expect(publicationWrites).toBe(1);expect((await setPolicy('user',false)).status).toBe(200);
 });
 
 test('connection replacement waits for an original-account publication read-back and never reuses its preparation or recovery on the new identity',async()=>{

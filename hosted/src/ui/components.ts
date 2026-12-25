@@ -7,6 +7,7 @@
 import { attributes, escape } from './html.js';
 import { lucide, marks, type IconName, type MarkName } from './icons.js';
 import { common } from '../messages/common.js';
+import { administration } from '../messages/administration.js';
 import type { Locale } from './i18n.js';
 
 export function icon(name: IconName, size: 'sm' | 'md' | 'lg' = 'md'): string {
@@ -89,6 +90,7 @@ export type FieldOptions = {
   id?: string | undefined;
   type?: 'text' | 'email' | 'password' | undefined;
   value?: string | undefined;
+  placeholder?: string | undefined;
   autocomplete?: string | undefined;
   required?: boolean | undefined;
   minlength?: number | undefined;
@@ -104,7 +106,7 @@ export function textField(options: FieldOptions): string {
   const id = options.id ?? fieldId(options.name);
   const describedBy = [options.error && `${id}-error`, options.helper && `${id}-helper`].filter(Boolean).join(' ') || undefined;
   const input = `<input${attributes({
-    class: 'field-input', id, name: options.name, type: options.type ?? 'text', value: options.value, autocomplete: options.autocomplete,
+    class: 'field-input', id, name: options.name, type: options.type ?? 'text', value: options.value, placeholder: options.placeholder, autocomplete: options.autocomplete,
     required: options.required, minlength: options.minlength, maxlength: options.maxlength, readonly: options.readonly,
     'aria-invalid': options.error ? 'true' : undefined, 'aria-describedby': describedBy,
   })}>`;
@@ -149,13 +151,16 @@ export function listRow(options: { title: string; description?: string | undefin
 }
 
 /**
- * A row with a mark, a title, a line, a value at the end and one compact
- * action (a form or a link the caller built). Value and action are optional:
- * an Account sign-in method shows «Not linked» with or without «Link Google».
+ * A row with an optional mark, a title, one or two lines, a value at the end
+ * and one compact action (a form or a link the caller built). Value and action
+ * are optional: an Account sign-in method shows «Not linked» with or without
+ * «Link Google», and the own participant row in Administration has no action.
+ * `address`: the title is an email address, which may break anywhere.
  */
-export function actionRow(options: { title: string; line?: string | undefined; leadingHtml?: string | undefined; value?: string | undefined; actionHtml?: string | undefined }): string {
+export function actionRow(options: { title: string; address?: boolean | undefined; line?: string | undefined; line2?: string | undefined; leadingHtml?: string | undefined; value?: string | undefined; actionHtml?: string | undefined }): string {
+  const lines = [options.line, options.line2].filter(Boolean).map(line => `<span class="row-description">${escape(line!)}</span>`).join('');
   // A single line (with a value or an action) names itself in regular text; a row with a second line in the medium label.
-  return `<div class="action-row">${options.leadingHtml ?? ''}<span class="row-text"><span class="row-title${options.line ? '' : ' row-title--regular'}">${escape(options.title)}</span>${options.line ? `<span class="row-description">${escape(options.line)}</span>` : ''}</span>${options.value ? `<span class="row-value">${escape(options.value)}</span>` : ''}${options.actionHtml ?? ''}</div>`;
+  return `<div class="action-row${lines ? ' action-row--lines' : ''}">${options.leadingHtml ?? ''}<span class="row-text"><span class="row-title${lines ? '' : ' row-title--regular'}${options.address ? ' row-title--address' : ''}">${escape(options.title)}</span>${lines}</span>${options.value ? `<span class="row-value">${escape(options.value)}</span>` : ''}${options.actionHtml ?? ''}</div>`;
 }
 
 /**
@@ -176,7 +181,11 @@ export function detailRow(label: string, value: string): string {
 }
 
 export type SettingsTab = 'aimharder' | 'ai-apps' | 'account';
+export type AdministrationTab = 'invitations' | 'participants' | 'permissions';
 const tabPaths: Record<SettingsTab, string> = { aimharder: '/aimharder', 'ai-apps': '/connections', account: '/account' };
+export const administrationPaths: Record<AdministrationTab, string> = { invitations: '/admin/invitations', participants: '/admin/participants', permissions: '/admin/permissions' };
+const tabLinks = <T extends string>(paths: Record<T, string>, labels: Record<T, string>, current: T | undefined) =>
+  (Object.keys(paths) as T[]).map(tab => `<a href="${paths[tab]}"${tab === current ? ' aria-current="page"' : ''}>${escape(labels[tab])}</a>`).join('');
 
 /**
  * The settings tab bar. For administrators, `administration` adds the way into
@@ -186,8 +195,14 @@ const tabPaths: Record<SettingsTab, string> = { aimharder: '/aimharder', 'ai-app
 export function tabBar(current: SettingsTab | undefined, locale: Locale, options: { administration?: boolean | undefined } = {}): string {
   const t = common(locale);
   const labels: Record<SettingsTab, string> = { aimharder: t.aimharderConnection, 'ai-apps': t.aiApps, account: t.account };
-  const administration = options.administration ? `<a class="tabs-area" href="/admin/invitations">${escape(t.administration)}</a>` : '';
-  return `<nav class="tabs" aria-label="${escape(t.settingsNavigation)}">${(Object.keys(tabPaths) as SettingsTab[]).map(tab => `<a href="${tabPaths[tab]}"${tab === current ? ' aria-current="page"' : ''}>${escape(labels[tab])}</a>`).join('')}${administration}</nav>`;
+  const wayIn = options.administration ? `<a class="tabs-area" href="/admin/invitations">${escape(t.administration)}</a>` : '';
+  return `<nav class="tabs" aria-label="${escape(t.settingsNavigation)}">${tabLinks(tabPaths, labels, current)}${wayIn}</nav>`;
+}
+
+/** The Administration tab bar (Tab bar, Area=Administration). Wide screens only: narrow screens use the Administration index. */
+export function administrationTabBar(current: AdministrationTab | undefined, locale: Locale): string {
+  const t = administration(locale);
+  return `<nav class="tabs tabs--wide" aria-label="${escape(t.navigation)}">${tabLinks(administrationPaths, { invitations: t.invitations, participants: t.participants, permissions: t.permissions }, current)}</nav>`;
 }
 
 export function stepIndicator(current: number, total: number, locale: Locale, labels: string[] = []): string {
@@ -217,7 +232,7 @@ export function divider(label: string): string {
 
 export type LayerKind = 'confirmation' | 'destructive' | 'celebration';
 
-export type LayerOptions = { kind: LayerKind; title: string; body?: string | undefined; confirm: { label: string; action: string; fieldsHtml?: string | undefined }; cancel?: { label: string; href: string }; imageHtml?: string | undefined };
+export type LayerOptions = { kind: LayerKind; title: string; body?: string | undefined; confirm: { label: string; action: string; fieldsHtml?: string | undefined; pending?: boolean | undefined }; cancel?: { label: string; href: string }; imageHtml?: string | undefined };
 
 /**
  * A full-screen layer. Every layer is its own URL: confirm is a form POST,
@@ -225,22 +240,18 @@ export type LayerOptions = { kind: LayerKind; title: string; body?: string | und
  * by passing these options as the shell's `layer`: the shell renders the page
  * it covers as usual but inert, and this layer, which carries the page's h1,
  * after it. `modal` (set by the shell) puts the first focus inside the layer
- * without script.
+ * without script. `confirm.pending` marks its form for pending.js, as `form`
+ * does.
  */
 export function layer(options: LayerOptions & { modal?: boolean | undefined }): string {
   const tone: ButtonTone = options.kind === 'destructive' ? 'destructive' : 'primary';
-  return `<div class="layer" role="dialog" aria-modal="true" aria-labelledby="layer-title"${options.modal ? ' tabindex="-1" autofocus' : ''}><div class="layer-content">${options.imageHtml ?? ''}<div class="layer-text"><h1 class="page-title" id="layer-title">${escape(options.title)}</h1>${options.body ? `<p class="text-secondary">${escape(options.body)}</p>` : ''}</div><div class="layer-actions"><form method="post" action="${escape(options.confirm.action)}">${options.confirm.fieldsHtml ?? ''}${button({ label: options.confirm.label, tone, block: true })}</form>${options.cancel ? button({ label: options.cancel.label, href: options.cancel.href, tone: 'secondary', block: true }) : ''}</div></div></div>`;
+  return `<div class="layer" role="dialog" aria-modal="true" aria-labelledby="layer-title"${options.modal ? ' tabindex="-1" autofocus' : ''}><div class="layer-content">${options.imageHtml ?? ''}<div class="layer-text"><h1 class="page-title" id="layer-title">${escape(options.title)}</h1>${options.body ? `<p class="text-secondary">${escape(options.body)}</p>` : ''}</div><div class="layer-actions"><form method="post" action="${escape(options.confirm.action)}"${options.confirm.pending ? ' data-pending' : ''}>${options.confirm.fieldsHtml ?? ''}${button({ label: options.confirm.label, tone, block: true })}</form>${options.cancel ? button({ label: options.cancel.label, href: options.cancel.href, tone: 'secondary', block: true }) : ''}</div></div></div>`;
 }
 
 export type FaqItem = { question: string; answer: string; linkHtml?: string | undefined };
 
 export function faq(items: FaqItem[]): string {
   return `<div class="faq">${items.map(item => `<details class="faq-item"><summary>${escape(item.question)}${icon('chevron-down', 'lg')}</summary><div class="faq-answer"><p>${escape(item.answer)}</p>${item.linkHtml ?? ''}</div></details>`).join('')}</div>`;
-}
-
-/** A plain data table for administration pages; cells are markup the caller built. */
-export function table(headers: string[], rows: string[][]): string {
-  return `<div class="table-scroll"><table class="table"><thead><tr>${headers.map(header => `<th>${escape(header)}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 
 /**

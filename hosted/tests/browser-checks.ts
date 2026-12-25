@@ -67,7 +67,8 @@ export async function focusWalk(page: Page): Promise<{ key: string; indicator: b
       if (!element || element === document.body || element.dataset.focusVisited) return null;
       element.dataset.focusVisited = 'true';
       // The indicator is what changes on focus: the same element's ring or outline, focused and not.
-      const ring = () => { const style = getComputedStyle(element); return `${style.boxShadow}|${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`; };
+      // A button's ring has a short transition: read the end state, not a frame of it.
+      const ring = () => { for (const animation of element.getAnimations()) animation.finish(); const style = getComputedStyle(element); return `${style.boxShadow}|${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`; };
       const focusedRing = ring();
       element.blur();
       const restingRing = ring();

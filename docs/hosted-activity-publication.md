@@ -6,7 +6,7 @@ Issue [#79](https://github.com/rudeayelo/aimharder-mcp/issues/79) exposes `prepa
 
 ## Role access and participant journey
 
-The administrator opens **Activity access by role** from the portal home page. Publication and deletion are independent role policies: initially enabled for `admin`, disabled for `user`, with no individual overrides. This ticket adds publication controls; deletion controls are delivered separately by #80. The administrator can disable publication for their own role without losing access to manage policies. Other query and booking tools have no switches.
+The administrator opens **Administration › Permissions** (`/admin/permissions`) from Settings. Publication and deletion are independent role policies, saved together in one atomic write: initially enabled for `admin`, disabled for `user`, with no individual overrides. This ticket adds publication controls; deletion controls are delivered separately by #80. The administrator can disable publication for their own role without losing access to manage policies. Other query and booking tools have no switches.
 
 Connect your own AimHarder account and authorize an MCP client; no zone setup is needed under the [hosted Madrid policy](adr/2026-10-28-hosted-frontend-madrid-time-zone.md). Select a verified source from `get_published_workouts`. Preparation retains the existing [source, variant, historical load, structured result, duplicate and audience rules](tools.md#prepare_activity_publication). A draft cannot execute. Show the full ready preview and obtain one separate account-holder confirmation of that exact publication before execution. Neither an administrator role nor `confirmed: true` independently establishes human consent.
 

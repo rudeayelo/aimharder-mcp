@@ -5,7 +5,7 @@ import { brand } from './brand.js';
 import { aiApps } from './messages/ai-apps.js';
 import { escape, hiddenFields } from './ui/html.js';
 import { actionRow, button, copyBlock, message } from './ui/components.js';
-import { page } from './ui/shell.js';
+import { page, readBy } from './ui/shell.js';
 import { preferencesOf } from './ui/preferences.js';
 
 const code = (text: string) => `<code>${escape(text)}</code>`;
@@ -16,7 +16,9 @@ export async function handleConnections(request: Request, env: HostedEnvironment
   if (!revoke && !['/connect-clients', '/connections', '/api/portal/connections', '/consent', '/portal/oauth/consent'].includes(url.pathname)) return null;
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session) return Response.json({ error: 'Sign in to the portal.' }, { status: 401 });
-  if (!await participant(env, session.user.id)) return Response.json({ error: 'Portal access is unavailable.' }, { status: 403 });
+  const actor = await participant(env, session.user.id);
+  if (!actor) return Response.json({ error: 'Portal access is unavailable.' }, { status: 403 });
+  readBy(request, actor);
   const locale = preferencesOf(request).locale;
   const t = aiApps(locale);
   if (url.pathname === '/connect-clients' && request.method === 'GET') return page(request, {

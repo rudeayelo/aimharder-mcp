@@ -6,7 +6,7 @@ import { eraseDeletedAccountMemory } from './account-connection.js';
 import { account } from './messages/account.js';
 import { link, message } from './ui/components.js';
 import { deletionConfirmation } from './identity.js';
-import { page } from './ui/shell.js';
+import { page, readBy } from './ui/shell.js';
 import { preferencesOf } from './ui/preferences.js';
 
 /** Global pending-auth invalidation must not erase another deleted owner's
@@ -50,7 +50,9 @@ export async function handleAccountDeletion(request:Request,env:HostedEnvironmen
   if(request.headers.get('origin')!==new URL(env.BASE_URL).origin)return new Response(null,{status:403});
   const t=account(preferencesOf(request).locale);
   const session=await auth.api.getSession({headers:request.headers});
-  if(!session||!await participant(env,session.user.id))return page(request,{title:t.signInRequired,status:401,returnTo:'/sign-in',body:link(t.signIn,'/sign-in')});
+  const reader=session&&await participant(env,session.user.id);
+  readBy(request,reader);
+  if(!session||!reader)return page(request,{title:t.signInRequired,status:401,returnTo:'/sign-in',body:link(t.signIn,'/sign-in')});
   const json=request.headers.get('content-type')?.includes('application/json');
   const body=json?await request.json().catch(()=>null):Object.fromEntries(await request.formData());
   if(!(json?z.object({confirmed:z.literal(true)}).strict():z.object({confirmed:z.literal('true')}).strict()).safeParse(body).success)return path.startsWith('/api/')
