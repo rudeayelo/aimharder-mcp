@@ -273,19 +273,22 @@ DCR is disabled, including authenticated client creation, and CIMD is absent. Ne
 
 Use a pre-registered **public** PKCE client with no client secret. Current [OpenAI authentication guidance](https://developers.openai.com/plugins/build/auth) allows predefined clients, and its [plugin configuration contract](https://developers.openai.com/plugins/build/plugins) supports `client.mode: provided`, `clientId` and token authentication method `none`. [Hermes documentation](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp) supports pre-registered client IDs and a pinned callback port. These are setup contracts, not observed real-client journeys.
 
-After the exact callback has been confirmed in that client's current setup UI/configuration, prepare a reviewed registration in a new private directory outside the checkout:
+Each environment has **one shared client per AI app** ([decision](adr/2026-12-25-one-shared-client-per-ai-app.md), [#185](https://github.com/rudeayelo/aimharder-mcp/issues/185)): `askharder-chatgpt` with ChatGPT's stable callback `https://chatgpt.com/connector_platform_oauth_redirect`, and `askharder-hermes` with `http://127.0.0.1:8765/callback`. The IDs and callbacks are fixed in `hosted/src/ai-app-clients.ts`, and the portal's guides show the same IDs, so nobody asks the operator for one. Register each once per environment, in a new private directory outside the checkout:
 
 ```sh
 BASE_URL=https://pilot-test.askharder.com \
 MCP_CLIENT_KIND=hermes \
-MCP_REDIRECT_URI=http://127.0.0.1:8765/callback \
 MCP_CLIENT_OUTPUT_DIR=/absolute/private/new-client-directory \
 pnpm --dir hosted client:prepare
 ```
 
-This performs no network call or database mutation. It produces private `mcp-client.sql` and `client-settings.json`, generates a stable opaque client ID, pins one exact callback and resource, requires PKCE/consent, and grants only `openid profile offline_access mcp:access`. It refuses reused/output-inside-checkout directories and unsupported callback shapes. Use `MCP_CLIENT_KIND=chatgpt` with the exact `https://chatgpt.com/connector/oauth/{callback_id}` or stable `https://chatgpt.com/connector_platform_oauth_redirect` shown by ChatGPT. Do not guess the callback mode.
+Repeat with `MCP_CLIENT_KIND=chatgpt` and another new directory. This performs no network call or database mutation. It produces private `mcp-client.sql` and `client-settings.json` with the kind's fixed client ID and one exact callback, pins the environment's resource, requires PKCE and consent, grants only `openid profile offline_access mcp:access` and leaves the client without an owner (`userId` null, so deleting an account never removes it). It refuses a reused or in-checkout output directory, and refuses `MCP_REDIRECT_URI`, which it no longer reads.
 
-The operator reviews the SQL and exact target D1, applies it once, and reads back the client, callback, PKCE/consent policy and resource association. An existing client is never overwritten. Use a separate client registration for independently revocable Hermes installations or separately configured ChatGPT integrations, and keep each registration stable while that integration is used. A client display name is a label, not proof of client software identity; public clients prove user authorization with PKCE rather than a shared secret. Never put OAuth tokens or portal/AimHarder passwords in client configuration.
+The operator reviews the SQL and exact target D1, applies it once, and reads back the client, callback, PKCE/consent policy and resource association. The client and its resource association have fixed keys: applying the same SQL again fails and changes nothing, and an existing client is never overwritten. Everyone who connects the same app authorizes this one client; consent, grants, revocation generations and tokens stay per person and client, so each person sees and revokes only their own access. Accepted limit: two installations of the same app for one person (two Hermes homes, two ChatGPT workspaces) appear as one app and are revoked together. A client display name is a label, not proof of client software identity; public clients prove user authorization with PKCE rather than a shared secret. Never put OAuth tokens or portal/AimHarder passwords in client configuration.
+
+ChatGPT uses its stable callback only because this authorization server identifies itself (RFC 9207): the metadata has `authorization_response_iss_parameter_supported: true`, its `issuer` equals the protected resource metadata's `authorization_servers` entry, and every authorization response to a callback carries `iss`, after Allow, Deny and errors. `hosted/tests/ai-apps.test.ts` checks this through public HTTP; a provider upgrade that breaks it fails there.
+
+Registrations made earlier with an opaque `aimharder-<kind>-<uuid>` ID or a per-connector `https://chatgpt.com/connector/oauth/{callback_id}` callback keep working until the operator disables them with `UPDATE oauthClient SET disabled=1 WHERE clientId=?`. While that flag is set, every access token and refresh of the client is refused, but its grants are not ended: clearing the flag makes them usable again. To end a person's grants, they revoke the app in Settings. The people who used them connect again with the shared ID from the guide.
 
 Apply all committed migrations in filename order on a fresh database. For the already initialized isolated D1, follow its explicit migration-adoption/read-back procedure; do not replay initial migrations. `0004-mcp-grants.sql` adds only the grant ledger/generations and is separate from the maintained auth schema. Existing client registrations from the older feasibility slice allow only `mcp:read` and must be reprovisioned with the reviewed setup above. Older tokens lack the new scope/ledger claim and require fresh authorization. Portal identities, passwords, invitations and verification are preserved.
 
@@ -293,14 +296,14 @@ Apply all committed migrations in filename order on a fresh database. For the al
 
 The current [official connection guide](https://developers.openai.com/plugins/deploy/connect-chatgpt) uses **Plugins → plus → Add custom MCP server**. Account and workspace policies govern access; actual plan eligibility and the owner's available UI must be checked during final acceptance. This delivery does not promise Free or mobile availability.
 
-1. Enter the appropriate environment's HTTPS `/mcp` URL and choose OAuth with the **provided/predefined** public client. Use the operator's client ID, no secret, discovery endpoints and `openid profile offline_access mcp:access` scopes.
-2. Copy the exact redirect URI shown by the management page to the operator for registration before starting authorization. If using a plugin `mcp.json`, set `extensions["com.openai"].auth` to `{ "type": "oauth", "client": { "mode": "provided", "clientId": "<operator-issued-id>", "tokenEndpointAuthMethod": "none" }, "baseScopes": ["openid", "profile", "offline_access", "mcp:access"] }`. Discovery supplies endpoints; no secret is packaged.
+1. Enter the appropriate environment's HTTPS `/mcp` URL and choose OAuth with the **provided/predefined** public client. Use the shared client ID `askharder-chatgpt` that the portal guide shows, no secret, discovery endpoints and `openid profile offline_access mcp:access` scopes.
+2. The redirect URI the management page shows should be the stable `https://chatgpt.com/connector_platform_oauth_redirect`, which the shared client registers. If it shows a per-connector `https://chatgpt.com/connector/oauth/{callback_id}` instead, ChatGPT did not accept the server's issuer identification: stop and record it rather than registering per-person callbacks. If using a plugin `mcp.json`, set `extensions["com.openai"].auth` to `{ "type": "oauth", "client": { "mode": "provided", "clientId": "askharder-chatgpt", "tokenEndpointAuthMethod": "none" }, "baseScopes": ["openid", "profile", "offline_access", "mcp:access"] }`. Discovery supplies endpoints; no secret is packaged.
 3. Complete portal sign-in and review the named client's consent. Confirm the callback succeeds and the discovered tool list appears. If that UI offers only DCR/CIMD, stop and record the incompatibility; do not enable open registration or paste tokens as a workaround.
 4. Refresh metadata after deployment changes, start a new conversation and select the connection. A not-connected result is expected until the AimHarder account is linked. Actual queries, refresh, revocation and confirmed actions in ChatGPT remain final [#84](https://github.com/rudeayelo/aimharder-mcp/issues/84) acceptance.
 
 ## Hermes connection
 
-Use a current Hermes release with the documented OAuth/pre-registered-client support. In its profile's `config.yaml`, use the exact operator-approved client and loopback callback:
+Use a current Hermes release with the documented OAuth/pre-registered-client support. In its profile's `config.yaml`, use the shared client and the loopback port it registers, as the portal guide shows:
 
 ```yaml
 mcp_servers:
@@ -308,14 +311,14 @@ mcp_servers:
     url: "https://pilot-test.askharder.com/mcp"
     auth: oauth
     oauth:
-      client_id: "<operator-issued-id>"
+      client_id: "askharder-hermes"
       token_endpoint_auth_method: none
       redirect_host: "127.0.0.1"
       redirect_port: 8765
       scope: "openid profile offline_access mcp:access"
 ```
 
-Run `hermes mcp login` with the server key from your own config, for example `hermes mcp login askharder`, from a fresh terminal (the key is a local label; an existing `aimharder` entry keeps working under its own name), sign in to the portal and approve consent. Then restart or reload the intended Hermes session. [Hermes remote-host guidance](https://hermes-agent.nousresearch.com/docs/guides/oauth-over-ssh) describes forwarding the pinned loopback port when the browser and Hermes are on different machines. Keep callback links and tokens private; the service operator does not need them. The service does not advertise device-code login, open DCR or CIMD. Actual installed-version behavior, callbacks, refresh, revocation and complete Hermes journeys remain #84 acceptance.
+The shared client registers only port 8765: another `redirect_port` is refused as an unregistered callback, so free that port on the machine running Hermes during login. Run `hermes mcp login` with the server key from your own config, for example `hermes mcp login askharder`, from a fresh terminal (the key is a local label; an existing `aimharder` entry keeps working under its own name), sign in to the portal and approve consent. Then restart or reload the intended Hermes session. [Hermes remote-host guidance](https://hermes-agent.nousresearch.com/docs/guides/oauth-over-ssh) describes forwarding the pinned loopback port when the browser and Hermes are on different machines. Keep callback links and tokens private; the service operator does not need them. The service does not advertise device-code login, open DCR or CIMD. Actual installed-version behavior, callbacks, refresh, revocation and complete Hermes journeys remain #84 acceptance.
 
 The configured **900-second client callback wait does not extend the signed consent query's approximately ten-minute lifetime** (599 seconds observed; provider default 600 seconds). Complete the current consent while valid; an expired page is not evidence of a slow callback. Stop that attempt, preserve its result and obtain a separately reviewed fresh flow rather than replaying an expired URL, automatically approving follow-up tabs or weakening signature/expiry policy. See the [diagnostic evidence](#consent-stage-denial-diagnosis-and-signed-lifetime-2026-10-20).
 

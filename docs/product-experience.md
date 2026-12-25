@@ -82,7 +82,7 @@ A screen, email or document that types the name, domain, support address or a br
 | AI apps: list, empty state (E13) | `/connections` | Today | #109 |
 | Revoke an AI app (F1) | `/connections/revoke?client=…` | Today | #109 |
 | Choose the AI app (D5) | `/connect-clients` | Today, from Settings; the onboarding step is #112 | #109, #110 |
-| Guides (D6) | `/connect-clients/chatgpt`, `/connect-clients/hermes` | Today, except how a person gets the client ID: the first step still says to ask support (open decision) | #109, #110 |
+| Guides (D6) | `/connect-clients/chatgpt`, `/connect-clients/hermes` | Today, with each app's shared client ID to copy | #109, #110, #185 |
 | Consent (D10) | `/consent` | Today | #109 |
 | App can't connect (D11), request expired (D12) | `/consent/unavailable`, `/consent/expired` | Today | #109 |
 | Account: sign-in methods, password, Google (E4–E6) | `/account` | Today; change password and unlink Google are target | #172 |
@@ -242,7 +242,7 @@ Work without screens of its own: the Madrid policy ([#108](https://github.com/ru
 The current hosted service predates the approved design:
 
 - The portal ([portal.ts](../hosted/src/portal.ts)) renders single-column server HTML; signed in, `/` is a list of links. [connections.ts](../hosted/src/connections.ts) supplies the app setup page, consent and per-app revocation; [aimharder-settings.ts](../hosted/src/aimharder-settings.ts) supplies the AimHarder connection and gym settings; [mail.ts](../hosted/src/mail.ts) sends the invitation, verification and recovery email that [email.ts](../hosted/src/email.ts) renders as HTML and plain text, in English or Spanish.
-- Connecting an app still needs an operator to provision a public client ID and exact callback. How a person gets the client ID in the approved guide is an open maintainer decision ([#109](https://github.com/rudeayelo/aimharder-mcp/issues/109)); until then the design must not imply that copying a server URL alone completes setup.
+- Connecting an app needs no operator step: each environment registers one shared client per app once ([decision](adr/2026-12-25-one-shared-client-per-ai-app.md), [#185](https://github.com/rudeayelo/aimharder-mcp/issues/185)), and the guides show its client ID.
 - There is no first-successful-query indicator, and none is planned.
 - The hosted service reads its name, domain, support address and portal colors from [brand.ts](../hosted/src/brand.ts) ([#141](https://github.com/rudeayelo/aimharder-mcp/issues/141)); `hosted/tests/brand.test.ts` fails if a page, email, consent screen or the MCP server description shows a retired name or if hosted source hard-codes a brand value. Live hostnames, the mail sender and the OAuth provider configuration are deployment configuration; the repository names `pilot-test.askharder.com` and `noreply@askharder.com`, and the provider switch is pending operator steps in [#142](https://github.com/rudeayelo/aimharder-mcp/issues/142). The portal footer and the emails show the support address; it receives no mail until [#116](https://github.com/rudeayelo/aimharder-mcp/issues/116), which must be active before anybody is invited.
 - No page imports the Kettle module yet.
@@ -256,14 +256,13 @@ Use the terms in [CONTEXT.md](../CONTEXT.md), especially portal account, AimHard
 - [Hosted identity and credential custody](adr/2026-10-15-hosted-identity-and-credential-custody.md): separate identities, credential custody, administration limits.
 - [Invited password admission](adr/2026-10-18-invited-password-admission.md) and [Google sign-in and explicit linking](adr/2026-10-18-google-sign-in-and-explicit-linking.md): sign-in, verification and linking.
 - [Access failure states and the way back to Sign in](adr/2026-12-25-access-failure-states-and-sign-in-return.md): one page per access failure, without revealing whether an account exists.
-- [Hosted MCP client authorization](adr/2026-10-18-hosted-mcp-client-authorization.md) and [self-service onboarding](adr/2026-10-28-self-service-invited-onboarding.md): OAuth/PKCE, consent, registration.
+- [Hosted MCP client authorization](adr/2026-10-18-hosted-mcp-client-authorization.md), [self-service onboarding](adr/2026-10-28-self-service-invited-onboarding.md) and [one shared client per AI app](adr/2026-12-25-one-shared-client-per-ai-app.md): OAuth/PKCE, consent, registration.
 - [Participant suspension](adr/2026-10-19-hosted-participant-suspension.md) and [independent deletion and controlled restoration](adr/2026-10-19-independent-deletion-and-controlled-restoration.md): administration and account lifecycle.
 - [Confirmation preferences](adr/2026-10-30-account-write-confirmation-preference.md) and [confirmed hosted action coordination](adr/2026-10-19-confirmed-hosted-action-coordination.md): what confirmations exist.
 - [Scoped hosted-pilot acceptance](adr/2026-10-28-scoped-hosted-pilot-acceptance.md): do not present the pilot as launched or fully accepted.
 
 ## Open questions
 
-- How a person gets the client ID in the ChatGPT and Hermes guides ([#109](https://github.com/rudeayelo/aimharder-mcp/issues/109), [#110](https://github.com/rudeayelo/aimharder-mcp/issues/110)).
 - The landing's Kettle surface defaults, including the footer's `double-blink` and whether the landing uses `curiosity`, `look-around` or `rock` ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)).
 - Final landing copy, including the hero headline and supporting line, and which apps the **Works with** row shows while the pilot offers ChatGPT and Hermes only ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)).
 - Privacy policy content beyond the design draft.

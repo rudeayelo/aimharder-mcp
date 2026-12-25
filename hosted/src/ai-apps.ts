@@ -9,27 +9,25 @@
  * step indicator and its own title, as `connectForm` does.
  */
 import type { ConnectStep } from './aimharder-settings.js';
+import { aiAppClients, clientScopes, type AiApp } from './ai-app-clients.js';
 import { brand } from './brand.js';
 import { aiApps } from './messages/ai-apps.js';
 import { escape } from './ui/html.js';
 import { button, copyBlock, guideStep, link, listRow, mark, pageHead, pageTitle, stepIndicator } from './ui/components.js';
 import type { Locale } from './ui/i18n.js';
 
-export type AiApp = 'chatgpt' | 'hermes';
 export const aiAppList: readonly AiApp[] = ['chatgpt', 'hermes'];
 /** Product names: the same in every language. */
-export const aiAppNames: Record<AiApp, string> = { chatgpt: 'ChatGPT', hermes: 'Hermes' };
-/** The scopes every guide asks for: the fixed set the authorization server grants. */
-export const clientScopes = 'openid profile offline_access mcp:access';
-/** The loopback port the Hermes guide uses as its example (docs/hosted-mcp-authorization.md). */
-export const hermesExamplePort = 8765;
+export const aiAppNames: Record<AiApp, string> = { chatgpt: aiAppClients.chatgpt.name, hermes: aiAppClients.hermes.name };
+const scopes = clientScopes.join(' ');
 const chatgptPlugins = 'https://chatgpt.com/plugins';
 
 /**
- * The app a registered callback belongs to, by the only shapes the operator
- * registration accepts (scripts/prepare-mcp-client.ts): ChatGPT's connector
- * callbacks, or a Hermes loopback `/callback` with its port. Null for any
- * other callback, which the portal never shows or follows.
+ * The app a registered callback belongs to, by the shapes operator
+ * registrations have used: ChatGPT's connector callbacks (the stable one
+ * `scripts/prepare-mcp-client.ts` registers today, and the per-connector one
+ * of earlier registrations), or a Hermes loopback `/callback` with its port.
+ * Null for any other callback, which the portal never shows or follows.
  */
 export function appOfCallback(uri: string): AiApp | null {
   let url: URL;
@@ -52,8 +50,6 @@ export type GuideOptions = {
   step?: ConnectStep | undefined;
   /** This deployment's MCP endpoint. */
   serverUrl: string;
-  /** The participant's client ID when the portal knows it; until then the guide names a placeholder. */
-  clientId?: string | undefined;
   /** Where «Use a different app» leads: the chooser. */
   chooseHref: string;
 };
@@ -65,34 +61,21 @@ export function guideDescription(locale: Locale, app: AiApp): string | undefined
 
 type Strong = (text: string) => string;
 
-/**
- * Where the participant's client ID comes from: everything a guide says about
- * it changes with the maintainer's open decision (a shared ID per app, one per
- * installation, or asked from support), so it is all here. Today it is the
- * frames' answer: the first step asks support, and ChatGPT's OAuth step says
- * to enter the ID support gave.
- */
-function clientIdSource(locale: Locale, app: AiApp): { step: [title: string, bodyHtml: string]; chatgptOauthBody: (strong: Strong) => string } {
-  const t = aiApps(locale);
-  return {
-    step: [t.askSupportTitle, `<p>${escape(app === 'chatgpt' ? t.askSupportChatgpt : t.askSupportHermes(hermesExamplePort))}</p>`],
-    chatgptOauthBody: t.oauthBody,
-  };
-}
-
 /** The Hermes profile entry, with the values docs/hosted-mcp-authorization.md documents. */
-export function hermesConfig(serverUrl: string, clientId: string): string {
+export function hermesConfig(serverUrl: string): string {
+  // The loopback host and port of the callback the shared Hermes client registers.
+  const callback = new URL(aiAppClients.hermes.callback);
   return [
     'mcp_servers:',
     `  ${brand.slug}:`,
     `    url: ${JSON.stringify(serverUrl)}`,
     '    auth: oauth',
     '    oauth:',
-    `      client_id: ${JSON.stringify(clientId)}`,
+    `      client_id: ${JSON.stringify(aiAppClients.hermes.clientId)}`,
     '      token_endpoint_auth_method: none',
-    '      redirect_host: "127.0.0.1"',
-    `      redirect_port: ${hermesExamplePort}`,
-    `      scope: ${JSON.stringify(clientScopes)}`,
+    `      redirect_host: ${JSON.stringify(callback.hostname)}`,
+    `      redirect_port: ${callback.port}`,
+    `      scope: ${JSON.stringify(scopes)}`,
   ].join('\n');
 }
 
@@ -101,19 +84,17 @@ export function guideContent(locale: Locale, app: AiApp, options: GuideOptions):
   const t = aiApps(locale);
   const strong: Strong = text => `<strong>${escape(text)}</strong>`;
   const paragraph = (html: string) => `<p>${html}</p>`;
-  const clientId = clientIdSource(locale, app);
-  const steps: [string, string][] = [clientId.step];
-  if (app === 'chatgpt') steps.push(
+  const steps: [string, string][] = app === 'chatgpt' ? [
     [t.openPluginsTitle, paragraph(t.openPluginsBody(strong))],
     [t.nameTitle, `${paragraph(t.nameBody(strong, escape(brand.name)))}${copyBlock({ label: t.serverUrl, value: options.serverUrl, locale })}`],
-    [t.oauthTitle, `${paragraph(clientId.chatgptOauthBody(strong))}${copyBlock({ label: t.scopes, value: clientScopes, locale })}`],
+    // In the order ChatGPT's OAuth settings ask for them: the client ID, then the scopes.
+    [t.oauthTitle, `${paragraph(t.oauthBody(strong))}${copyBlock({ label: t.clientId, value: aiAppClients.chatgpt.clientId, locale })}${copyBlock({ label: t.scopes, value: scopes, locale })}`],
     [t.createTitle, paragraph(t.createBody(strong))],
-  );
-  else steps.push(
-    [t.configTitle, `${paragraph(escape(t.configBody))}${copyBlock({ label: 'config.yaml', value: hermesConfig(options.serverUrl, options.clientId ?? t.yourClientId), code: true, locale })}`],
+  ] : [
+    [t.configTitle, `${paragraph(escape(t.configBody))}${copyBlock({ label: 'config.yaml', value: hermesConfig(options.serverUrl), code: true, locale })}`],
     [t.loginTitle, `${paragraph(escape(t.loginBody))}${copyBlock({ label: t.command, value: `hermes mcp login ${brand.slug}`, locale })}`],
     [t.reloadTitle, paragraph(escape(t.reloadBody))],
-  );
+  ];
   const title = t.guideTitle(aiAppNames[app]);
   const description = guideDescription(locale, app);
   const head = options.step ? `${stepIndicator(options.step.current, options.step.total, locale)}${description ? pageHead(title, description) : pageTitle(title)}` : '';

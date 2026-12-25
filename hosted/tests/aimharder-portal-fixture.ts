@@ -65,29 +65,29 @@ export class SyntheticAimHarder {
   }
 }
 
-export type Portal = { worker: Miniflare; assetsDirectory: string; signIn(email: string): Promise<string>; dispose(): Promise<void> };
+export type Portal = { worker: Miniflare; assetsDirectory: string; /** The origin the Worker serves (its BASE_URL). */ origin: string; signIn(email: string): Promise<string>; dispose(): Promise<void> };
 
 /** Starts the Worker (with its Static Assets) and provisions the synthetic participants. */
-export async function startPortal(upstream: SyntheticAimHarder, name: string): Promise<Portal> {
+export async function startPortal(upstream: SyntheticAimHarder, name: string, base = origin): Promise<Portal> {
   const { assetsDirectory } = await buildWorker('tests/account-connection-fixture-worker.ts', `dist/${name}.js`);
   const worker = new Miniflare(convertV4MiniflareOptions({
     modules: true, scriptPath: `dist/${name}.js`, compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'],
     assets: { directory: assetsDirectory, routerConfig: { has_user_worker: true } }, d1Databases: ['AUTH_DB', 'RECOVERY_DB'],
     durableObjects: { ACCOUNT_CONNECTIONS: { className: 'AccountConnection', useSQLite: true } },
-    bindings: { RECOVERY_AUTHORITY_ID: 'synthetic-authority', BASE_URL: origin, AUTH_SECRET: 'synthetic-connection-pages-secret-long-enough',
+    bindings: { RECOVERY_AUTHORITY_ID: 'synthetic-authority', BASE_URL: base, AUTH_SECRET: 'synthetic-connection-pages-secret-long-enough',
       VAULT_KEYS: JSON.stringify({ first: Buffer.alloc(32, 23).toString('base64') }), VAULT_ACTIVE_KEY_ID: 'first' },
-    outboundService: async request => new URL(request.url).origin === origin ? worker.dispatchFetch(request) : upstream.answer(request as unknown as Request),
+    outboundService: async request => new URL(request.url).origin === base ? worker.dispatchFetch(request) : upstream.answer(request as unknown as Request),
   }));
   await worker.ready;
   await initializeTestRecovery(worker);
   const database = await worker.getD1Database('AUTH_DB');
   for (const file of (await readdir('migrations')).filter(file => /^\d+.*\.sql$/.test(file)).sort())
     await database.exec((await readFile(`migrations/${file}`, 'utf8')).replaceAll('\n', ' '));
-  if ((await worker.dispatchFetch(`${origin}/__fixture`)).status !== 200) throw new Error('Fixture not provisioned');
+  if ((await worker.dispatchFetch(`${base}/__fixture`)).status !== 200) throw new Error('Fixture not provisioned');
   return {
-    worker, assetsDirectory,
+    worker, assetsDirectory, origin: base,
     async signIn(email) {
-      const response = await worker.dispatchFetch(`${origin}/api/auth/sign-in/email`, { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ email, password: portalPassword }) });
+      const response = await worker.dispatchFetch(`${base}/api/auth/sign-in/email`, { method: 'POST', headers: { origin: base, 'content-type': 'application/json' }, body: JSON.stringify({ email, password: portalPassword }) });
       if (response.status !== 200) throw new Error(`Sign-in failed for ${email}`);
       return response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
     },

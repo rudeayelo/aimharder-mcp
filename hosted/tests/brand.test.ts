@@ -15,11 +15,14 @@ import { initializeTestRecovery } from './recovery-fixture.js';
 
 // Names and hosts that earlier iterations showed to users. None may reach a user again.
 const retired = /\bAimHarder MCP\b|\bAimHarder Connect\b|AIHarder|aiharder\.link|ahmcp\.link|aimharder-mcp-hosted/i;
-// Deployment identifiers that contain the domain but are not brand text: a rebrand must not
-// move them silently (renaming the grant claim invalidates every grant, and the smoke target is
-// a real host). Only these exact tokens are exempt; anything else on the same line is still checked.
+// Deployment identifiers that contain the domain or name but are not brand text: a rebrand must not
+// move them silently (renaming the grant claim invalidates every grant, renaming a shared client ID
+// disconnects everyone who uses that app, and the smoke target is a real host). Only these exact
+// tokens are exempt; anything else on the same line is still checked.
+const sharedClientIds = ['askharder-chatgpt', 'askharder-hermes'];
 const deploymentTokens: Record<string, string[]> = {
   'src/oauth-grants.ts': ["'https://askharder.com/mcp-grant'"],
+  'src/ai-app-clients.ts': sharedClientIds.map(id => `'${id}'`),
   'scripts/smoke-test-environment.ts': ["'https://pilot-test.askharder.com'"],
 };
 // The historical records that may name the retired host, listed explicitly. A whole file is
@@ -175,7 +178,7 @@ async function preparedResourceLabel(variant: string, brandModule?: string): Pro
   const parent = await mkdtemp(join(tmpdir(), 'brand-client-'));
   try {
     await promisify(execFile)(process.execPath, [entry], { env: { PATH: process.env.PATH, MCP_CLIENT_KIND: 'hermes', BASE_URL: 'https://example.invalid',
-      MCP_REDIRECT_URI: 'http://127.0.0.1:8765/callback', MCP_CLIENT_OUTPUT_DIR: join(parent, 'out') } });
+      MCP_CLIENT_OUTPUT_DIR: join(parent, 'out') } });
     const sql = await readFile(join(parent, 'out', 'mcp-client.sql'), 'utf8');
     return /INSERT OR IGNORE INTO oauthResource \(id,identifier,name,allowedScopes\) VALUES \('[^']*','[^']*','((?:[^']|'')*)'/.exec(sql)?.[1]?.replaceAll("''", "'");
   } finally { await rm(parent, { recursive: true, force: true }); }
@@ -246,7 +249,8 @@ test('every user-facing field reads the brand module and shows no retired name o
 test('changing the brand module changes every field', async () => {
   const surfaces = await renderSurfaces('fixture', fixtureModule);
   expectBranded(surfaces, fixtureBrand, brand);
-  expect(JSON.stringify(surfaces).toLowerCase()).not.toContain(brand.slug);
+  // The guides show the shared client IDs, which stay as they are (see deploymentTokens).
+  expect(sharedClientIds.reduce((rest, id) => rest.replaceAll(id, ''), JSON.stringify(surfaces).toLowerCase())).not.toContain(brand.slug);
   expect(await preparedResourceLabel('fixture', fixtureModule), 'offline script resource label').toBe(fixtureBrand.name);
 }, 60_000);
 
