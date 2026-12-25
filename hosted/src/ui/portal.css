@@ -291,6 +291,7 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
   padding: var(--space-4); background: var(--color-status-error-bg);
   border: var(--border-width-default) solid var(--color-border-danger-soft); border-radius: var(--radius-md);
 }
+.group--danger .group-header, .group--danger .group-description { color: var(--color-text-error); }
 .group-body {
   display: flex; flex-direction: column;
   background: var(--color-surface-raised); border: var(--border-width-default) solid var(--color-border-default); border-radius: var(--radius-md);
