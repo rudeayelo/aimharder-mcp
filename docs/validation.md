@@ -1836,3 +1836,20 @@ The ChatGPT and Hermes guides carry each app's shared client ID (`askharder-chat
 ### Not verified here
 
 - The script has not been run against the deployed host by this change. The deployed host's shared clients are not known to be registered.
+
+## A temporary sign-in failure is not remembered (#183, 2026-12-25)
+
+[Issue #183](https://github.com/rudeayelo/aimharder-mcp/issues/183) implements [a sign-in AimHarder did not judge is not remembered](adr/2026-12-25-unjudged-sign-in-failures-are-not-remembered.md) in the shared API client, so the local server and the hosted Worker behave the same way.
+
+### Local evidence
+
+- `tests/context.test.ts`, through the local MCP server with MSW at the AimHarder HTTP boundary: three tool calls meet a network failure, a 503 and a 500 at sign-in. Each answers `REQUEST_FAILED` after exactly one login request; the fourth call signs in and returns the gym. Against the previous client it failed after the first call: no further login request was sent.
+- The same file still shows that HTTP 401, 403, 429, 400 and 302 at sign-in, and unsupported, challenge or cookie-less login answers, send one login request and none on the next call. A login whose body breaks after the response headers answers `INVALID_RESPONSE` and is not sent again. A 503 at the sign-in that recovers an expired warm session answers `REQUEST_FAILED`, and the next call signs in again. Each of these two failed when the client was changed to treat the case the other way.
+- `hosted/tests/account-connection.test.ts`, at the Worker boundary with the real OAuth, SDK HTTP MCP, D1 and Durable Objects. The test makes its own connection first. After a restart, the first sign-in meets a 503 and the MCP call answers `REQUEST_FAILED`; the Settings index shows no rejected sign-in; the next call works with no settings change. A later rejected password is sent once for two calls, and the index then says AimHarder rejected the sign-in. After another restart, an MCP query and the AimHarder page answer the rejection with no login request. A new password works, and the query, the page and the index are normal again. Against the round-1 Worker the restart step sent the rejected password again; against the original client the recovery step failed.
+- `hosted/tests/account-connection.test.ts` and `hosted/tests/schedule-queries.test.ts` each had a test that relied on a restart clearing a rejection; they now save a new password first.
+- `hosted/tests/activity-publication.test.ts`: a publication whose response was lost is uncertain. After a restart a query is rejected; after another restart its recovery answers `ACTION_OUTCOME_UNCERTAIN` with no login request and no second write. Against the round-1 Worker it sent the rejected password again.
+- Final code: root `pnpm typecheck`, `pnpm test` (21 files, 582 tests), `pnpm build` and `pnpm test:package` passed. Hosted `pnpm typecheck` and `pnpm build` passed. `pnpm exec vitest run --no-file-parallelism --testTimeout=30000` inside `unshare -rn` passed 37 files: 354 tests, 6 skipped.
+
+### Not verified here
+
+- No real AimHarder outage was observed. Whether AimHarder ever answers a 5xx after judging credentials is unknown.

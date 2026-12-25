@@ -163,7 +163,7 @@ test('deduplicates identical memberships and preserves the original gym name', a
   expect((result.structuredContent as { gyms: unknown[] }).gyms).toHaveLength(1);
 });
 
-test.each([401, 403, 429, 500])('stops on login HTTP %s and does not repeat authentication on the next tool call', async (status) => {
+test.each([401, 403, 429, 400, 302])('stops on login HTTP %s and does not repeat authentication on the next tool call', async (status) => {
   upstream.use(http.post(loginUrl, () => HttpResponse.json({ error: password }, { status })));
   const client = await connect();
   for (let i = 0; i < 2; i++) {
@@ -172,6 +172,46 @@ test.each([401, 403, 429, 500])('stops on login HTTP %s and does not repeat auth
     expect(JSON.stringify(result)).not.toContain(password);
   }
   expect(requests.map((r) => r.method)).toEqual(['POST']);
+});
+
+test('a sign-in AimHarder did not judge is not remembered: the next tool call signs in again, once', async () => {
+  const failures = [() => HttpResponse.error(), () => new HttpResponse(null, { status: 503 }), () => new HttpResponse(null, { status: 500 })];
+  upstream.use(http.post(loginUrl, () => failures.shift()?.() ?? login()));
+  const client = await connect();
+  for (let i = 0; i < 3; i++) {
+    const result = await query(client);
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result)).toContain('REQUEST_FAILED');
+  }
+  // Each failed call sent exactly one sign-in: no retry within a call.
+  expect(requests.map((r) => r.method)).toEqual(['POST', 'POST', 'POST']);
+  const recovered = await query(client);
+  expect(recovered.isError).not.toBe(true);
+  expect(recovered.structuredContent).toMatchObject({ selectedGym: { id: 'sample-gym' } });
+  expect(requests.map((r) => r.method)).toEqual(['POST', 'POST', 'POST', 'POST', 'GET']);
+});
+
+test('a login whose body breaks after the headers arrived stays remembered', async () => {
+  upstream.use(http.post(loginUrl, () => new HttpResponse(new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode('{"data":')); controller.error(new Error('Synthetic broken body')); } }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+  const client = await connect();
+  for (let i = 0; i < 2; i++) expect(JSON.stringify(await query(client))).toContain('INVALID_RESPONSE');
+  expect(requests.map((r) => r.method)).toEqual(['POST']);
+});
+
+test('a 503 at the sign-in that recovers a warm session is not remembered', async () => {
+  let session = 0;
+  upstream.use(
+    http.post(loginUrl, () => session++ === 1 ? new HttpResponse(null, { status: 503 }) : login()),
+    http.get(whoamiUrl, () => HttpResponse.json({ data: session === 1 && requests.filter((r) => r.method === 'GET').length === 2 ? [] : [account()] })),
+  );
+  const client = await connect();
+  expect((await query(client)).isError).not.toBe(true);
+  // The session ends; the recovery sign-in meets a 503.
+  expect(JSON.stringify(await query(client))).toContain('REQUEST_FAILED');
+  expect(requests.map((r) => r.method)).toEqual(['POST', 'GET', 'GET', 'POST']);
+  // The next call signs in again.
+  expect((await query(client)).structuredContent).toMatchObject({ selectedGym: { id: 'sample-gym' } });
+  expect(requests.map((r) => r.method)).toEqual(['POST', 'GET', 'GET', 'POST', 'POST', 'GET']);
 });
 
 test.each([
