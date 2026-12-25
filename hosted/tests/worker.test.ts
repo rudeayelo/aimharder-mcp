@@ -221,10 +221,8 @@ test('unapproved client IDs and registration cannot fetch attacker-controlled me
     `http://localhost:8787/api/auth/oauth2/authorize?${query}`,
     { redirect: 'manual' }
   );
-  const denial = (await authorization.json()) as { url: string };
-  const denialUrl = new URL(denial.url);
-  expect(denialUrl.origin).toBe('http://localhost:8787');
-  expect(denialUrl.searchParams.get('error')).toBe('invalid_client');
+  // The provider refuses the unknown client; the portal tells the person this app can't connect.
+  expect(await authorization.json()).toEqual({ redirect: true, url: 'http://localhost:8787/consent/unavailable' });
   const invalidBearer = await worker.dispatchFetch('http://localhost:8787/mcp', {
     method: 'POST',
     headers: { authorization: 'Bearer synthetic-invalid-token' },

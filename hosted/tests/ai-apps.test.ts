@@ -6,8 +6,8 @@
 import { get as httpGet } from 'node:http';
 import { afterAll, afterEach, beforeAll, expect, test } from 'vitest';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { SyntheticAimHarder, origin, startPortal, type Portal } from './aimharder-portal-fixture.js';
-import { App, chatgpt, hermes, registerApps, scope, startAuthorization as startAuthorizationFor, workerFetch } from './ai-apps-fixture.js';
+import { SyntheticAimHarder, origin, portalPassword, startPortal, type Portal } from './aimharder-portal-fixture.js';
+import { App, allowApp, chatgpt, hermes, registerApps, scope, startAuthorization as startAuthorizationFor, workerFetch } from './ai-apps-fixture.js';
 
 const upstream = new SyntheticAimHarder();
 let portal: Portal;
@@ -112,6 +112,8 @@ test('a participant chooses an app, follows its guide, allows two apps and revok
   // F1 is a page of its own over the list; confirming revokes ChatGPT only.
   const confirm = await get(`/connections/revoke?client=${chatgpt.id}`);
   expect(confirm.status).toBe(200);
+  // It needs an authorized app, so its CSP is checked here rather than in portal-ui.test.ts.
+  expect(confirm.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
   const confirmHtml = decode(await confirm.text());
   expect(confirmHtml).toContain('Revoke ChatGPT?');
   expect(confirmHtml).toContain('ChatGPT can no longer use your account. Your AimHarder connection and your other AI apps stay.');
@@ -199,4 +201,53 @@ test('an app that is not set up, an expired request, Deny and a callback no long
   } finally {
     await database.prepare('UPDATE oauthClient SET redirectUris=? WHERE clientId=?').bind(JSON.stringify([hermes.callback]), hermes.id).run();
   }
+});
+
+test('an app’s request survives signing in: Allow after the session ended goes to Sign in, and a request asking for a fresh sign-in finishes after one', async () => {
+  const signInAgain = async (signInPage: string) => {
+    const signedIn = await fetch(origin + '/portal/sign-in', { method: 'POST', headers: { origin, 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ email: 'other@example.invalid', password: portalPassword, oauth_query: new URL(signInPage, origin).search.slice(1) }).toString() });
+    expect(signedIn.status).toBe(303);
+    const session = signedIn.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+    const resumed = await fetch(new URL(signedIn.headers.get('location')!, origin), { headers: { cookie: session, accept: 'application/json' } });
+    return { session, next: new URL((await resumed.json() as { url: string }).url, origin) };
+  };
+
+  // Allow pressed after the session ended: Sign in with the signed request, then consent again, never a raw error.
+  const app = new App(hermes.id, hermes.callback);
+  const session = await portal.signIn('other@example.invalid');
+  const consent = await startAuthorization(app, session);
+  const signedOut = await fetch(origin + '/portal/oauth/consent', { method: 'POST', headers: { origin, 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ oauth_query: consent.search.slice(1), accept: 'true' }).toString() });
+  expect(signedOut.status).toBe(303);
+  const signInPage = signedOut.headers.get('location')!;
+  expect(new URL(signInPage, origin).pathname).toBe('/sign-in');
+  expect(new URL(signInPage, origin).searchParams.get('client_id')).toBe(hermes.id);
+  expect((await signInAgain(signInPage)).next.pathname).toBe('/consent');
+
+  // prompt=login: the provider asks for a sign-in, and the one just made satisfies it.
+  const fresh = new App(hermes.id, hermes.callback);
+  await startAuthorization(fresh, session);
+  const request = new URL(fresh.authorizationUrl!);
+  request.searchParams.set('prompt', 'login');
+  const asked = await fetch(request, { headers: { cookie: session, accept: 'application/json' } });
+  const loginPage = new URL((await asked.json() as { url: string }).url, origin);
+  expect(loginPage.pathname).toBe('/sign-in');
+  const { session: signedIn, next } = await signInAgain(loginPage.pathname + loginPage.search);
+  expect(next.pathname).toBe('/consent');
+  await allowApp(portal, new App(hermes.id, hermes.callback), signedIn);
+
+  // The resumed request is not signed, so consent and the registered callback are what protect the person:
+  // a forged continuation never reaches an unregistered callback and never skips consent.
+  const forged = new URL(loginPage);
+  for (const name of ['sig', 'exp']) forged.searchParams.delete(name);
+  forged.searchParams.set('redirect_uri', 'https://attacker.invalid/callback');
+  expect((await signInAgain(forged.pathname + forged.search)).next.pathname).toBe('/consent/unavailable');
+  forged.searchParams.set('redirect_uri', hermes.callback);
+  forged.searchParams.delete('prompt');
+  expect((await signInAgain(forged.pathname + forged.search)).next.pathname).toBe('/consent');
+  // Asking to skip every prompt gets an error at the registered callback, never a code.
+  forged.searchParams.set('prompt', 'none');
+  const { next: skipped } = await signInAgain(forged.pathname + forged.search);
+  expect([`${skipped.origin}${skipped.pathname}`, skipped.searchParams.has('code'), skipped.searchParams.has('error')]).toEqual([hermes.callback, false, true]);
 });

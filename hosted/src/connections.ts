@@ -28,7 +28,8 @@ const unavailablePath = '/consent/unavailable';
 const expiredPath = '/consent/expired';
 /** The authorize endpoint's answers that mean the app is not set up for this service. */
 const clientErrors = new Set(['invalid_client', 'client_disabled', 'unauthorized_client', 'invalid_redirect']);
-const guidePaths: Record<string, AiApp> = Object.fromEntries(aiAppList.map(app => [`/connect-clients/${app}`, app]));
+const guidePath = (app: AiApp) => `/connect-clients/${app}`;
+const guidePaths: Record<string, AiApp> = Object.fromEntries(aiAppList.map(app => [guidePath(app), app]));
 
 const seeOther = (location: string) => new Response(null, { status: 303, headers: { location, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
 
@@ -36,10 +37,15 @@ type Client = { name: string; redirectUris: string };
 /** The registered callbacks of a client, or none when it is unknown or disabled. */
 async function registeredCallbacks(env: HostedEnvironment, clientId: string): Promise<{ name: string; callbacks: string[] } | null> {
   const client = await env.AUTH_DB.prepare('SELECT name,redirectUris FROM oauthClient WHERE clientId=? AND COALESCE(disabled,0)=0').bind(clientId).first<Client>();
-  if (!client) return null;
+  const callbacks = client && callbacksOf(client.redirectUris);
+  return client && callbacks ? { name: client.name, callbacks } : null;
+}
+
+/** A client's stored `redirectUris`, or null when they cannot be read. */
+function callbacksOf(redirectUris: string): string[] | null {
   let callbacks: unknown;
-  try { callbacks = JSON.parse(client.redirectUris); } catch { return null; }
-  return Array.isArray(callbacks) ? { name: client.name, callbacks: callbacks.filter((uri): uri is string => typeof uri === 'string') } : null;
+  try { callbacks = JSON.parse(redirectUris); } catch { return null; }
+  return Array.isArray(callbacks) ? callbacks.filter((uri): uri is string => typeof uri === 'string') : null;
 }
 
 /** The app a callback belongs to, when it is registered for this client and has a supported shape. */
@@ -63,10 +69,9 @@ function expired(query: URLSearchParams): boolean {
 
 /** The app a registered client belongs to, from its callbacks; null when they are not all one supported app. */
 function appOfClient(redirectUris: string): AiApp | null {
-  let callbacks: unknown;
-  try { callbacks = JSON.parse(redirectUris); } catch { return null; }
-  if (!Array.isArray(callbacks) || !callbacks.length) return null;
-  const apps = new Set(callbacks.map(uri => typeof uri === 'string' ? appOfCallback(uri) : null));
+  const callbacks = callbacksOf(redirectUris);
+  if (!callbacks?.length) return null;
+  const apps = new Set(callbacks.map(appOfCallback));
   return apps.size === 1 ? [...apps][0]! : null;
 }
 
@@ -106,6 +111,7 @@ function listBody(request: Request, apps: Authorized[]): string {
 /** D11: the app is not set up for this service. */
 function unavailablePage(request: Request): Response {
   const t = aiApps(preferencesOf(request).locale);
+  // Two paragraphs under the title, 8 px below it as the frame sets them: the shell's `description` holds one line of text.
   return page(request, { title: t.cantConnectTitle, heading: false,
     body: `<div class="page-head">${pageTitle(t.cantConnectTitle)}<div class="prose text-secondary"><p>${escape(t.cantConnectBody)}</p><p>${escape(t.writeTo)} <a href="mailto:${escape(brand.supportEmail)}">${escape(brand.supportEmail)}</a></p></div></div>` });
 }
@@ -148,6 +154,11 @@ export async function handleConnections(request: Request, env: HostedEnvironment
   const revoke = /^\/(?:api\/)?portal\/connections\/([^/]+)\/revoke$/.exec(path);
   if (!revoke && !guidePaths[path] && !['/connect-clients', '/connections', '/connections/revoke', '/api/portal/connections', '/consent', '/portal/oauth/consent'].includes(path)) return null;
   const session = await auth.api.getSession({ headers: request.headers });
+  if (!session && path === '/portal/oauth/consent' && request.method === 'POST') {
+    // A decision after the session ended: sign in again with the app's signed request, which leads back to consent.
+    const oauthQuery = String((await request.formData()).get('oauth_query') ?? '');
+    return seeOther(new URLSearchParams(oauthQuery).has('client_id') ? `/sign-in?${oauthQuery}` : '/sign-in');
+  }
   if (!session) return Response.json({ error: 'Sign in to the portal.' }, { status: 401 });
   const actor = await participant(env, session.user.id);
   if (!actor) return Response.json({ error: 'Portal access is unavailable.' }, { status: 403 });
@@ -158,7 +169,7 @@ export async function handleConnections(request: Request, env: HostedEnvironment
 
   if (request.method === 'GET' && path === '/connect-clients') return page(request, {
     title: t.chooseApp, layout: 'settings', tab: 'ai-apps', back: { href: '/connections', place: common(locale).aiApps },
-    body: chooseAppContent(locale, { guideHref: app => `/connect-clients/${app}` }),
+    body: chooseAppContent(locale, { guideHref: guidePath }),
   });
   const guide = guidePaths[path];
   if (request.method === 'GET' && guide) return page(request, {
@@ -202,12 +213,14 @@ export async function handleConnections(request: Request, env: HostedEnvironment
     }
     const target = typeof answer?.url === 'string' ? answer.url : '';
     if (isClientRejection(env, target)) return seeOther(unavailablePath);
-    // Follow only a callback registered for this client, without its query.
     let callback: URL | undefined;
-    try { callback = new URL(target); } catch { /* not a URL */ }
+    try { callback = new URL(target, env.BASE_URL); } catch { /* not a URL */ }
+    // An answer within the portal (signing in again, for one) is the provider's next step: follow it here.
+    if (callback?.origin === new URL(env.BASE_URL).origin) return seeOther(callback.pathname + callback.search);
+    // Leave the portal only for a callback registered for this client, without its query.
     const client = await registeredCallbacks(env, query.get('client_id') ?? '');
     if (!callback || !client || !registeredApp(client.callbacks, `${callback.origin}${callback.pathname}`)) return seeOther(unavailablePath);
-    return new Response(null, { status: 303, headers: { location: callback.href, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+    return seeOther(callback.href);
   }
 
   if (request.method !== 'GET' || !['/api/portal/connections', '/connections', '/connections/revoke'].includes(path)) return new Response(null, { status: 405 });

@@ -9,11 +9,11 @@ A person invited to use the hosted AimHarder service with their own AimHarder ac
 _Avoid_: Gym administrator or another member's account holder as an implied role.
 
 **Self-service onboarding**:
-An invited participant's setup of their service access, AimHarder connection and AI client without administrator intervention after invitation.
+An invited participant's setup of their service access, AimHarder connection and AI app without administrator intervention after invitation.
 _Avoid_: Treating routine operator registration or private delivery of client configuration as self-service.
 
 **Portal account**:
-A participant's identity in the hosted service, distinct from their AimHarder account and their identities in AI clients.
+A participant's identity in the hosted service, distinct from their AimHarder account and their identities in AI apps.
 _Avoid_: AimHarder account when referring to portal access.
 
 **Service administrator**:
@@ -41,11 +41,11 @@ The association between a portal account and its holder's linked AimHarder accou
 _Avoid_: A separate AimHarder account for each gym.
 
 **MCP client connection**:
-A participant's authorization for an AI client, such as ChatGPT or Hermes, to use the hosted service on their behalf. Revoking it is distinct from disconnecting their AimHarder account.
-_Avoid_: AimHarder connection when referring to a client's access to the service.
+A participant's authorization for an AI app, such as ChatGPT or Hermes, to use the hosted service on their behalf. Participants see it as an authorized app in Settings › AI apps. Revoking it is distinct from disconnecting their AimHarder account.
+_Avoid_: AimHarder connection when referring to a client's access to the service; «MCP client» or «AI client» in text participants read.
 
 **AimHarder account**:
-The participant's identity and access rights in AimHarder, distinct from their identity in the hosted service or an AI client.
+The participant's identity and access rights in AimHarder, distinct from their identity in the hosted service or an AI app.
 _Avoid_: Using an unqualified account when the service identity and AimHarder identity could be confused.
 
 **Class type**:

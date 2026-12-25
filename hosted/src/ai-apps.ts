@@ -63,14 +63,21 @@ export function guideDescription(locale: Locale, app: AiApp): string | undefined
   return app === 'chatgpt' ? aiApps(locale).chatgptWebOnly : undefined;
 }
 
+type Strong = (text: string) => string;
+
 /**
- * How the participant gets their client ID: the one step that changes with
- * the maintainer's open decision (a shared ID per app, one per installation,
- * or asked from support). Today it is the frames' step: ask support.
+ * Where the participant's client ID comes from: everything a guide says about
+ * it changes with the maintainer's open decision (a shared ID per app, one per
+ * installation, or asked from support), so it is all here. Today it is the
+ * frames' answer: the first step asks support, and ChatGPT's OAuth step says
+ * to enter the ID support gave.
  */
-function clientIdStep(locale: Locale, app: AiApp): [title: string, bodyHtml: string] {
+function clientIdSource(locale: Locale, app: AiApp): { step: [title: string, bodyHtml: string]; chatgptOauthBody: (strong: Strong) => string } {
   const t = aiApps(locale);
-  return [t.askSupportTitle, `<p>${escape(app === 'chatgpt' ? t.askSupportChatgpt : t.askSupportHermes(hermesExamplePort))}</p>`];
+  return {
+    step: [t.askSupportTitle, `<p>${escape(app === 'chatgpt' ? t.askSupportChatgpt : t.askSupportHermes(hermesExamplePort))}</p>`],
+    chatgptOauthBody: t.oauthBody,
+  };
 }
 
 /** The Hermes profile entry, with the values docs/hosted-mcp-authorization.md documents. */
@@ -92,13 +99,14 @@ export function hermesConfig(serverUrl: string, clientId: string): string {
 /** D6: one app's guide, its steps numbered in order. */
 export function guideContent(locale: Locale, app: AiApp, options: GuideOptions): string {
   const t = aiApps(locale);
-  const strong = (text: string) => `<strong>${escape(text)}</strong>`;
+  const strong: Strong = text => `<strong>${escape(text)}</strong>`;
   const paragraph = (html: string) => `<p>${html}</p>`;
-  const steps: [string, string][] = [clientIdStep(locale, app)];
+  const clientId = clientIdSource(locale, app);
+  const steps: [string, string][] = [clientId.step];
   if (app === 'chatgpt') steps.push(
     [t.openPluginsTitle, paragraph(t.openPluginsBody(strong))],
     [t.nameTitle, `${paragraph(t.nameBody(strong, escape(brand.name)))}${copyBlock({ label: t.serverUrl, value: options.serverUrl, locale })}`],
-    [t.oauthTitle, `${paragraph(t.oauthBody(strong))}${copyBlock({ label: t.scopes, value: clientScopes, locale })}`],
+    [t.oauthTitle, `${paragraph(clientId.chatgptOauthBody(strong))}${copyBlock({ label: t.scopes, value: clientScopes, locale })}`],
     [t.createTitle, paragraph(t.createBody(strong))],
   );
   else steps.push(
