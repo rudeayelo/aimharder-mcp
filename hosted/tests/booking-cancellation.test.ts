@@ -431,3 +431,37 @@ test('account write-confirmation preference does not disable cancellation confir
  expect((await call(a(),'execute_late_booking_cancellation',{actionReference:warning.actionReference})).isError).toBe(true);expect(writes).toHaveLength(2);
  } finally { for(const cookie of [a(),b()])expect((await post('/api/portal/aimharder/settings',{defaultGym:'shared-gym',gymTimeZones:{'shared-gym':'Europe/Madrid'},requireBookingConfirmation:true,requirePublicationConfirmation:true},cookie)).status).toBe(200); }
 });
+
+test('without a stored zone standard and late cancellations run under the assumed Madrid zone; a zone change after preparation never runs them',async()=>{
+ const save=async(gymTimeZones?:Record<string,string>)=>expect((await post('/api/portal/aimharder/settings',{defaultGym:'shared-gym',...(gymTimeZones?{gymTimeZones}:{})},a())).status).toBe(200);
+ const madrid={id:'shared-gym',timeZone:'Europe/Madrid',timeZoneStatus:'assumed'};
+ try {
+  await save({});
+  booked=new Set(['amhrdrauth=synthetic-a']);writes=[];synthetic=bookingSource;
+  const standard=await call(a(),'prepare_booking_cancellation',target);
+  expect(standard.structuredContent).toMatchObject({status:'ready',gym:madrid});
+  expect((await call(a(),'execute_booking_cancellation',{actionReference:standard.structuredContent!.actionReference,confirmed:true})).structuredContent).toMatchObject({status:'confirmed',gym:madrid});
+  // After a restart the used reference only reads the original account back under the same provenance.
+  await worker.dispose();await start();
+  expect((await call(a(),'execute_booking_cancellation',{actionReference:standard.structuredContent!.actionReference,confirmed:true})).structuredContent).toMatchObject({status:'confirmed',gym:madrid});
+  expect(writes).toEqual(['amhrdrauth=synthetic-a']);
+  booked=new Set(['amhrdrauth=synthetic-a']);
+  synthetic=async request=>{
+   if(new URL(request.url).pathname==='/api/cancelBook'){
+    const body=await (request as Request).text();writes.push(request.headers.get('cookie')!);
+    if(new URLSearchParams(body).get('late')==='0')return Response.json({cancelState:2});
+    booked.clear();return Response.json({cancelState:1});
+   }return bookingSource(request);
+  };
+  const warned=(await call(a(),'execute_booking_cancellation',{actionReference:(await call(a(),'prepare_booking_cancellation',target)).structuredContent!.actionReference,confirmed:true})).structuredContent as {actionReference:string};
+  expect(warned).toMatchObject({status:'pending-credit-loss',gym:madrid});
+  expect((await call(a(),'execute_late_booking_cancellation',{actionReference:warned.actionReference,confirmedCreditLoss:true})).structuredContent).toMatchObject({status:'confirmed',gym:madrid});
+  expect(writes).toHaveLength(3);
+  booked=new Set(['amhrdrauth=synthetic-a']);writes=[];synthetic=bookingSource;
+  const stale=await call(a(),'prepare_booking_cancellation',target);
+  expect(stale.structuredContent?.status).toBe('ready');
+  await save({'shared-gym':'Europe/London'});
+  const refused=await call(a(),'execute_booking_cancellation',{actionReference:stale.structuredContent!.actionReference,confirmed:true});
+  expect(refused.isError).toBe(true);expect(JSON.stringify(refused)).toContain('BOOKING_REFERENCE_INVALID');expect(writes).toHaveLength(0);
+ } finally { await save({'shared-gym':'Europe/Madrid'}); }
+});

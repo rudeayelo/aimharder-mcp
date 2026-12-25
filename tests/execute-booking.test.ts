@@ -4,6 +4,8 @@ import { setupServer } from 'msw/node';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createServer } from '../src/server.js';
+import { AimHarderClient } from '../src/client.js';
+import type { Configuration } from '../src/config.js';
 
 const upstream = setupServer();
 const connections: { client: Client; server: ReturnType<typeof createServer> }[] = [];
@@ -182,4 +184,22 @@ test('waitlist and conflicting follow-up views remain distinct and trigger no re
   response = () => { sourceState = 1; upcomingState = 0; return HttpResponse.json({ bookState: 1 }); };
   expect((await execute(client, await prepare(client))).structuredContent).toMatchObject({ status: 'uncertain' });
   expect(writeCount).toBe(2);
+});
+
+test('the shared client never books a kept preparation after its zone or only its provenance changed', async () => {
+  // The hosted service accepts its assumed zone; the preparation fixes zone and provenance.
+  for (const [prepared, executed] of [
+    [{ 'sample-gym': 'Europe/Madrid' }, { 'sample-gym': 'Europe/London' }],
+    [{}, { 'sample-gym': 'Europe/Madrid' }],
+  ] as const) {
+    const configuration: Configuration = { username: 'account@example.invalid', password: 'synthetic', defaultGym: undefined,
+      gymTimeZones: { ...prepared }, serviceSelectedTimeZone: true };
+    const client = new AimHarderClient(configuration);
+    const preparation = await client.prepareBookingCreation({ date: '2026-09-26', className: 'Open Box', startTime: '10:00', endTime: '11:00' });
+    expect(preparation).toMatchObject({ status: 'ready', gym: { timeZone: 'Europe/Madrid' } });
+    configuration.gymTimeZones = { ...executed };
+    const result = await client.executeBookingCreation({ actionReference: (preparation as { actionReference: string }).actionReference, confirmed: true });
+    expect(result).toMatchObject({ status: 'stale', observedState: 'unknown' });
+  }
+  expect(writeCount).toBe(0);
 });

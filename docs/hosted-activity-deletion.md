@@ -16,7 +16,7 @@ The holder must review the complete exact preview and separately confirm that sp
 
 Preparation accepts an exact gym-local date and optional `sourceActivityId` from own activity. The ID must occur in the authenticated account calendar. Detail must verify the original account, selected gym and exact date. Multiple candidates require an explicit selection. Missing, incomplete, foreign-owner, foreign-gym and unsupported candidates receive no reference. An entry can predate this service or be created in the AimHarder UI; deletion does not require a publication reference or use of this service's publication tools. Entries containing RM marks remain eligible with the existing warning.
 
-The ready preview contains the exact source ID/date, projected block results, exercises and available titles, coverage, possible irreversible loss, no automatic backup/undo and unknown RM-history effects. Before execution the real API client rechecks identity, gym, membership, confirmed zone and unchanged content. A changed target returns `stale` and `responseStatus: not-sent`.
+The ready preview contains the exact source ID/date, projected block results, exercises and available titles, coverage, possible irreversible loss, no automatic backup/undo and unknown RM-history effects. Before execution the real API client rechecks identity, gym, membership, the zone and provenance it was prepared under, and unchanged content. A changed target returns `stale` and `responseStatus: not-sent`.
 
 One confirmed execution attempts at most one DELETE at the fixed verified gym endpoint, followed by fresh own-calendar/detail reads. The existing response distinctions remain:
 

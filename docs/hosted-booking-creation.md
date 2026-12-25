@@ -20,7 +20,7 @@ The later [manual ChatGPT creation checkpoint](hosted-pilot-acceptance.md#owner-
 
 ## Participant journey
 
-1. Authorize the MCP client and connect your own AimHarder account. Confirm the gym's IANA zone in portal settings.
+1. Authorize the MCP client and connect your own AimHarder account. No zone setup is needed: a gym without a stored zone uses the [service-selected `Europe/Madrid`](adr/2026-10-28-hosted-frontend-madrid-time-zone.md), still reported as `assumed`.
 2. Call `prepare_booking_creation` with the existing exact class name, gym-local date/start/end time and optional verified gym. Inspect the full preview; missing, ambiguous, booked, waitlisted or unsupported targets receive no executable reference.
 3. The client must show the exact gym/class/date/time and obtain one separate account-holder confirmation. Only then call `execute_booking_creation` with its fresh reference and `confirmed: true`. There is no additional credit-use acknowledgement.
 4. Read the outcome. Fresh original-account schedule/upcoming reads determine confirmed, waitlisted, rejected or uncertain state; stale preflight sends nothing. An uncertain result requires manual inspection before any newly prepared action. No response or process failure causes automatic replay.

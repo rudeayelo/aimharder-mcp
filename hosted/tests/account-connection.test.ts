@@ -162,7 +162,7 @@ test('browser settings expose verified gym choices and reject foreign origins, i
   const html = await page.text();
   expect(html).toContain('A gym');
   expect(html).toContain('action="/portal/aimharder/settings"');
-  expect(html).toContain('name="zone:shared-gym"');
+  expect(html).not.toMatch(/zone|assumed|user-confirmed/i);
   expect(html).not.toContain('upstream-a@example.invalid');
   expect(html).not.toContain('synthetic-upstream-password');
 });
@@ -311,8 +311,34 @@ test('independent confirmation switches save checked and unchecked states, persi
  expect((await post('/api/portal/aimharder/settings',{...settings,requireBookingConfirmation:true},cookie)).status).toBe(200);
 });
 
+test('stored zones survive portal and API saves, restarts and password updates until the API clears them, and replacement starts without them', async () => {
+  const cookie = portalCookies.get('participant@example.invalid')!;
+  const form = (fields: Record<string,string>) => worker.dispatchFetch(origin+'/portal/aimharder/settings',{method:'POST',headers:{origin,cookie,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(fields).toString(),redirect:'manual'});
+  const newYork = {id:'shared-gym',timeZone:'America/New_York',timeZoneStatus:'user-confirmed'};
+  const madrid = {id:'shared-gym',timeZone:'Europe/Madrid',timeZoneStatus:'assumed'};
+  expect((await post('/api/portal/aimharder/settings',{defaultGym:'shared-gym',gymTimeZones:{'shared-gym':'America/New_York'}},cookie)).status).toBe(200);
+  expect((await post('/api/portal/aimharder/settings',{defaultGym:'shared-gym',requireBookingConfirmation:false},cookie)).status).toBe(200);
+  expect((await context(cookie)).structuredContent).toMatchObject({selectedGym:newYork,writeConfirmationPolicy:{bookingCreation:false}});
+  // A page rendered before zones left the portal may still post a zone field; it changes nothing.
+  expect((await form({defaultGym:'shared-gym','zone:shared-gym':'Europe/London',bookingConfirmationPresent:'1',publicationConfirmationPresent:'1',requireBookingConfirmation:'true',requirePublicationConfirmation:'true'})).status).toBe(303);
+  await worker.dispose(); await start({second:Buffer.alloc(32,33).toString('base64')},'second');
+  expect((await context(cookie)).structuredContent).toMatchObject({selectedGym:newYork,writeConfirmationPolicy:{bookingCreation:true}});
+  const html = await (await worker.dispatchFetch(origin+'/aimharder',{headers:{cookie}})).text();
+  expect(html).toContain('action="/portal/aimharder/settings"');
+  expect(html).not.toMatch(/zone|America\/New_York|Europe\/Madrid|assumed|user-confirmed/i);
+  expect((await post('/api/portal/aimharder/password',{password:'synthetic-upstream-password'},cookie)).status).toBe(200);
+  expect((await context(cookie)).structuredContent).toMatchObject({selectedGym:newYork});
+  expect((await post('/api/portal/aimharder/settings',{defaultGym:'shared-gym',gymTimeZones:{}},cookie)).status).toBe(200);
+  expect((await context(cookie)).structuredContent).toMatchObject({selectedGym:madrid});
+  expect((await post('/api/portal/aimharder/settings',{defaultGym:'shared-gym',gymTimeZones:{'shared-gym':'America/New_York'}},cookie)).status).toBe(200);
+  expect((await post('/api/portal/aimharder/replace',{username:'upstream-a@example.invalid',password:'synthetic-upstream-password'},cookie)).status).toBe(200);
+  expect((await context(cookie)).structuredContent).toMatchObject({selectedGym:madrid});
+});
+
 test('membership changes leave verified choices available so the owner can repair a lost default through the browser without replacing credentials', async () => {
   const cookie = portalCookies.get('participant@example.invalid')!;
+  const formerMembership = profiles.get('upstream-a@example.invalid')!.gyms;
+  expect((await post('/api/portal/aimharder/settings',{defaultGym:'shared-gym',gymTimeZones:{'shared-gym':'America/New_York'}},cookie)).status).toBe(200);
   profiles.get('upstream-a@example.invalid')!.gyms = [
     {role:'client',gym:'New membership',centre_url:'new-gym.aimharder.es',boid:200},
     {role:'client',gym:'Third membership',centre_url:'third-gym.aimharder.es',boid:201},
@@ -342,7 +368,11 @@ test('membership changes leave verified choices available so the owner can repai
     body:new URLSearchParams({defaultGym:'third-gym','zone:third-gym':'Europe/London','zone:new-gym':''}).toString(),redirect:'manual'});
   expect(repair.status).toBe(303);
   expect(repair.headers.get('location')).toBe('/aimharder');
-  expect((await context(cookie)).structuredContent).toMatchObject({selectedGym:{id:'third-gym',name:'Third membership',timeZone:'Europe/London',timeZoneStatus:'user-confirmed'}});
+  // The stored zone of the lost gym does not block the repair, and the portal ignores zone fields.
+  expect((await context(cookie)).structuredContent).toMatchObject({selectedGym:{id:'third-gym',name:'Third membership',timeZone:'Europe/Madrid',timeZoneStatus:'assumed'}});
+  // When the lost membership returns, its stored zone is still there.
+  profiles.get('upstream-a@example.invalid')!.gyms = [{role:'client',gym:'Third membership',centre_url:'third-gym.aimharder.es',boid:201},...formerMembership];
+  expect((await context(cookie,'shared-gym')).structuredContent).toMatchObject({selectedGym:{id:'shared-gym',name:'A gym',timeZone:'America/New_York',timeZoneStatus:'user-confirmed'}});
   expect((await context(portalCookies.get('other@example.invalid')!)).structuredContent).toMatchObject({selectedGym:{id:'shared-gym',name:'B gym'}});
   expect((await post('/api/portal/aimharder',{username:'upstream-b@example.invalid',password:'private-replacement-canary'},cookie)).status).toBe(409);
 });

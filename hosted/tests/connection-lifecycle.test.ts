@@ -236,7 +236,8 @@ test('replacement with multiple memberships retains the original until the brows
  expect(html).toContain('value="second-b"');expect(html).not.toContain('synthetic-upstream-password');
  expect((await call(a(),'get_account_context')).structuredContent).toMatchObject({selectedGym:{name:'A gym'}});
  expect((await browser({username:'upstream-b@example.invalid',password:'synthetic-upstream-password',defaultGym:'second-b','zone:second-b':'Europe/London'})).status).toBe(303);
- expect((await call(a(),'get_account_context')).structuredContent).toMatchObject({selectedGym:{name:'Second B gym',timeZone:'Europe/London'}});
+ // Replacement starts without zones and the portal ignores zone fields.
+ expect((await call(a(),'get_account_context')).structuredContent).toMatchObject({selectedGym:{name:'Second B gym',timeZone:'Europe/Madrid',timeZoneStatus:'assumed'}});
 });
 
 test('connection lifecycle routes require the current owner session, same origin and strict owner-free input',async()=>{

@@ -424,3 +424,41 @@ test('every creation preview state reports success or a non-executable denial wi
   await expectObservation('prepare_booking_creation',status==='ready'?'success':'denied',status==='ready'?undefined:'BOOKING_NOT_EXECUTABLE');
  }
 });
+
+test('without a stored zone a booking runs under the assumed Madrid zone; a zone added, changed or removed after preparation never runs it',async()=>{
+ const save=async(gymTimeZones?:Record<string,string>)=>expect((await post('/api/portal/aimharder/settings',{defaultGym:'shared-gym',...(gymTimeZones?{gymTimeZones}:{})},a())).status).toBe(200);
+ const madrid={id:'shared-gym',timeZone:'Europe/Madrid',timeZoneStatus:'assumed'};
+ try {
+  booked=new Set();writes=[];synthetic=bookingSource;
+  await save({});
+  const prepared=await call(a(),'prepare_booking_creation',target);
+  expect(prepared.structuredContent).toMatchObject({status:'ready',gym:madrid,writeConfirmationRequired:true});
+  expect((await call(a(),'execute_booking_creation',{actionReference:prepared.structuredContent!.actionReference,confirmed:true})).structuredContent).toMatchObject({status:'confirmed',gym:madrid});
+  expect(writes).toEqual(['amhrdrauth=synthetic-a']);
+  // Original-account reconciliation after a restart keeps the assumed provenance.
+  booked=new Set();writes=[];
+  const recovering=(await call(a(),'prepare_booking_creation',target)).structuredContent!.actionReference;
+  interrupt='/action/finished/after';
+  expect((await call(a(),'execute_booking_creation',{actionReference:recovering,confirmed:true})).structuredContent?.status).toBe('confirmed');
+  await worker.dispose();await start();
+  expect((await call(a(),'execute_booking_creation',{actionReference:recovering,confirmed:true})).structuredContent).toMatchObject({status:'confirmed',gym:madrid});
+  expect(writes).toHaveLength(1);
+  // A stored non-Madrid override still runs actions and stays user-confirmed.
+  booked=new Set();writes=[];
+  await save({'shared-gym':'Europe/London'});
+  const london={id:'shared-gym',timeZone:'Europe/London',timeZoneStatus:'user-confirmed'};
+  const overridden=await call(a(),'prepare_booking_creation',target);
+  expect(overridden.structuredContent).toMatchObject({status:'ready',gym:london});
+  expect((await call(a(),'execute_booking_creation',{actionReference:overridden.structuredContent!.actionReference,confirmed:true})).structuredContent).toMatchObject({status:'confirmed',gym:london});
+  booked=new Set();writes=[];
+  for(const [before,after] of [[{},{'shared-gym':'Europe/Madrid'}],[{'shared-gym':'Europe/Madrid'},{'shared-gym':'Europe/London'}],[{'shared-gym':'Europe/London'},{}]]){
+   await save(before);
+   const stale=await call(a(),'prepare_booking_creation',target);
+   expect(stale.structuredContent?.status).toBe('ready');
+   await save(after);
+   const refused=await call(a(),'execute_booking_creation',{actionReference:stale.structuredContent!.actionReference,confirmed:true});
+   expect(refused.isError).toBe(true);expect(JSON.stringify(refused)).toContain('BOOKING_REFERENCE_INVALID');
+  }
+  expect(writes).toHaveLength(0);
+ } finally { await save({'shared-gym':'Europe/Madrid'}); }
+});

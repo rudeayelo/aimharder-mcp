@@ -118,7 +118,7 @@ export function atPublishedCancellationBoundary(date: string, startTime: string,
 }
 
 export type BookingCreationPreview = {
-  action: 'create'; gym: { id: string; name: string; timeZone: string; timeZoneStatus: 'user-confirmed' };
+  action: 'create'; gym: { id: string; name: string; timeZone: string; timeZoneStatus: 'assumed' | 'user-confirmed' };
   target: Omit<BookingCandidate, 'currentState' | 'eligibility'>;
   currentState: 'unbooked';
   notices: string[];

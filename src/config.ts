@@ -16,7 +16,12 @@ const environmentSchema = z.object({
   AIMHARDER_REQUIRE_BOOKING_CONFIRMATION: z.enum(['true', 'false']).optional(),
   AIMHARDER_REQUIRE_PUBLICATION_CONFIRMATION: z.enum(['true', 'false']).optional(),
 });
-export type Configuration = Omit<ReturnType<typeof readConfiguration>, 'requireBookingConfirmation' | 'requirePublicationConfirmation'> & { requireBookingConfirmation?: boolean; requirePublicationConfirmation?: boolean };
+export type Configuration = Omit<ReturnType<typeof readConfiguration>, 'requireBookingConfirmation' | 'requirePublicationConfirmation'> & {
+  requireBookingConfirmation?: boolean; requirePublicationConfirmation?: boolean;
+  /** Off by default and never read from the environment. When true, the operator has selected the default
+   * zone of gyms without an override, so actions may run under `assumed` provenance. Only the hosted service sets it. */
+  serviceSelectedTimeZone?: boolean;
+};
 
 export function readConfiguration(environment: Record<string, string | undefined>) {
   const parsed = environmentSchema.safeParse(environment);
