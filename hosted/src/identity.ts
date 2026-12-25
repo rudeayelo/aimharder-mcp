@@ -13,6 +13,7 @@ import { escape, hiddenFields } from './ui/html.js';
 import { actionRow, button, checkbox, detailRows, form, googleButton, link, message, settingsGroup, textField, type LayerOptions } from './ui/components.js';
 import { page, readBy, somethingWentWrong } from './ui/shell.js';
 import { preferencesOf } from './ui/preferences.js';
+import { continuationOf, continuationParams, invitationPage, signInPath, signedInJustNow } from './portal.js';
 
 type Text = ReturnType<typeof account>;
 type Auth = ReturnType<typeof createAuth>;
@@ -74,7 +75,9 @@ function accountPage(request: Request, env: HostedEnvironment, session: Session,
   }[methods.password] });
   const body = [
     options.banner ?? '',
-    settingsGroup({ title: t.profile, id: 'profile', plain: true, content: detailRows([{ label: t.name, value: session.user.name }, { label: t.email, value: session.user.email }]) }),
+    // Password sign-ups have no name (the invitation form does not ask for one): the row is left out.
+    settingsGroup({ title: t.profile, id: 'profile', plain: true, content: detailRows([
+      ...(session.user.name.trim() ? [{ label: t.name, value: session.user.name }] : []), { label: t.email, value: session.user.email }]) }),
     settingsGroup({ title: t.signInMethods, id: 'sign-in-methods', description: methods.password === 'none' ? t.googleOnlyNote : undefined, content: `${googleRow}${passwordRow}` }),
     `<form class="cluster cluster--end" method="post" action="/portal/sign-out">${button({ label: t.signOut, tone: 'secondary', compact: true, leadingIcon: 'log-out' })}</form>`,
     settingsGroup({ title: t.deleteAccount, id: 'delete-account', description: t.deleteAccountBody, plain: true, content: `<div class="cluster cluster--end">${button({ label: t.deleteAccount, tone: 'destructive', compact: true, href: '/account/delete' })}</div>` }),
@@ -159,6 +162,21 @@ export async function handleIdentity(request: Request, env: HostedEnvironment, a
   const t: Text = account(preferencesOf(request).locale);
   const signIn = { label: t.signIn, href: '/sign-in' };
   const api = url.pathname.startsWith('/api/');
+  // A Google return whose state is lost, reused or malformed cannot reach the
+  // result page it was started with: Better Auth sends it to its own error page
+  // with an internal code. It shows «Google sign-in didn't work» (A6b) instead.
+  // Only this callback is rewritten; an AI app's authorization errors keep
+  // Better Auth's answer.
+  if (request.method === 'GET' && url.pathname === '/api/auth/callback/google') {
+    const response = await auth.handler(request);
+    const target = response.headers.get('location');
+    if (!target?.startsWith(`${env.BASE_URL}/api/auth/error`)) return response;
+    const code = new URL(target).searchParams.get('error') ?? '';
+    const result = new Response(null, { status: 302, headers: { 'cache-control': 'no-store',
+      location: `/google-result?${new URLSearchParams({ error: /^[a-z_]{1,64}$/.test(code) ? code : 'state_not_found' })}` } });
+    for (const cookie of response.headers.getSetCookie()) result.headers.append('set-cookie', cookie);
+    return result;
+  }
   if (request.method === 'POST' && accountForms.has(url.pathname)) {
     if (request.headers.get('origin') !== new URL(env.BASE_URL).origin) return api ? new Response(null, { status: 403 }) : somethingWentWrong(request, 'settings', 403);
     const headers = new Headers({ origin: new URL(env.BASE_URL).origin, 'content-type': 'application/json' });
@@ -250,7 +268,6 @@ export async function handleIdentity(request: Request, env: HostedEnvironment, a
       });
       return redirect('/account');
     }
-
     // Google sign-in (an invitation, Sign in, or E5 before adding a password) and linking.
     const linking = url.pathname === '/portal/link-google';
     if (linking) {
@@ -258,28 +275,43 @@ export async function handleIdentity(request: Request, env: HostedEnvironment, a
       if (session && !fresh(session) && googleConfigured(env)) return signInAgain(request, env, 'link-google', { email: session.user.email, status: 403 });
     }
     const fields = await request.formData();
+    const invitation = !linking && typeof fields.get('invitation') === 'string' ? String(fields.get('invitation')) : null;
+    const addingPassword = !linking && fields.get('task') === 'add-password';
     if (!googleConfigured(env)) {
       env.TELEMETRY?.httpOutcome({outcome:'denied',code:'GOOGLE_UNAVAILABLE'});
-      const addingPassword = !linking && fields.get('task') === 'add-password';
+      // An invitation whose Google sign-in cannot start shows its form with Google unavailable (A8).
+      if (invitation !== null) return invitationPage(request, env, invitation, { googleUnavailable: true, status: 503 });
       return notice(request, t.googleUnavailable, addingPassword ? t.googleUnavailableRetry : t.googleUnavailableBody, 503, undefined, 'error', linking ? '/account' : addingPassword ? tasks['add-password'] : '/sign-in');
     }
-    const continuation = new URLSearchParams(String(fields.get('oauth_query') ?? ''));
-    const addingPassword = !linking && fields.get('task') === 'add-password';
-    // Resume only the maintained authorization endpoint; it owns signature,
-    // registered-client and redirect validation. Never accept a general return URL.
+    // Where a sign-in continues: an AI app's request or a portal page, checked by the shared rules.
+    const continuation = continuationOf(name => typeof fields.get(name) === 'string' ? String(fields.get(name)) : null, url.origin);
+    // Resume only the maintained authorization endpoint; it checks the registered
+    // client and redirect (not the request's signature), and its consent page is
+    // what protects the person. Never accept a general return
+    // URL: other sign-ins land on a portal page (`/` unless one is carried).
+    // The Google sign-in satisfies `prompt=login`, as a correct password does.
     // Adding a password resumes only for the account that asked: the form checks the account on return.
     const asking = addingPassword ? await auth.api.getSession({ headers: request.headers }) : null;
-    const callbackURL = addingPassword ? `${env.BASE_URL}${tasks['add-password']}${asking ? `?${new URLSearchParams({ account: asking.user.id })}` : ''}`
-      : !linking && continuation.has('client_id') ? `${env.BASE_URL}/api/auth/oauth2/authorize?${continuation}` : `${env.BASE_URL}/account`;
-    if (!linking && typeof fields.get('invitation') === 'string') headers.set('x-portal-invitation', String(fields.get('invitation')));
-    const response = await maintained(linking ? 'link-social' : 'sign-in/social', { provider: 'google', callbackURL, errorCallbackURL: `${env.BASE_URL}/google-result` });
-    if (!response.ok) return notice(request, t.unableToContinue, t.linkGoogleFailed, response.status, signIn, 'error', linking ? '/account' : addingPassword ? tasks['add-password'] : continuation.has('client_id') ? `/sign-in?${continuation}` : '/sign-in');
+    const callbackURL = linking ? `${env.BASE_URL}/account`
+      : addingPassword ? `${env.BASE_URL}${tasks['add-password']}${asking ? `?${new URLSearchParams({ account: asking.user.id })}` : ''}`
+      : continuation.oauthQuery ? `${env.BASE_URL}/api/auth/oauth2/authorize?${signedInJustNow(continuation.oauthQuery)}` : `${env.BASE_URL}${continuation.next || '/'}`;
+    // The result page needs the same continuation to offer the way back (A6a, A6b, A7);
+    // linking and adding a password keep Account's own answer.
+    const resultQuery = new URLSearchParams(linking || addingPassword ? { link: '1' } : invitation !== null ? { invitation } : continuationParams(continuation));
+    if (invitation !== null) headers.set('x-portal-invitation', invitation);
+    const response = await maintained(linking ? 'link-social' : 'sign-in/social', { provider: 'google', callbackURL,
+      errorCallbackURL: `${env.BASE_URL}/google-result${resultQuery.size ? `?${resultQuery}` : ''}` });
+    if (!response.ok && invitation !== null) return invitationPage(request, env, invitation, { googleUnavailable: true, status: 503 });
+    if (!response.ok) return notice(request, t.unableToContinue, t.linkGoogleFailed, response.status, signIn, 'error', linking ? '/account' : addingPassword ? tasks['add-password'] : signInPath(continuation));
     const result = await response.json() as { url: string };
     const location = new Response(null, { status: 303, headers: { location: result.url, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
     return withCookies(location, response);
   }
-  if (request.method !== 'GET' || !accountPages.has(url.pathname)) return null;
-  if (url.pathname === '/google-result') return notice(request, t.googleSignInUnavailable, t.googleSignInUnavailableBody, 200, signIn);
+  if (request.method !== 'GET') return null;
+  // A failed link or password addition from Account keeps its own answer; sign-in results are the access area's.
+  if (url.pathname === '/google-result')
+    return url.searchParams.get('link') === '1' ? notice(request, t.googleSignInUnavailable, t.googleSignInUnavailableBody, 200, { label: t.account, href: '/account' }, 'error') : null;
+  if (!accountPages.has(url.pathname)) return null;
   const session = await signedIn(request, env, auth);
   if (!session) return signInRequired(request, t);
   const methods = await methodsOf(env, session.user.id);

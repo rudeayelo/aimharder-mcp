@@ -140,11 +140,11 @@ function bookingSource(request:QueryRequest){
 test('deleting a linked portal identity immediately denies cached sessions and MCP while leaving another account connected',async()=>{
  await worker.dispatchFetch(origin+'/__fixture/linked-google');
  const bearer=await token(a()); const otherBearer=await token(b());
- const accountPage=await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()}});
+ const accountPage=await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()},redirect:'manual'});
  expect(await accountPage.text()).toContain('href="/account/delete"');
  const deleted=await post('/api/portal/account/delete',{confirmed:true},a());
  expect(deleted.status).toBe(204);
- expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()}})).status).toBe(401);
+ expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()},redirect:'manual'})).status).toBe(303);
  expect((await post('/api/auth/sign-in/email',{email:'participant@example.invalid',password:'synthetic-portal-password'})).ok).toBe(false);
  await expect(call(a(),'get_account_context',{},bearer)).rejects.toThrow();
  expect((await call(b(),'get_account_context',{},otherBearer)).structuredContent).toMatchObject({selectedGym:{name:'B gym'}});
@@ -166,7 +166,7 @@ test('a closed restore gate denies cached auth and mail while an admitted origin
  synthetic=async request=>{if(new URL(request.url).pathname==='/api/bookings'){entered();await held;}return bookingSource(request);};
  const reading=call(a(),'get_class_sessions',{startDate:'2026-10-25',endDate:'2026-10-25'},bearer);await arrived;
  const closed=await worker.dispatchFetch(origin+'/__fixture/recovery/close');expect(closed.status).toBe(200);expect((await closed.json() as {leases:number}).leases).toBeGreaterThan(0);
- expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()}})).status).toBe(503);
+ expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()},redirect:'manual'})).status).toBe(503);
  expect((await post('/api/auth/request-password-reset',{email:'participant@example.invalid',redirectTo:origin+'/reset-password'})).status).toBe(503);
  expect((await worker.dispatchFetch(origin+'/__fixture/recovery/seal')).status).toBe(409);
  release();await reading;
@@ -182,8 +182,8 @@ test('deletion fences held preflight immediately while original possible sends f
  const executing=call(a(),'execute_booking_creation',{actionReference:prepared.actionReference,confirmed:true},bearer);await arrived;
  const deleting=post('/api/portal/account/delete',{confirmed:true},a());
  // Wait for the public denial rather than observing internal rows.
- let denied=0;for(let n=0;n<30;n++){denied=(await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()}})).status;if(denied===401)break;await new Promise(r=>setTimeout(r,5));}
- expect(denied).toBe(401);release();expect((await executing).isError).toBe(true);expect((await deleting).status).toBe(204);expect(writes).toEqual([]);
+ let denied=0;for(let n=0;n<30;n++){denied=(await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()},redirect:'manual'})).status;if(denied===303)break;await new Promise(r=>setTimeout(r,5));}
+ expect(denied).toBe(303);release();expect((await executing).isError).toBe(true);expect((await deleting).status).toBe(204);expect(writes).toEqual([]);
 });
 
 test('a deletion cleanup interruption preserves independent denial for cached sessions, tokens and both login methods',async()=>{
@@ -193,7 +193,7 @@ test('a deletion cleanup interruption preserves independent denial for cached se
  const deletion=await post('/api/portal/account/delete',{confirmed:true},a());expect(deletion.status).toBe(503);
  expect(await deletion.json()).toEqual({message:'Deletion is recorded and access is blocked. Active-data cleanup needs operator maintenance.'});
  expect((await worker.dispatchFetch(origin+'/api/auth/get-session',{headers:{cookie:a()}})).status).toBe(403);
- expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()}})).status).toBe(401);
+ expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()},redirect:'manual'})).status).toBe(303);
  await expect(call(a(),'get_account_context',{},bearer)).rejects.toThrow();
  expect((await post('/api/auth/sign-in/email',{email:'participant@example.invalid',password:'synthetic-portal-password'})).ok).toBe(false);
 });
@@ -213,7 +213,8 @@ test('the Account page deletes after its checkbox confirmation and shows the sig
  expect(deleted.status).toBe(200);
  const result=await deleted.text();
  expect(result).toContain('Your account has been deleted');expect(result).not.toContain('class="tabs"');
- expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()}})).status).toBe(401);
+ // The ended session goes to Sign in and back to Account.
+ expect((await worker.dispatchFetch(origin+'/account',{redirect:'manual',headers:{cookie:a()}})).headers.get('location')).toBe('/sign-in?next=%2Faccount&expired=1');
  expect((await post('/api/auth/sign-in/email',{email:'participant@example.invalid',password:'synthetic-portal-password'})).ok).toBe(false);
 });
 
@@ -223,7 +224,8 @@ test('an interrupted cleanup after the Account form answers 503 with a page that
  expect(deletion.status).toBe(503);expect(deletion.headers.get('content-type')).toBe('text/html; charset=utf-8');
  const html=await deletion.text();
  expect(html).toContain('Your account is being deleted');expect(html).toContain('You no longer have access.');expect(html).not.toContain('class="tabs"');
- expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()}})).status).toBe(401);
+ // The ended session goes to Sign in and back to Account.
+ expect((await worker.dispatchFetch(origin+'/account',{redirect:'manual',headers:{cookie:a()}})).headers.get('location')).toBe('/sign-in?next=%2Faccount&expired=1');
 });
 
 async function backupFixture(){
@@ -238,8 +240,11 @@ async function restoreFixture(snapshot:Awaited<ReturnType<typeof backupFixture>>
  await db.batch(statements);
 }
 async function freshB(email='other@example.invalid'){
+ const resets=()=>mail.filter(m=>m.to[0]===email&&/reset-password/.test(m.text)).length;const before=resets();
  const reset=await post('/api/auth/request-password-reset',{email,redirectTo:origin+'/reset-password'});expect(reset.status).toBe(200);
- const recovery=new URL(mail.findLast(m=>m.to[0]===email)!.text.match(/http[^\s]+/)![0]!);
+ // The recovery email is sent after the answer.
+ await expect.poll(resets).toBe(before+1);
+ const recovery=new URL(mail.findLast(m=>m.to[0]===email&&/reset-password/.test(m.text))!.text.match(/http[^\s]+/)![0]!);
  // The plain-text link of a portal recovery is the reset page with its token.
  expect(recovery.pathname).toBe('/reset-password');
  expect((await post('/api/auth/reset-password',{token:recovery.searchParams.get('token'),newPassword:'synthetic-new-portal-password'})).status).toBe(200);
@@ -271,7 +276,7 @@ async function applyNativeRecoveryPlan(clockOffset=0,afterCleanup?:()=>Promise<v
  // Same shape the native REST query API accepts. No cross-request transaction is assumed.
  for(const [n,statement] of plan.authDatabaseStatements.entries()){
    await db.prepare(statement.sql).bind(...statement.params).run();
-   if(n===3){expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:b()}})).status).toBe(503);expect((await worker.dispatchFetch(origin+'/__fixture/recovery/open')).status).toBe(409);}
+   if(n===3){expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:b()},redirect:'manual'})).status).toBe(503);expect((await worker.dispatchFetch(origin+'/__fixture/recovery/open')).status).toBe(409);}
  }
  expect((await worker.dispatchFetch(origin+'/__fixture/recovery/open')).status).toBe(409);
  await afterCleanup?.();
@@ -287,10 +292,10 @@ test('controlled rollback cannot revive deleted identities or old grants and ret
  expect((await worker.dispatchFetch(origin+'/__fixture/recovery/seal')).status).toBe(200);
  expect((await post('/__fixture/recovery/authorize',{bookmark:'synthetic-pre-deletion',targetAt:Date.now()-60000})).status).toBe(200);
  await restoreFixture(snapshot);
- expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()}})).status).toBe(503);
+ expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()},redirect:'manual'})).status).toBe(503);
  await applyNativeRecoveryPlan();
  expect((await worker.dispatchFetch(origin+'/__fixture/recovery/open')).status).toBe(200);
- expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()}})).status).toBe(401);
+ expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()},redirect:'manual'})).status).toBe(303);
  await expect(call(a(),'get_account_context',{},oldA)).rejects.toThrow();await expect(call(b(),'get_account_context',{},oldB)).rejects.toThrow();
  expect((await post('/api/auth/sign-in/email',{email:'other@example.invalid',password:'synthetic-portal-password'})).ok).toBe(false);
  const refresh=await worker.dispatchFetch(origin+'/api/auth/oauth2/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',client_id:'fixture-client',refresh_token:refreshes.get(oldB)!,resource:origin+'/mcp'}).toString()});expect(refresh.status).toBe(400);
@@ -313,8 +318,8 @@ test('a possibly sent write reconciles on its original account during deletion a
  synthetic=async request=>{const url=new URL(request.url);if(url.pathname==='/api/book'){const result=bookingSource(request);entered();await held;return result;}return bookingSource(request);};
  const execution=call(a(),'execute_booking_creation',{actionReference:prepared.actionReference,confirmed:true},bearer);await arrived;
  const deleting=post('/api/portal/account/delete',{confirmed:true},a());let denied=0;
- for(let n=0;n<30;n++){denied=(await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()}})).status;if(denied===401)break;await new Promise(r=>setTimeout(r,5));}
- expect(denied).toBe(401);release();expect((await execution).structuredContent).toMatchObject({status:'confirmed',gym:{name:'A gym'}});
+ for(let n=0;n<30;n++){denied=(await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()},redirect:'manual'})).status;if(denied===303)break;await new Promise(r=>setTimeout(r,5));}
+ expect(denied).toBe(303);release();expect((await execution).structuredContent).toMatchObject({status:'confirmed',gym:{name:'A gym'}});
  expect((await deleting).status).toBe(204);expect(writes).toEqual(['amhrdrauth=synthetic-a']);
  await worker.dispose();await start();await expect(call(a(),'get_account_context',{},bearer)).rejects.toThrow();expect(writes).toHaveLength(1);
 });
@@ -343,7 +348,7 @@ test('a missing independent latest head fails closed across portal, authenticati
  // Actual synthetic authority loss, never an internal authorization replacement.
  await authority.exec('DELETE FROM recovery_head');
  expect((await worker.dispatchFetch(origin+'/sign-in')).status).toBe(503);
- expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()}})).status).toBe(503);
+ expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()},redirect:'manual'})).status).toBe(503);
  expect((await post('/api/auth/sign-in/email',{email:'participant@example.invalid',password:'synthetic-portal-password'})).status).toBe(503);
  expect((await post('/api/auth/request-password-reset',{email:'participant@example.invalid',redirectTo:origin+'/reset-password'})).status).toBe(503);
  await expect(call(a(),'get_account_context',{},bearer)).rejects.toThrow();
@@ -396,7 +401,7 @@ test('after a restoration the recovery marker is no password: Account offers no 
  expect((await worker.dispatchFetch(origin+'/account/unlink-google',{redirect:'manual',headers:{cookie:google.cookie}})).headers.get('location')).toBe('/account');
  expect((await post('/api/auth/unlink-account',{accountId:'synthetic-google'},google.cookie)).status).toBe(403);
  expect(Boolean((await googleSignIn()).session)).toBe(true);
- const before=mail.length;expect((await post('/api/auth/request-password-reset',{email:'participant@example.invalid',redirectTo:origin+'/reset-password'})).status).toBe(200);expect(mail).toHaveLength(before+1);
+ const before=mail.length;expect((await post('/api/auth/request-password-reset',{email:'participant@example.invalid',redirectTo:origin+'/reset-password'})).status).toBe(200);await expect.poll(()=>mail.length).toBe(before+1);
 });
 
 test('scheduled tombstone purge removes abandoned dirty-restored payload without reopening or replaying',async()=>{
@@ -404,7 +409,7 @@ test('scheduled tombstone purge removes abandoned dirty-restored payload without
  expect((await worker.dispatchFetch(origin+'/__fixture/recovery/close')).status).toBe(200);expect((await worker.dispatchFetch(origin+'/__fixture/recovery/seal')).status).toBe(200);
  expect((await post('/__fixture/recovery/authorize',{bookmark:'synthetic-abandoned-dirty',targetAt:Date.now()-60000})).status).toBe(200);await restoreFixture(snapshot);
  const scheduled=await worker.dispatchFetch(origin+'/__fixture/scheduled');expect(scheduled.status).toBe(200);
- expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:b()}})).status).toBe(503);
+ expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:b()},redirect:'manual'})).status).toBe(503);
  const health=await worker.dispatchFetch(origin+'/__fixture/watchdog-status');expect(await health.json()).toMatchObject({status:'ok',remainingDeletedIdentities:0});
  expect((await worker.dispatchFetch(origin+'/__fixture/recovery/open')).status).toBe(409);expect(writes).toEqual([]);
  // A later native rollback must be purged again even after a prior successful tick.
@@ -417,7 +422,7 @@ test('scheduled cleanup retries real database failure while preserving access de
  expect((await post('/api/portal/account/delete',{confirmed:true},a())).status).toBe(503);
  expect((await worker.dispatchFetch(origin+'/__fixture/scheduled')).status).toBe(503);
  expect(await (await worker.dispatchFetch(origin+'/__fixture/watchdog-status')).json()).toMatchObject({status:'failed',remainingDeletedIdentities:1});
- expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()}})).status).toBe(401);
+ expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()},redirect:'manual'})).status).toBe(303);
  await db.exec('DROP TRIGGER synthetic_cleanup_fault');expect((await worker.dispatchFetch(origin+'/__fixture/scheduled')).status).toBe(200);
  expect(await (await worker.dispatchFetch(origin+'/__fixture/watchdog-status')).json()).toMatchObject({status:'ok',remainingDeletedIdentities:0});
 });
@@ -473,7 +478,7 @@ test('a Google unlink and explicit relink does not permit the earlier associatio
  expect((await post('/api/auth/unlink-account',{accountId:'synthetic-google'},a())).status).toBe(200);
  expect((await googleSignIn('participant@example.invalid','synthetic-google-subject',a())).response.headers.get('location')).toBe(origin+'/account');
  await rollback(snapshot);expect(Boolean((await googleSignIn()).session)).toBe(false);
- const current=await freshB('participant@example.invalid');const html=await worker.dispatchFetch(origin+'/account',{headers:{cookie:current}}).then(r=>r.text());
+ const current=await freshB('participant@example.invalid');const html=await worker.dispatchFetch(origin+'/account',{headers:{cookie:current},redirect:'manual'}).then(r=>r.text());
  expect(html).toContain('action="/portal/link-google"');expect(html).not.toContain('href="/account/unlink-google"');
 });
 
@@ -581,7 +586,7 @@ test('scheduled main failure retains independent deferred no-op and cleanup deni
  expect((await post('/api/portal/account/delete',{confirmed:true},a())).status).toBe(503);
  expect((await scheduledTelemetry()).status).toBe(503);const events=await maintenanceBatch();
  expect(events.map(e=>[e.context.outcome,e.context.code])).toEqual([['technical_failure','MAINTENANCE_MAIN_FAILED'],['success',undefined]]);
- expect(JSON.stringify(events)).not.toContain('private failure canary');expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()}})).status).toBe(401);
+ expect(JSON.stringify(events)).not.toContain('private failure canary');expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()},redirect:'manual'})).status).toBe(303);
 });
 test('scheduled overdue remains technical failure after a later successful no-op purge',async()=>{
  await restoredDeletedFixture();await worker.dispatchFetch(origin+'/__fixture/clock',{headers:{'x-fixture-ms':String(24*86400000)}});

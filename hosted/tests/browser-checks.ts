@@ -59,6 +59,9 @@ export function lowContrast(page: Page) {
 /** Tabs through the page once: every focusable element reached, and whether focusing it changes its ring or outline. */
 export async function focusWalk(page: Page): Promise<{ key: string; indicator: boolean }[]> {
   const seen: { key: string; indicator: boolean }[] = [];
+  // The browser applies `autofocus` (a confirmation layer's) at its next rendering step, not at load:
+  // start from it, or the walk can begin on the page and meet the layer midway.
+  await page.waitForFunction(() => { const target = document.querySelector('[autofocus]'); return !target || document.activeElement === target; }, undefined, { timeout: 5000 });
   for (let step = 0; step < 300; step++) {
     await page.keyboard.press('Tab');
     const focused = await page.evaluate(() => {

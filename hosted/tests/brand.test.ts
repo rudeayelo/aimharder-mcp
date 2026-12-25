@@ -120,7 +120,8 @@ async function renderSurfaces(variant: string, brandModule?: string): Promise<Su
     ['/', true], ['/account', true], ['/connections', true], ['/connect-clients', true],
     ['/connect-clients/chatgpt', true], ['/connect-clients/hermes', true]] as const) {
     const response = await fetch(origin + path, signedIn ? { headers: { cookie } } : {});
-    expect(response.status, path).toBe(200);
+    // An unknown invitation token is answered with «This invitation can’t be used».
+    expect(response.status, path).toBe(path.startsWith('/accept-invitation') ? 410 : 200);
     pages[`${path}${signedIn ? ' (signed in)' : ''}`] = await response.text();
   }
   // The one stylesheet every page links, served by Static Assets from the same build.
@@ -159,7 +160,8 @@ async function renderSurfaces(variant: string, brandModule?: string): Promise<Su
   expect((await post('/api/auth/sign-up/email', { email: 'invitee@example.invalid', password: 'synthetic-invitee-password', name: 'Synthetic Invitee',
     callbackURL: origin + '/verification-result' }, { 'x-portal-invitation': invitation })).status).toBe(200);
   expect((await post('/api/auth/request-password-reset', { email: 'participant@example.invalid', redirectTo: origin + '/reset-password' })).status).toBe(200);
-  expect(mail).toHaveLength(3);
+  // The recovery email is sent after the answer.
+  await expect.poll(() => mail.length).toBe(3);
   return { pages, stylesheet, server, resourceLabel, mail };
 }
 

@@ -68,7 +68,10 @@ test('each kind of page has its complete CSP, and pages where a password is type
   const kinds = [
     // [path, signed in, form-action, script it loads (copy.js or pending.js)]
     ['/sign-in', false, google, false],
-    ['/accept-invitation?token=synthetic', false, google, false],
+    // An unknown invitation shows why it cannot be used, with no Google form.
+    ['/accept-invitation?token=synthetic', false, self, false],
+    ['/resend-verification', false, self, false],
+    ['/google-result?error=ADMISSION_REQUIRED', false, self, false],
     ['/reset-password?token=synthetic', false, self, false],
     ['/recover', false, self, false],
     ['/verification-result', false, self, false],
@@ -92,10 +95,14 @@ test('each kind of page has its complete CSP, and pages where a password is type
     ['/admin/permissions', true, self, 'pending'],
   ] as const;
   await database.prepare("UPDATE portal_participant SET role='admin' WHERE userId='portal-fixture'").run();
+  // A current reset link, so `/reset-password` shows its password form (dates as Better Auth writes them).
+  const now = new Date().toISOString();
+  await database.prepare('INSERT INTO verification (id,identifier,value,expiresAt,createdAt,updatedAt) VALUES (?,?,?,?,?,?)')
+    .bind('synthetic-reset-page', 'reset-password:synthetic', 'portal-fixture', new Date(Date.now() + 3_600_000).toISOString(), now, now).run();
   try {
     for (const [path, signedIn, formAction, script] of kinds) {
       const response = await get(path, signedIn ? { cookie: session } : {});
-      expect(response.status, path).toBe(200);
+      expect(response.status, path).toBe(path.startsWith('/accept-invitation') ? 410 : path.startsWith('/google-result') ? 403 : 200);
       expect(response.headers.get('content-security-policy'), path).toBe(`default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self';${script ? " script-src 'self';" : ''} ${formAction} frame-ancestors 'none'; base-uri 'none'`);
       const html = await response.text();
       expect(html, path).not.toMatch(/<style|\sstyle=/);

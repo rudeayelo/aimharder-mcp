@@ -252,6 +252,7 @@ Use the terms in [CONTEXT.md](../CONTEXT.md), especially portal account, AimHard
 - [Invited hosted pilot](adr/2026-10-15-invited-hosted-mcp-pilot.md): audience, feature scope and role availability.
 - [Hosted identity and credential custody](adr/2026-10-15-hosted-identity-and-credential-custody.md): separate identities, credential custody, administration limits.
 - [Invited password admission](adr/2026-10-18-invited-password-admission.md) and [Google sign-in and explicit linking](adr/2026-10-18-google-sign-in-and-explicit-linking.md): sign-in, verification and linking.
+- [Access failure states and the way back to Sign in](adr/2026-12-25-access-failure-states-and-sign-in-return.md): one page per access failure, without revealing whether an account exists.
 - [Hosted MCP client authorization](adr/2026-10-18-hosted-mcp-client-authorization.md) and [self-service onboarding](adr/2026-10-28-self-service-invited-onboarding.md): OAuth/PKCE, consent, registration.
 - [Participant suspension](adr/2026-10-19-hosted-participant-suspension.md) and [independent deletion and controlled restoration](adr/2026-10-19-independent-deletion-and-controlled-restoration.md): administration and account lifecycle.
 - [Confirmation preferences](adr/2026-10-30-account-write-confirmation-preference.md) and [confirmed hosted action coordination](adr/2026-10-19-confirmed-hosted-action-coordination.md): what confirmations exist.

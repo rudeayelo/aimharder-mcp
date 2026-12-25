@@ -121,7 +121,8 @@ test('only administrators see the way in, and every administration page and form
     expect(denied.status, path).toBe(403);
     expect(text(await denied.text()), path).toContain('Administration Only administrators can open this page.');
     const signedOut = await get(path);
-    expect([signedOut.status, signedOut.headers.get('location')], path).toEqual([303, '/sign-in']);
+    // A signed-out reader goes to Sign in and comes back to the same page (#107).
+    expect([signedOut.status, signedOut.headers.get('location')], path).toEqual([303, `/sign-in?${new URLSearchParams({ next: path })}`]);
   }
   const forms: [string, Record<string, string>][] = [['/portal/invitations', { email: 'sneaky@example.invalid' }], [`/portal/invitations/${await invitationId('member@example.invalid')}/revoke`, {}],
     [`/portal/participants/${await userId('owner@example.invalid')}/suspend`, {}], ['/portal/permissions', { switches: 'user-publication user-deletion admin-publication admin-deletion', 'user-publication': 'on' }]];

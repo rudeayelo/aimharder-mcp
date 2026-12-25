@@ -19,10 +19,18 @@ function post(path: string, body: unknown, headers: Record<string, string> = {})
     body: JSON.stringify(body), redirect: 'manual',
   });
 }
+/** Waits until `count` messages with `subject` reached `email`: recovery and new verification links are sent after the answer. */
+async function delivered(email: string, subject: string, count = 1) {
+  await expect.poll(() => messages.filter(item => item.to === email && item.subject === subject).length).toBe(count);
+}
 function messageUrl(email: string, subject: string) {
   const message = messages.findLast(item => item.to === email && item.subject === subject);
   expect(message, `Expected synthetic ${subject} delivery`).toBeDefined();
   return message!.text.match(/http[^\s]+/)![0]!;
+}
+/** A verification link the server refused: the browser is sent to its page, never shown JSON. */
+function refused(response: { status: number; headers: { get(name: string): string | null } }) {
+  return response.status === 303 && /^\/verification-result\?error=(ADMISSION_REQUIRED|USER_NOT_FOUND)$/.test(response.headers.get('location') ?? '');
 }
 function cookies(response: { headers: { getSetCookie(): string[] } }) {
   return response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
@@ -65,7 +73,7 @@ let adminCookie = '';
 test('the invited owner verifies email before password sign-in, through maintained public auth routes', async () => {
   const page = await worker.dispatchFetch(origin + '/accept-invitation?token=synthetic-owner-invitation');
   expect(page.status).toBe(200);
-  expect(await page.text()).toContain('Accept invitation');
+  expect(await page.text()).toContain('Accept your invitation');
   const signup = await post('/api/auth/sign-up/email', {
     email: 'owner@example.invalid', password, name: 'Synthetic Owner', role: 'admin', emailVerified: true,
     callbackURL: origin + '/verification-result',
@@ -133,9 +141,11 @@ test('recovery preserves the admitted identity, revokes old sessions and cannot 
   const oldCookie = cookies(oldSignIn);
   const identity = await oldSignIn.json() as { user: { id: string } };
   expect((await post('/api/auth/request-password-reset', { email: 'member@example.invalid', redirectTo: origin + '/reset-password' })).status).toBe(200);
+  // Recovery email is sent after the answer.
+  await delivered('member@example.invalid', `Reset your ${brand.name} password`);
   const resetUrl = new URL(messageUrl('member@example.invalid', `Reset your ${brand.name} password`));
   const resetPage = await worker.dispatchFetch(resetUrl);
-  expect(await resetPage.text()).toContain('Reset portal password');
+  expect(await resetPage.text()).toContain('Set a new portal password');
   const resetToken = resetUrl.searchParams.get('token')!;
   const reset = await post('/api/auth/reset-password', { token: resetToken, newPassword: 'synthetic-new-password' });
   expect(reset.status).toBe(200);
@@ -153,7 +163,7 @@ test('revoking a pending invitation blocks its verification; a new invitation cr
   expect((await signup('reinvited@example.invalid', first.token)).status).toBe(200);
   const oldVerification = messageUrl('reinvited@example.invalid', `Verify your email for ${brand.name}`);
   expect((await post(`/api/portal/invitations/${first.id}/revoke`, {}, { cookie: adminCookie })).status).toBe(200);
-  expect((await worker.dispatchFetch(oldVerification, { redirect: 'manual' })).status).toBe(403);
+  expect(refused(await worker.dispatchFetch(oldVerification, { redirect: 'manual' }))).toBe(true);
   const second = await issueInvitation('reinvited@example.invalid');
   const freshSignup = await post('/api/auth/sign-up/email', {
     email: 'reinvited@example.invalid', name: 'Reinvited Participant', password: 'synthetic-reinvited-password',
@@ -162,7 +172,7 @@ test('revoking a pending invitation blocks its verification; a new invitation cr
   expect(freshSignup.status).toBe(200);
   const newVerification = messageUrl('reinvited@example.invalid', `Verify your email for ${brand.name}`);
   expect(newVerification !== oldVerification).toBe(true);
-  expect((await worker.dispatchFetch(oldVerification, { redirect: 'manual' })).status).toBe(403);
+  expect(refused(await worker.dispatchFetch(oldVerification, { redirect: 'manual' }))).toBe(true);
   expect((await worker.dispatchFetch(newVerification, { redirect: 'manual' })).status).toBe(302);
   expect((await post('/api/auth/sign-in/email', { email: 'reinvited@example.invalid', password })).status).toBe(401);
   expect((await post('/api/auth/sign-in/email', { email: 'reinvited@example.invalid', password: 'synthetic-reinvited-password' })).status).toBe(200);
@@ -183,10 +193,10 @@ test('expired invitations fail both admission stages while already admitted user
   expect((await signup('expires-accepted@example.invalid', 'synthetic-accepted-expiry')).status).toBe(200);
   expect((await worker.dispatchFetch(messageUrl('expires-accepted@example.invalid', `Verify your email for ${brand.name}`), { redirect: 'manual' })).status).toBe(302);
   await new Promise(resolve => setTimeout(resolve, 1050));
-  expect((await worker.dispatchFetch(messageUrl('expires-pending@example.invalid', `Verify your email for ${brand.name}`), { redirect: 'manual' })).status).toBe(403);
+  expect(refused(await worker.dispatchFetch(messageUrl('expires-pending@example.invalid', `Verify your email for ${brand.name}`), { redirect: 'manual' }))).toBe(true);
   const recovery = await post('/api/auth/request-password-reset', { email: 'expires-accepted@example.invalid', redirectTo: origin + '/reset-password' });
   expect(recovery.status).toBe(200);
-  expect(Boolean(messageUrl('expires-accepted@example.invalid', `Reset your ${brand.name} password`))).toBe(true);
+  await delivered('expires-accepted@example.invalid', `Reset your ${brand.name} password`);
 });
 
 test('verification and revoke races have one durable outcome, including simultaneous verification retries', async () => {
@@ -200,7 +210,7 @@ test('verification and revoke races have one durable outcome, including simultan
   ]);
   const signIn = await post('/api/auth/sign-in/email', { email, password });
   if (revoke.status === 200) {
-    expect(verification.status).toBe(403);
+    expect(refused(verification)).toBe(true);
     expect(signIn.status).toBe(403);
   } else {
     expect(revoke.status).toBe(409);
@@ -235,6 +245,7 @@ test('each email is sent as HTML and plain text in the portal language of whoeve
   expect(verification.subject).toBe(`Verifica tu correo para ${brand.name}`);
   expect((await worker.dispatchFetch(verification.text.match(/http\S+/)![0]!, { redirect: 'manual' })).status).toBe(302);
   expect((await form('/portal/recovery', { email: 'languages@example.invalid' }, { cookie: 'portal_lang=es' })).status).toBe(200);
+  await delivered('languages@example.invalid', `Restablece tu contraseña de ${brand.name}`);
   const recovery = messages.findLast(item => item.to === 'languages@example.invalid')!;
   expect(recovery.subject).toBe(`Restablece tu contraseña de ${brand.name}`);
 
@@ -283,12 +294,15 @@ test('the recovery email shows the portal page link, which completes a reset onc
   expect((await worker.dispatchFetch(messageUrl(email, `Verify your email for ${brand.name}`), { redirect: 'manual' })).status).toBe(302);
   const subject = `Reset your ${brand.name} password`;
   const recover = async () => {
+    const before = messages.filter(item => item.to === email && item.subject === subject).length;
     expect((await form('/portal/recovery', { email })).status).toBe(200);
+    await delivered(email, subject, before + 1);
     return messages.findLast(item => item.to === email && item.subject === subject)!;
   };
   const resetWith = async (link: string, newPassword: string) => {
     const page = await worker.dispatchFetch(link);
-    expect(page.status).toBe(200);
+    // A used or expired link already says so on arrival.
+    if (page.status !== 200) return page;
     return form('/portal/reset-password', { token: new URL(link).searchParams.get('token')!, password: newPassword });
   };
   // Portal recovery: the fallback and the plain text show /reset-password?token=…; the button keeps the library's link.
@@ -309,7 +323,9 @@ test('the recovery email shows the portal page link, which completes a reset onc
   expect((await resetWith(expired, 'synthetic-expired-password')).status).toBeGreaterThanOrEqual(400);
   expect((await post('/api/auth/sign-in/email', { email, password: 'synthetic-short-link-password' })).status).toBe(200);
   // Any other callback keeps the library's link everywhere.
+  const sentBefore = messages.filter(item => item.to === email && item.subject === subject).length;
   expect((await post('/api/auth/request-password-reset', { email, redirectTo: `${origin}/sign-in` })).status).toBe(200);
+  await delivered(email, subject, sentBefore + 1);
   const other = messages.findLast(item => item.to === email && item.subject === subject)!;
   expect(other.text.match(/http\S+/)![0]!).toMatch(new RegExp(`^${origin}/api/auth/reset-password/[^?]+\\?callbackURL=${encodeURIComponent(`${origin}/sign-in`)}$`));
 });
@@ -336,6 +352,7 @@ test('invitation and verification delivery failures report unavailable while rec
   } finally { mailFails = false; }
   const resend = await post('/api/auth/send-verification-email', { email: 'mail-retry@example.invalid', callbackURL: origin + '/verification-result' });
   expect(resend.status).toBe(200);
+  await delivered('mail-retry@example.invalid', `Verify your email for ${brand.name}`);
   expect((await worker.dispatchFetch(messageUrl('mail-retry@example.invalid', `Verify your email for ${brand.name}`), { redirect: 'manual' })).status).toBe(302);
   const list = await worker.dispatchFetch(origin + '/api/portal/invitations', { headers: { cookie: adminCookie } });
   const data = await list.json() as { invitations: { email: string; status: string }[] };
@@ -436,7 +453,8 @@ test('configured recovery sender failure gives indistinguishable native and HTML
         method: 'POST', headers: { origin, 'content-type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ email }).toString(),
       });
-      formOutcomes.push({ status: form.status, body: await form.text() });
+      // The page repeats the typed address, and nothing else differs.
+      formOutcomes.push({ status: form.status, body: (await form.text()).replaceAll(email, 'EMAIL') });
     }
     for (const outcome of nativeOutcomes) {
       expect(outcome.status).toBe(200);
@@ -445,8 +463,8 @@ test('configured recovery sender failure gives indistinguishable native and HTML
     for (const outcome of formOutcomes) {
       expect(outcome.status).toBe(200);
       expect(outcome).toEqual(formOutcomes[1]);
-      expect(outcome.body).toContain('If no message arrives');
-      expect(outcome.body).not.toContain('will arrive');
+      expect(outcome.body).toContain('If an account with a portal password uses EMAIL, we sent a reset link.');
+      expect(outcome.body).toContain('Nothing arrived? Write to');
     }
     expect(failedMailRecipients.slice(failedAttemptsBefore)).toEqual(['owner@example.invalid', 'owner@example.invalid']);
   } finally { mailFails = false; }

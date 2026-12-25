@@ -22,6 +22,7 @@ import { actionRow, button, mark, pageTitle, settingsGroup, textRows } from './u
 import { page, readBy, somethingWentWrong } from './ui/shell.js';
 import { preferencesOf } from './ui/preferences.js';
 import { portalDate } from './ui/i18n.js';
+import { consentSignIn } from './portal.js';
 
 /** The pages that answer without a session: an authorization request can end before sign-in. */
 const unavailablePath = '/consent/unavailable';
@@ -156,8 +157,7 @@ export async function handleConnections(request: Request, env: HostedEnvironment
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session && path === '/portal/oauth/consent' && request.method === 'POST') {
     // A decision after the session ended: sign in again with the app's signed request, which leads back to consent.
-    const oauthQuery = String((await request.formData()).get('oauth_query') ?? '');
-    return seeOther(new URLSearchParams(oauthQuery).has('client_id') ? `/sign-in?${oauthQuery}` : '/sign-in');
+    return consentSignIn(String((await request.formData()).get('oauth_query') ?? ''));
   }
   if (!session) return Response.json({ error: 'Sign in to the portal.' }, { status: 401 });
   const actor = await participant(env, session.user.id);
