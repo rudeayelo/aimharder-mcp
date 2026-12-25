@@ -470,3 +470,24 @@ test('RFT missing elapsed time stays draft through the hosted MCP until explicit
    expect(publicationWrites).toBe(1);
   } finally { expect((await post('/api/portal/aimharder/settings',{defaultGym:'shared-gym',gymTimeZones:{'shared-gym':'Europe/Madrid'},requirePublicationConfirmation:true},a())).status).toBe(200); }
  });
+
+test('without a stored zone a publication runs and is recovered after restart under the assumed Madrid zone; a zone change after preparation never runs it',async()=>{
+ const save=async(gymTimeZones?:Record<string,string>)=>expect((await post('/api/portal/aimharder/settings',{defaultGym:'shared-gym',...(gymTimeZones?{gymTimeZones}:{})},a())).status).toBe(200);
+ const madrid={id:'shared-gym',timeZone:'Europe/Madrid',timeZoneStatus:'assumed'};
+ try {
+  await save({});resetPublication();
+  const prepared=await preparePublication();
+  expect(prepared.structuredContent).toMatchObject({status:'ready',gym:madrid,writeConfirmationRequired:true});
+  const reference=prepared.structuredContent!.actionReference as string;
+  expect((await executePublication(reference)).structuredContent).toMatchObject({status:'confirmed',observedEntry:'matched'});
+  await worker.dispose();await start();
+  expect((await executePublication(reference)).structuredContent).toMatchObject({status:'confirmed',observedEntry:'matched',sourceProvenance:{status:'verified'}});
+  expect(publicationWrites).toBe(1);
+  resetPublication();
+  const stale=await preparePublication();
+  expect(stale.structuredContent?.status).toBe('ready');
+  await save({'shared-gym':'Europe/Madrid'});
+  const refused=await executePublication(stale.structuredContent!.actionReference as string);
+  expect(refused.isError).toBe(true);expect(JSON.stringify(refused)).toContain('ACTIVITY_REFERENCE_INVALID');expect(publicationWrites).toBe(0);
+ } finally { await save({'shared-gym':'Europe/Madrid'}); }
+});

@@ -177,7 +177,7 @@ export function verifyCopySource(body: unknown, publisher: number, boxId: number
 }
 
 export type PublicationPreview = {
-  gym: { id: string; name: string; timeZone: string; timeZoneStatus: 'user-confirmed' };
+  gym: { id: string; name: string; timeZone: string; timeZoneStatus: 'assumed' | 'user-confirmed' };
   source: { sourceActivityId: number; className: string; intendedDate: string; titles: string[] };
   activityDate: string; variantLabel: string | null; audience: PublicationAudience;
   prescription: { blocks: Workout['blocks']; exercises: Workout['exercises'] };

@@ -44,6 +44,10 @@ function configuration(value: z.infer<typeof input>): Configuration {
     AIMHARDER_REQUIRE_PUBLICATION_CONFIRMATION: value.requirePublicationConfirmation === undefined ? undefined : String(value.requirePublicationConfirmation),
     AIMHARDER_DEFAULT_GYM: value.defaultGym, AIMHARDER_GYM_TIME_ZONES: JSON.stringify(value.gymTimeZones ?? {}) });
 }
+/** The service selects Europe/Madrid for gyms without a stored zone. Applied on every build, never stored. */
+function hostedClient(config: Configuration, identity?: number) {
+  return new AimHarderClient({ ...config, serviceSelectedTimeZone: true }, identity);
+}
 export class AccountConnection {
   #queue: Promise<void> = Promise.resolve();
   #recoveryEpoch:number|undefined;
@@ -96,7 +100,7 @@ export class AccountConnection {
           config.requireBookingConfirmation = parsed.data.requireBookingConfirmation ?? previous.requireBookingConfirmation ?? true;
           config.requirePublicationConfirmation = parsed.data.requirePublicationConfirmation ?? previous.requirePublicationConfirmation ?? true;
         }
-        const candidate = new AimHarderClient(config);
+        const candidate = hostedClient(config);
         const verified = await candidate.verifyConnection();
         const ids = new Set(verified.gyms.map(gym => gym.id));
         if (Object.keys(config.gymTimeZones).some(id => !ids.has(id)) || config.defaultGym && !ids.has(config.defaultGym)) return Response.json({ status: 'invalid-settings', gyms: verified.gyms }, { status: 400 });
@@ -122,13 +126,13 @@ export class AccountConnection {
       const payload = await decryptConnection(this.env, row);
       if (!this.#client || this.#client.revision !== row.revision || this.#client.envelope !== row.envelope) {
         this.#actions.discardPreparations();
-        this.#client = { revision: row.revision, envelope: row.envelope, client: new AimHarderClient(payload.configuration, payload.identity) };
+        this.#client = { revision: row.revision, envelope: row.envelope, client: hostedClient(payload.configuration, payload.identity) };
       }
       if (operation.kind === 'password') {
         const parsed = z.object({password:z.string().min(1).max(4096)}).strict().safeParse(operation.input);
         if (!parsed.success) return Response.json({status:'invalid-settings'},{status:400});
         const config = {...payload.configuration,password:parsed.data.password};
-        const candidate = new AimHarderClient(config,payload.identity);
+        const candidate = hostedClient(config,payload.identity);
         await candidate.verifyConnection();
         const context = await candidate.getAccountContext();
         const revision = crypto.randomUUID();
@@ -140,14 +144,16 @@ export class AccountConnection {
         return Response.json({status:'connected',...context});
       }
       if (operation.kind === 'settings') {
-        const settings = z.object({ defaultGym: z.string().optional(), gymTimeZones: z.record(z.string(), z.string()), requireBookingConfirmation: z.boolean().optional(), requirePublicationConfirmation: z.boolean().optional() }).strict().safeParse(operation.input);
+        const settings = z.object({ defaultGym: z.string().optional(), gymTimeZones: z.record(z.string(), z.string()).optional(), requireBookingConfirmation: z.boolean().optional(), requirePublicationConfirmation: z.boolean().optional() }).strict().safeParse(operation.input);
         if (!settings.success) return Response.json({ status: 'invalid-settings' }, { status: 400 });
-        const config = configuration({ username: payload.configuration.username, password: payload.configuration.password, ...settings.data, requireBookingConfirmation: settings.data.requireBookingConfirmation ?? payload.configuration.requireBookingConfirmation ?? true, requirePublicationConfirmation: settings.data.requirePublicationConfirmation ?? payload.configuration.requirePublicationConfirmation ?? true });
+        // Absent zones keep the stored ones; only an explicit object, possibly empty, replaces them.
+        const submittedZones = settings.data.gymTimeZones;
+        const config = configuration({ username: payload.configuration.username, password: payload.configuration.password, ...settings.data, gymTimeZones: submittedZones ?? payload.configuration.gymTimeZones, requireBookingConfirmation: settings.data.requireBookingConfirmation ?? payload.configuration.requireBookingConfirmation ?? true, requirePublicationConfirmation: settings.data.requirePublicationConfirmation ?? payload.configuration.requirePublicationConfirmation ?? true });
         const verified = await this.#client.client.verifyConnection();
         const ids = new Set(verified.gyms.map(gym => gym.id));
-        if ((config.defaultGym && !ids.has(config.defaultGym)) || Object.keys(config.gymTimeZones).some(id => !ids.has(id))) return Response.json({ status: 'invalid-settings' }, { status: 400 });
+        if ((config.defaultGym && !ids.has(config.defaultGym)) || (submittedZones && Object.keys(config.gymTimeZones).some(id => !ids.has(id)))) return Response.json({ status: 'invalid-settings' }, { status: 400 });
         if (ids.size > 1 && !config.defaultGym) return Response.json({ status: 'default-gym-required', gyms: verified.gyms, writeConfirmationPolicy: { bookingCreation: config.requireBookingConfirmation !== false, activityPublication: config.requirePublicationConfirmation !== false } }, { status: 422 });
-        const candidate = new AimHarderClient(config, payload.identity);
+        const candidate = hostedClient(config, payload.identity);
         const context = await candidate.getAccountContext();
         const revision = crypto.randomUUID();
         const envelope = await encryptConnection(this.env, subject, revision, { configuration: config, identity: payload.identity });

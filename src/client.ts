@@ -68,10 +68,10 @@ function isFatalPersonalRead(error: unknown) {
 
 export interface BookingCreationDispatch { identity: number; boxId: number; sourceId: number; preview: BookingCreationPreview; outcome?: {denied:boolean;writeIssue:boolean}; }
 export interface ActivityPublicationDispatch { identity:number; boxId:number; preview:PublicationPreview; query:PublicationQuery; sourceIntentDigest:string; formDigest:string; outcome?:ReturnType<typeof publicationResponse>; }
-export interface ActivityPublicationRecovery { identity:number; boxId:number; gymId:string; timeZone:string; gymNameDigest:string; sourceDigest:string; activityDate:string; audience:PublicationAudience; query:PublicationQuery; sourceIntentDigest:string; formDigest:string; outcome?:ReturnType<typeof publicationResponse>; }
+export interface ActivityPublicationRecovery { identity:number; boxId:number; gymId:string; timeZone:string; timeZoneStatus?:Gym['timeZoneStatus']; gymNameDigest:string; sourceDigest:string; activityDate:string; audience:PublicationAudience; query:PublicationQuery; sourceIntentDigest:string; formDigest:string; outcome?:ReturnType<typeof publicationResponse>; }
 /** A bounded original intent, not a copy of source prescriptions or RM suggestions. */
 export function publicationRecoveryFacts(facts:ActivityPublicationDispatch):ActivityPublicationRecovery {
-  return {identity:facts.identity,boxId:facts.boxId,gymId:facts.preview.gym.id,timeZone:facts.preview.gym.timeZone,
+  return {identity:facts.identity,boxId:facts.boxId,gymId:facts.preview.gym.id,timeZone:facts.preview.gym.timeZone,timeZoneStatus:facts.preview.gym.timeZoneStatus,
     gymNameDigest:createHash('sha256').update(facts.preview.gym.name).digest('hex'),sourceDigest:createHash('sha256').update(JSON.stringify(facts.preview.source)).digest('hex'),
     activityDate:facts.preview.activityDate,audience:facts.preview.audience,query:facts.query,sourceIntentDigest:facts.sourceIntentDigest,formDigest:facts.formDigest,...(facts.outcome?{outcome:facts.outcome}:{})};
 }
@@ -96,6 +96,16 @@ export class AimHarderClient {
   #activityDeletionPreparations = new ActivityDeletionPreparationStore();
 
   constructor(private readonly configuration: Configuration, private expectedAccountId?: number) {}
+
+  /** A zone an action may be prepared under: an override, or the assumed default when the service selected it. */
+  #actionZone(gym: Gym): gym is Gym & { timeZone: string } {
+    return gym.timeZone !== null && (gym.timeZoneStatus === 'user-confirmed' || this.configuration.serviceSelectedTimeZone === true);
+  }
+
+  /** An action runs only under the zone and provenance it was prepared under. */
+  #sameActionZone(gym: Gym, prepared: { timeZone: string; timeZoneStatus: Gym['timeZoneStatus'] }): gym is Gym & { timeZone: string } {
+    return this.#actionZone(gym) && gym.timeZone === prepared.timeZone && gym.timeZoneStatus === prepared.timeZoneStatus;
+  }
 
   #requireWriteConfirmation(marker: true | undefined, required = true) {
     if (required && marker !== true)
@@ -168,7 +178,7 @@ export class AimHarderClient {
     if (!parsed.success) return Promise.reject(new AimHarderError('INVALID_BOOKING_PREPARATION_QUERY'));
     const query = parsed.data;
     return this.#query(query.gymId, async (_gyms, { gym, boxId }) => {
-      if (gym.timeZoneStatus !== 'user-confirmed' || !gym.timeZone) throw new AimHarderError('CONFIRMED_GYM_TIME_ZONE_REQUIRED');
+      if (!this.#actionZone(gym)) throw new AimHarderError('CONFIRMED_GYM_TIME_ZONE_REQUIRED');
       if (boxId === undefined) throw new AimHarderError('INVALID_CLASS_RESPONSE');
       const body = await this.#request({ kind: 'classes', gymId: gym.id, boxId, date: query.date });
       const candidates = bookingCandidates(body, gym.id, query.date, gym.timeZone, query);
@@ -189,7 +199,7 @@ export class AimHarderClient {
       ];
       if (status !== 'ready') return { ...base, status, currentState: candidate.currentState, notices };
       const preview: BookingCreationPreview = {
-        action: 'create', gym: { ...gym, timeZone: gym.timeZone, timeZoneStatus: 'user-confirmed' },
+        action: 'create', gym: { ...gym },
         target: base.target, currentState: 'unbooked',
         notices,
       };
@@ -210,7 +220,7 @@ export class AimHarderClient {
       const { preview } = entry;
       const target = preview.target;
       const base = { action: 'create' as const, gym, target };
-      if (boxId !== entry.boxId || gym.timeZoneStatus !== 'user-confirmed' || gym.timeZone !== preview.gym.timeZone || gym.name !== preview.gym.name) {
+      if (boxId !== entry.boxId || !this.#sameActionZone(gym, preview.gym) || gym.name !== preview.gym.name) {
         return { ...base, status: 'stale' as const, observedState: 'unknown' as const, notices: ['Account, gym, or confirmed time zone changed. No booking request was sent.'] };
       }
       const before = bookingCandidates(await this.#request({ kind: 'classes', gymId: gym.id, boxId, date: target.date }), gym.id, target.date, gym.timeZone, target);
@@ -254,7 +264,7 @@ export class AimHarderClient {
   /** Trusted read-only recovery of an original dispatch; never reconstructs permission. */
   reconcileBookingCreation(facts: BookingCreationDispatch) {
     return this.#query(facts.preview.gym.id, async (_gyms,{gym,boxId},recover)=>{
-      if(this.#accountId!==facts.identity || boxId!==facts.boxId || gym.timeZone!==facts.preview.gym.timeZone || gym.timeZoneStatus!=='user-confirmed' || gym.name!==facts.preview.gym.name) throw new AimHarderError('IDENTITY_MISMATCH');
+      if(this.#accountId!==facts.identity || boxId!==facts.boxId || !this.#sameActionZone(gym,facts.preview.gym) || gym.name!==facts.preview.gym.name) throw new AimHarderError('IDENTITY_MISMATCH');
       return this.#reconcileBookingCreation(facts,undefined,facts.outcome?.writeIssue??true,recover,true);
     });
   }
@@ -302,7 +312,7 @@ export class AimHarderClient {
     if (!parsed.success) return Promise.reject(new AimHarderError('INVALID_CANCELLATION_PREPARATION_QUERY'));
     const query = parsed.data;
     return this.#query(query.gymId, async (_gyms, { gym, boxId }) => {
-      if (gym.timeZoneStatus !== 'user-confirmed' || !gym.timeZone) throw new AimHarderError('CONFIRMED_GYM_TIME_ZONE_REQUIRED');
+      if (!this.#actionZone(gym)) throw new AimHarderError('CONFIRMED_GYM_TIME_ZONE_REQUIRED');
       if (boxId === undefined) throw new AimHarderError('INVALID_CLASS_RESPONSE');
       // This account-scoped daily schedule supplies idres; upcoming IDs are not a verified join.
       const body = await this.#request({ kind: 'classes', gymId: gym.id, boxId, date: query.date });
@@ -324,7 +334,7 @@ export class AimHarderClient {
       ];
       if (status !== 'ready' || candidate.reservationId === null) return { ...base, status, currentState: candidate.currentState, notices };
       const preview: BookingCancellationPreview = {
-        action: 'cancel', gym: { ...gym, timeZone: gym.timeZone, timeZoneStatus: 'user-confirmed' },
+        action: 'cancel', gym: { ...gym },
         target: base.target, currentState: 'booked',
         credit: { possibleLoss: gym.id === 'noubarriscrosstraining'
           ? 'At 9NBC, cancellation fewer than 90 minutes before class loses a credit under the published terms; the actual credit effect is not verified for this request.'
@@ -361,7 +371,7 @@ export class AimHarderClient {
       const { preview } = entry;
       const target = preview.target;
       const base = { action: 'cancel' as const, gym, target, credit: preview.credit };
-      if (boxId !== entry.boxId || gym.timeZoneStatus !== 'user-confirmed' || gym.timeZone !== preview.gym.timeZone || gym.name !== preview.gym.name) {
+      if (boxId !== entry.boxId || !this.#sameActionZone(gym, preview.gym) || gym.name !== preview.gym.name) {
         return { ...base, status: 'stale' as const, observedState: 'unknown' as const,
           notices: ['Account, gym, or confirmed time zone changed. No cancellation request was sent.'] };
       }
@@ -395,7 +405,7 @@ export class AimHarderClient {
   /** Trusted read-only recovery; a recovered warning never restores execution permission. */
   reconcileBookingCancellation(facts: BookingCancellationDispatch) {
     return this.#query(facts.preview.gym.id,async(_gyms,{gym,boxId},recover)=>{
-      if(this.#accountId!==facts.identity||boxId!==facts.boxId||gym.timeZone!==facts.preview.gym.timeZone||gym.timeZoneStatus!=='user-confirmed'||gym.name!==facts.preview.gym.name)throw new AimHarderError('IDENTITY_MISMATCH');
+      if(this.#accountId!==facts.identity||boxId!==facts.boxId||!this.#sameActionZone(gym,facts.preview.gym)||gym.name!==facts.preview.gym.name)throw new AimHarderError('IDENTITY_MISMATCH');
       return this.#reconcileBookingCancellation(facts,recover,true);
     });
   }
@@ -621,7 +631,7 @@ export class AimHarderClient {
       const preview = stored.preview;
       const stale = (notice: string) => ({ status: 'stale' as const, preview,
         responseStatus: 'not-sent' as const, observedState: 'unreadable' as const, notices: [notice] });
-      if (gym.timeZoneStatus !== 'user-confirmed' || gym.timeZone !== preview.gym.timeZone
+      if (!this.#sameActionZone(gym, preview.gym)
         || gym.name !== preview.gym.name || boxId !== stored.boxId)
         return stale('The account, gym, membership, or confirmed time zone changed. No DELETE was sent.');
       const month = preview.target.date.slice(0, 7);
@@ -659,7 +669,7 @@ export class AimHarderClient {
   /** Trusted read-only recovery. Minimal target facts cannot authorize another DELETE. */
   reconcileActivityDeletion(facts:ActivityDeletionDispatch) {
     return this.#query(facts.preview.gym.id,async(_gyms,{gym,boxId},recover)=>{
-      if(this.#accountId!==facts.identity||boxId!==facts.boxId||gym.timeZone!==facts.preview.gym.timeZone||gym.timeZoneStatus!=='user-confirmed'||gym.name!==facts.preview.gym.name)throw new AimHarderError('IDENTITY_MISMATCH');
+      if(this.#accountId!==facts.identity||boxId!==facts.boxId||!this.#sameActionZone(gym,facts.preview.gym)||gym.name!==facts.preview.gym.name)throw new AimHarderError('IDENTITY_MISMATCH');
       return this.#reconcileActivityDeletion(facts,recover,true);
     });
   }
@@ -828,13 +838,13 @@ export class AimHarderClient {
     if (!parsed.success) return Promise.reject(new AimHarderError('INVALID_ACTIVITY_PUBLICATION_QUERY'));
     const query = parsed.data;
     return this.#query(query.gymId, async (_gyms, { gym, boxId }) => {
-      if (gym.timeZoneStatus !== 'user-confirmed' || !gym.timeZone) throw new AimHarderError('CONFIRMED_GYM_TIME_ZONE_REQUIRED');
+      if (!this.#actionZone(gym)) throw new AimHarderError('CONFIRMED_GYM_TIME_ZONE_REQUIRED');
       if (boxId === undefined) throw new AimHarderError('INVALID_ACTIVITY_SOURCE');
       const { source, search } = await this.#readPublicationSource(gym, boxId, query.sourceActivityId);
       if (!source) return { status: 'missing' as const, gym, sourceActivityId: query.sourceActivityId,
         notices: [`The source was not found in the selected gym’s publication feed. ${describeFeedSearch(search)} An older unavailable source cannot be prepared.`] };
       const basePreview = publicationPreview(source.workout, source.copy, query,
-        { ...gym, timeZone: gym.timeZone, timeZoneStatus: 'user-confirmed' }, source.audience);
+        { ...gym }, source.audience);
       if (!basePreview) return { status: 'unsupported' as const, gym,
         notices: ['The date, variant, score kind, unit, or load target is unsupported. No activity write was prepared.'] };
       const preview = await this.#withPublicationSuggestions(basePreview, gym.id);
@@ -912,14 +922,14 @@ export class AimHarderClient {
       const stored = this.#publicationPreparations.take(query.actionReference, this.#accountId!, gym.id);
       if (!stored) throw new AimHarderError('ACTIVITY_REFERENCE_INVALID');
       const preview = stored.preview;
-      if (boxId !== stored.boxId || gym.timeZoneStatus !== 'user-confirmed' || gym.timeZone !== preview.gym.timeZone)
+      if (boxId !== stored.boxId || !this.#sameActionZone(gym, preview.gym))
         return { status: 'stale' as const, preview, notices: ['Account, gym, membership, or confirmed zone changed. No activity write was sent.'] };
       let source: { workout: Workout; copy: CopySource; audience: PublicationAudience } | null;
       try { source = (await this.#readPublicationSource(gym, boxId, stored.query.sourceActivityId)).source; }
       catch { return { status: 'stale' as const, preview, notices: ['The source or account audience could not be reverified. No activity write was sent.'] }; }
       if (!source) return { status: 'stale' as const, preview, notices: ['The gym source was no longer found within the bounded publication feed search. No activity write was sent.'] };
       const freshBase = publicationPreview(source.workout, source.copy, stored.query,
-        { ...gym, timeZone: gym.timeZone!, timeZoneStatus: 'user-confirmed' }, source.audience);
+        { ...gym }, source.audience);
       const fresh = freshBase ? await this.#withPublicationSuggestions(freshBase, gym.id) : null;
       if (!fresh || JSON.stringify(fresh) !== JSON.stringify(preview))
         return { status: 'stale' as const, preview, notices: ['The source, audience, target, or activity date changed. No activity write was sent.'] };
@@ -947,11 +957,12 @@ export class AimHarderClient {
   /** Trusted original-account read-back; never recreates publication permission. */
   reconcileActivityPublication(facts:ActivityPublicationRecovery){
     return this.#query(facts.gymId,async(_gyms,{gym,boxId})=>{
-      if(this.#accountId!==facts.identity||boxId!==facts.boxId||gym.timeZone!==facts.timeZone||gym.timeZoneStatus!=='user-confirmed'||createHash('sha256').update(gym.name).digest('hex')!==facts.gymNameDigest)throw new AimHarderError('IDENTITY_MISMATCH');
+      // Facts saved before provenance was recorded were only ever prepared under a user-confirmed zone.
+      if(this.#accountId!==facts.identity||boxId!==facts.boxId||!this.#sameActionZone(gym,{timeZone:facts.timeZone,timeZoneStatus:facts.timeZoneStatus??'user-confirmed'})||createHash('sha256').update(gym.name).digest('hex')!==facts.gymNameDigest)throw new AimHarderError('IDENTITY_MISMATCH');
       let preview:PublicationPreview|null=null;
       try {
         const {source}=await this.#readPublicationSource(gym,boxId,facts.query.sourceActivityId);
-        if(source)preview=publicationPreview(source.workout,source.copy,facts.query,{...gym,timeZone:facts.timeZone,timeZoneStatus:'user-confirmed'},facts.audience);
+        if(source)preview=publicationPreview(source.workout,source.copy,facts.query,{...gym},facts.audience);
         if(!source||!preview||preview.activityDate!==facts.activityDate||publicationSourceIntentDigest(preview,source.copy)!==facts.sourceIntentDigest||createHash('sha256').update(JSON.stringify(preview.source)).digest('hex')!==facts.sourceDigest||createHash('sha256').update(JSON.stringify([...buildActivityForm(source.copy,preview)])).digest('hex')!==facts.formDigest)preview=null;
       } catch { /* Own read-back remains useful when source reconstruction fails. */ }
       if(!preview){

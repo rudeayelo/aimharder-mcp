@@ -407,3 +407,24 @@ test('missing, ambiguous, unreadable-calendar and unsupported deletion previews 
    expect(writes).toHaveLength(1);
   } finally { expect((await post('/api/portal/aimharder/settings',{defaultGym:'shared-gym',gymTimeZones:{'shared-gym':'Europe/Madrid'},requireBookingConfirmation:true,requirePublicationConfirmation:true},a())).status).toBe(200); }
  });
+
+test('without a stored zone a deletion runs and is read back after restart under the assumed Madrid zone; a zone change after preparation never runs it',async()=>{
+ const save=async(gymTimeZones?:Record<string,string>)=>expect((await post('/api/portal/aimharder/settings',{defaultGym:'shared-gym',...(gymTimeZones?{gymTimeZones}:{})},a())).status).toBe(200);
+ const madrid={id:'shared-gym',timeZone:'Europe/Madrid',timeZoneStatus:'assumed'};
+ try {
+  await save({});removed=false;writes=[];synthetic=deletionSource;
+  const prepared=await call(a(),'prepare_activity_deletion',target);
+  expect(prepared.structuredContent).toMatchObject({status:'ready',gym:madrid});
+  const actionReference=prepared.structuredContent!.actionReference;
+  expect((await call(a(),'execute_activity_deletion',{actionReference,sourceActivityId:501,confirmed:true})).structuredContent).toMatchObject({status:'observed-absent',preview:{gym:madrid}});
+  await worker.dispose();await start();
+  expect((await call(a(),'execute_activity_deletion',{actionReference,sourceActivityId:501,confirmed:true})).structuredContent).toMatchObject({status:'observed-absent',preview:{gym:madrid},observedState:'absent'});
+  expect(writes).toEqual(['amhrdrauth=synthetic-a']);
+  removed=false;writes=[];
+  const stale=await call(a(),'prepare_activity_deletion',target);
+  expect(stale.structuredContent?.status).toBe('ready');
+  await save({'shared-gym':'Europe/Madrid'});
+  const refused=await call(a(),'execute_activity_deletion',{actionReference:stale.structuredContent!.actionReference,sourceActivityId:501,confirmed:true});
+  expect(refused.isError).toBe(true);expect(JSON.stringify(refused)).toContain('ACTIVITY_REFERENCE_INVALID');expect(writes).toHaveLength(0);
+ } finally { await save({'shared-gym':'Europe/Madrid'}); }
+});
