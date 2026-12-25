@@ -15,6 +15,19 @@ import { pageArea } from './pages.js';
 
 const repository = 'https://github.com/rudeayelo/aimharder-mcp';
 const text = (request: Request) => access(preferencesOf(request).locale);
+/**
+ * An AI app's authorization request after the sign-in just made: that sign-in
+ * satisfies `prompt=login`, as the provider's own sign-in hook decides, so the
+ * request does not ask for it again (which would return to Sign in forever).
+ */
+function signedInJustNow(oauthQuery: string): URLSearchParams {
+  const query = new URLSearchParams(oauthQuery);
+  const prompt = (query.get('prompt') ?? '').split(' ').filter(value => value && value !== 'login');
+  if (prompt.length) query.set('prompt', prompt.join(' '));
+  else query.delete('prompt');
+  return query;
+}
+
 /** The sign-in page, carrying an AI app's signed authorization request when there is one. */
 const signInPath = (oauthQuery: string) => oauthQuery ? `/sign-in?${oauthQuery}` : '/sign-in';
 
@@ -93,7 +106,7 @@ export async function handlePortal(request: Request, env: HostedEnvironment, aut
       case '/portal/sign-in':
         path = '/sign-in/email'; body = { email: field('email'), password: field('password') };
         success = new Response(null, { status: 303, headers: { location: new URLSearchParams(field('oauth_query')).has('client_id')
-          ? `/api/auth/oauth2/authorize?${new URLSearchParams(field('oauth_query'))}` : '/' } });
+          ? `/api/auth/oauth2/authorize?${signedInJustNow(field('oauth_query'))}` : '/' } });
         break;
       case '/portal/recovery':
         path = '/request-password-reset'; body = { email: field('email'), redirectTo: `${env.BASE_URL}/reset-password` };

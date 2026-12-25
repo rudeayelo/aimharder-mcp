@@ -77,14 +77,20 @@ test('each kind of page has its complete CSP, and pages where a password is type
     ['/account/change-password', true, self, false],
     ['/account/delete', true, google, false],
     // The AimHarder connection pages need an account store: tests/aimharder-connection-pages.test.ts.
+    // The revoke confirmation needs an authorized app: tests/ai-apps.test.ts.
     ['/connections', true, self, false],
-    ['/connect-clients', true, self, 'copy'],
+    ['/connect-clients', true, self, false],
+    ['/connect-clients/chatgpt', true, self, 'copy'],
+    ['/connect-clients/hermes', true, self, 'copy'],
+    // The prompts an authorization ends on, reachable without signing in. Consent itself
+    // is checked with a real authorization request in mcp-auth.test.ts and ai-apps.test.ts.
+    ['/consent/unavailable', false, self, false],
+    ['/consent/expired', false, self, false],
     ['/admin', true, self, false],
     ['/admin/invitations', true, self, 'pending'],
     ['/admin/participants', true, self, 'pending'],
     ['/admin/permissions', true, self, 'pending'],
   ] as const;
-  // Consent is checked with a real authorization request in mcp-auth.test.ts.
   await database.prepare("UPDATE portal_participant SET role='admin' WHERE userId='portal-fixture'").run();
   try {
     for (const [path, signedIn, formAction, script] of kinds) {

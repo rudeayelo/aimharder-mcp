@@ -117,7 +117,8 @@ async function renderSurfaces(variant: string, brandModule?: string): Promise<Su
   const signedOutHome = await fetch(origin + '/', { redirect: 'manual' });
   expect([signedOutHome.status, signedOutHome.headers.get('location')], '/ signed out').toEqual([303, '/sign-in']);
   for (const [path, signedIn] of [['/sign-in', false], ['/accept-invitation?token=synthetic', false], ['/recover', false],
-    ['/', true], ['/account', true], ['/connections', true], ['/connect-clients', true]] as const) {
+    ['/', true], ['/account', true], ['/connections', true], ['/connect-clients', true],
+    ['/connect-clients/chatgpt', true], ['/connect-clients/hermes', true]] as const) {
     const response = await fetch(origin + path, signedIn ? { headers: { cookie } } : {});
     expect(response.status, path).toBe(200);
     pages[`${path}${signedIn ? ' (signed in)' : ''}`] = await response.text();
@@ -213,8 +214,10 @@ function expectBranded(surfaces: Surfaces, b: Brand, other: Brand) {
     ['--button-depth-primary-top', dark, colors.buttonDepthPrimary.dark.top], ['--button-depth-primary-bottom', dark, colors.buttonDepthPrimary.dark.bottom]] as const)
     expect(mode[role], `${mode === light ? 'Light' : 'Dark'} ${role}`).toBe(value);
   for (const color of colorValues(other.colors)) expect(surfaces.stylesheet.toLowerCase(), 'stylesheet colors').not.toContain(color.toLowerCase());
-  expect(surfaces.pages['/connect-clients (signed in)'], 'Hermes command').toContain(`<code>hermes mcp login ${b.slug}</code>`);
-  expect(surfaces.pages['/consent (signed in)'], 'consent sentence').toContain(`requests access to your ${b.name} portal account.`);
+  // The guides name the server as the brand does, at the deployment's address.
+  expect(surfaces.pages['/connect-clients/hermes (signed in)'], 'Hermes command').toContain(`<code>hermes mcp login ${b.slug}</code>`);
+  expect(surfaces.pages['/connect-clients/hermes (signed in)'], 'Hermes server name').toContain(`  ${b.slug}:\n    url: &quot;${origin}/mcp&quot;`);
+  expect(surfaces.pages['/connect-clients/chatgpt (signed in)'], 'ChatGPT name').toContain(`Enter ${b.name} as the name.`);
   expect(surfaces.server, 'MCP server info').toMatchObject({ name: b.slug, title: b.name });
   expect(surfaces.resourceLabel, 'seeded OAuth resource label').toBe(b.name);
   const [invitation, verification] = surfaces.mail.filter(message => message.to === 'invitee@example.invalid');

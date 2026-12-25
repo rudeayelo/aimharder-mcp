@@ -1,5 +1,6 @@
 import { initializeTestRecovery } from './recovery-fixture.js';
 import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { readFile, readdir } from 'node:fs/promises';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
@@ -8,6 +9,8 @@ const origin = 'http://localhost:8793';
 let worker: Miniflare;
 let cookie = '';
 let callbackServer: Server;
+// The loopback callback listens on a port the system picks, registered for the synthetic clients after seeding.
+let callbackOrigin = '';
 const pendingClients = new Map<string, ParticipantClient>();
 function barrier() {
   let resolve!: () => void;
@@ -45,7 +48,7 @@ beforeAll(async () => {
   await worker.ready; await initializeTestRecovery(worker);
   callbackServer = createServer((request, response) => {
     void (async () => {
-      const callback = new URL(request.url!, 'http://127.0.0.1:9999');
+      const callback = new URL(request.url!, callbackOrigin);
       const provider = pendingClients.get(callback.searchParams.get('state') ?? '');
       if (callback.pathname !== '/callback' || !provider) { response.writeHead(400).end(); return; }
       try {
@@ -55,13 +58,15 @@ beforeAll(async () => {
       } catch { response.writeHead(400).end('Authorization rejected'); }
     })();
   });
-  await new Promise<void>(resolve => callbackServer.listen(9999, '127.0.0.1', resolve));
+  await new Promise<void>(resolve => callbackServer.listen(0, '127.0.0.1', resolve));
+  callbackOrigin = `http://127.0.0.1:${(callbackServer.address() as AddressInfo).port}`;
   const database = await worker.getD1Database('AUTH_DB');
   for (const name of (await readdir('migrations')).filter(name => /^\d+.*\.sql$/.test(name)).sort())
     await database.exec((await readFile(`migrations/${name}`, 'utf8')).replaceAll('\n', ' '));
   await database.prepare('INSERT INTO oauthResource (id,identifier,name,allowedScopes) VALUES (?,?,?,?)')
     .bind('old-feasibility-resource', origin + '/mcp', 'Previous feasibility resource', '["mcp:read"]').run();
   expect((await fetch(origin + '/__fixture')).status).toBe(200);
+  await database.prepare("UPDATE oauthClient SET redirectUris=? WHERE clientId IN ('fixture-client','other-client')").bind(JSON.stringify([`${callbackOrigin}/callback`])).run();
   const signIn = await fetch(origin + '/api/auth/sign-in/email', { method: 'POST',
     headers: { origin, 'content-type': 'application/json' },
     body: JSON.stringify({ email: 'participant@example.invalid', password: 'synthetic-portal-password' }) });
@@ -81,9 +86,10 @@ import { auth as authorizeSdk, Client, StreamableHTTPClientTransport, type OAuth
 class ParticipantClient implements OAuthClientProvider {
   constructor(readonly id = 'fixture-client') { pendingClients.set(this.expectedState, this); }
   readonly expectedState = crypto.randomUUID();
-  readonly redirectUrl = 'http://127.0.0.1:9999/callback';
-  readonly clientMetadata = { redirect_uris: [this.redirectUrl], token_endpoint_auth_method: 'none' as const,
-    grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], scope: 'openid profile offline_access mcp:access' };
+  // Read when used: the module-level client is built before the callback server has its port.
+  get redirectUrl() { return `${callbackOrigin}/callback`; }
+  get clientMetadata() { return { redirect_uris: [this.redirectUrl], token_endpoint_auth_method: 'none' as const,
+    grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], scope: 'openid profile offline_access mcp:access' }; }
   authorizationUrl?: URL;
   savedTokens?: StoredOAuthTokens;
   verifier = '';
@@ -106,17 +112,16 @@ async function browserCallback(provider: ParticipantClient, accept = true, sessi
   expect(target.pathname).toBe('/consent');
   const screen = await fetch(target, { headers: { cookie: session } });
   expect(screen.status).toBe(200);
-  // Consent allows forms to this origin and the client's exact callback origin, and runs no script.
-  expect(screen.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self' http://127.0.0.1:9999; frame-ancestors 'none'; base-uri 'none'");
+  // Consent allows forms to this origin and the client's exact registered callback, and runs no script.
+  expect(screen.headers.get('content-security-policy')).toBe(`default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self' ${callbackOrigin}/callback; frame-ancestors 'none'; base-uri 'none'`);
   const tamperedCallback = new URL(target);
   tamperedCallback.searchParams.set('redirect_uri', 'https://attacker.invalid/callback');
-  const rejectedPage = await fetch(tamperedCallback, { headers: { cookie: session } });
-  expect(rejectedPage.status).toBe(400);
-  expect(rejectedPage.headers.get('content-security-policy')).not.toContain('attacker.invalid');
+  const rejectedPage = await fetch(tamperedCallback, { headers: { cookie: session }, redirect: 'manual' });
+  expect([rejectedPage.status, rejectedPage.headers.get('location')]).toEqual([303, '/consent/unavailable']);
   const html = await screen.text();
   expect(html).not.toContain('<script');
   expect(html).toContain(provider.id === 'fixture-client' ? 'Synthetic MCP harness' : 'Other synthetic client');
-  expect(html).toContain('Authorize');
+  expect(html).toContain('Allow');
   const consent = await fetch(origin + '/portal/oauth/consent', { method: 'POST', redirect: 'manual',
     headers: { origin, cookie: session, 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ oauth_query: target.search.slice(1), accept: String(accept) }) });
@@ -127,7 +132,7 @@ test('SDK discovery, browser consent, PKCE callback, protected MCP and refresh w
   expect(await authorizeSdk(sdk, { serverUrl: origin + '/mcp', scope: sdk.clientMetadata.scope })).toBe('REDIRECT');
   expect(sdk.discovery?.resourceMetadata?.scopes_supported).toEqual(['mcp:access']);
   const callback = await browserCallback(sdk);
-  expect(callback.origin).toBe('http://127.0.0.1:9999');
+  expect(callback.origin).toBe(callbackOrigin);
   expect(callback.searchParams.get('state')).toBe(sdk.state());
   const pendingApproval = await fetch(origin + '/api/portal/connections', { headers: { cookie } });
   expect(await pendingApproval.json()).toEqual({ connections: [] });
@@ -250,8 +255,8 @@ test('after a failed sign-in from an AI app, changing language or theme keeps it
 test('the real loopback callback rejects a mismatched state and SDK rejects a mismatched issuer', async () => {
   const fresh = new ParticipantClient('other-client');
   await authorizeSdk(fresh, { serverUrl: origin + '/mcp', forceReauthorization: true });
-  expect((await fetch('http://127.0.0.1:9999/callback?code=synthetic-unused-code&state=foreign-state')).status).toBe(400);
-  expect((await fetch('http://127.0.0.1:9999/callback?' + new URLSearchParams({ code: 'synthetic-unused-code', state: fresh.state(), iss: 'https://attacker.invalid' }))).status).toBe(400);
+  expect((await fetch(callbackOrigin + '/callback?code=synthetic-unused-code&state=foreign-state')).status).toBe(400);
+  expect((await fetch(callbackOrigin + '/callback?' + new URLSearchParams({ code: 'synthetic-unused-code', state: fresh.state(), iss: 'https://attacker.invalid' }))).status).toBe(400);
   expect(fresh.savedTokens).toBeUndefined();
 });
 
@@ -338,15 +343,11 @@ test('a concurrent refresh cannot revive a revoked client, and a fresh grant doe
 test('client registration allows only the exact approved callback, including its loopback port', async () => {
   const fresh = new ParticipantClient('other-client');
   await authorizeSdk(fresh, { serverUrl: origin + '/mcp', forceReauthorization: true });
-  fresh.authorizationUrl!.searchParams.set('redirect_uri', 'http://127.0.0.1:9988/callback');
+  const otherPort = new URL(callbackOrigin).port === '9988' ? 9989 : 9988;
+  fresh.authorizationUrl!.searchParams.set('redirect_uri', `http://127.0.0.1:${otherPort}/callback`);
   const response = await fetch(fresh.authorizationUrl!, { headers: { cookie, accept: 'application/json' }, redirect: 'manual' });
-  const result = await response.json() as { url?: string };
-  if (result.url) {
-    const target = new URL(result.url, origin);
-    expect(target.searchParams.has('code')).toBe(false);
-    expect(target.pathname).not.toBe('/consent');
-    expect(target.searchParams.get('error')).toBeTruthy();
-  } else expect(response.status).toBeGreaterThanOrEqual(400);
+  // The provider refuses it, and the portal says the app can't connect: no code, no consent, no callback.
+  expect(await response.json()).toEqual({ redirect: true, url: `${origin}/consent/unavailable` });
 });
 
 test('an authorization that already read consent cannot restore a client revoked before code issuance', async () => {

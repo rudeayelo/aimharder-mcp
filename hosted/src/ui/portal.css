@@ -41,6 +41,7 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
 .icon--sm { width: var(--size-icon-sm); height: var(--size-icon-sm); }
 .icon--lg { width: var(--size-icon-lg); height: var(--size-icon-lg); }
 .mark { flex: none; width: var(--size-icon-lg); height: var(--size-icon-lg); color: var(--color-icon-primary); }
+.mark--large { width: var(--space-10); height: var(--space-10); }
 
 /* Shell: header, page column, footer. The page grows so the footer sits at the bottom. */
 .shell { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
@@ -92,7 +93,7 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
 .section-title { font: var(--text-heading-s); letter-spacing: var(--text-heading-s-tracking); }
 .text-secondary { color: var(--color-text-secondary); }
 .text-small { font: var(--text-body-s); letter-spacing: var(--text-body-s-tracking); }
-.prose { display: flex; flex-direction: column; gap: var(--space-3); }
+.prose { display: flex; flex-direction: column; gap: var(--space-3); overflow-wrap: anywhere; }
 
 /* Buttons: tactile, a minimum height, and labels that wrap so 200% text never clips. */
 .button {
@@ -287,6 +288,8 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 .group-body > * + * { position: relative; }
 .group-body > * + *::before { content: ""; position: absolute; top: 0; left: var(--space-4); right: 0; border-top: var(--border-width-default) solid var(--color-border-subtle); }
 .group-body > .choice, .group-body > .form, .group-body > .prose, .group-body > .field { padding: var(--space-3) var(--space-4); }
+/* A line of text in a group (what an AI app can do, on the consent page). */
+.text-row { padding: var(--space-3) var(--space-4); overflow-wrap: anywhere; }
 .detail-row {
   display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-3); min-height: var(--size-touch-target);
   padding: var(--space-3) var(--space-4);
@@ -319,19 +322,28 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 .steps-bars span.is-done { background: var(--color-action-primary-bg); }
 .steps-caption { font: var(--text-caption); color: var(--color-text-secondary); }
 .guide-step { display: flex; gap: var(--space-3); }
+/* The step's text takes the rest of the row and may shrink, so a code block scrolls instead of widening the page. */
+.guide-step > .stack { flex: 1; min-width: 0; }
 .guide-step-number {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   width: calc(var(--size-icon-lg) + var(--space-1)); height: calc(var(--size-icon-lg) + var(--space-1));
   border-radius: var(--radius-full); background: var(--color-surface-selected); font: var(--text-label-m);
 }
-.guide-step-body { color: var(--color-text-secondary); }
+/* A guide: its steps 24 px apart; in a step, its text and the values to copy 12 px apart. */
+.guide { display: flex; flex-direction: column; gap: var(--space-6); }
+.guide-step-body { display: flex; flex-direction: column; gap: var(--space-3); color: var(--color-text-secondary); overflow-wrap: anywhere; }
+/* The name of something the reader sees in the app (Add custom MCP server, OAuth). */
+.guide-step-body strong { font-weight: var(--font-weight-medium); color: var(--color-text-primary); }
 .copy-block { display: flex; flex-direction: column; gap: var(--space-2); }
 .copy-block-box {
   display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4);
   background: var(--color-surface-sunken); border: var(--border-width-default) solid var(--color-border-default); border-radius: var(--radius-md);
 }
-.copy-block-box code { flex: 1; min-width: 0; }
-.copy-block--code .copy-block-box code { overflow-x: auto; white-space: pre; overflow-wrap: normal; padding-block: var(--space-0-5); }
+/* Code/M in the primary text color, as the frames set it, whatever the text around the block. */
+.copy-block-box code { flex: 1; min-width: 0; color: var(--color-text-primary); }
+/* A block of several lines keeps its copy button by the first line, as the Hermes config frame shows. */
+.copy-block--code .copy-block-box { align-items: flex-start; }
+.copy-block--code .copy-block-box code { overflow-x: auto; white-space: pre; overflow-wrap: normal; padding-block: var(--space-3); }
 .divider { display: flex; align-items: center; gap: var(--space-3); font: var(--text-caption); color: var(--color-text-secondary); }
 .divider::before, .divider::after { content: ""; flex: 1; border-top: var(--border-width-default) solid var(--color-border-subtle); }
 
