@@ -95,7 +95,7 @@ export const administration = messages({
     invitationsLimit: 'Se muestran las 100 invitaciones más recientes.',
     invitationSent: 'Invitación enviada',
     invitationSentBody: (email: string) => `La hemos enviado a ${email}. Caduca en 7 días.`,
-    invalidEmail: 'Escribe un correo electrónico válido.',
+    invalidEmail: 'Escribe un correo válido.',
     alreadyParticipant: 'Esta persona ya es participante.',
     emailUnavailable: 'Ahora no se pueden enviar correos',
     emailUnavailableBody: 'No se ha creado ninguna invitación. Inténtalo de nuevo en unos minutos.',

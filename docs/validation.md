@@ -1671,9 +1671,10 @@ Administration now has a way in from Settings for administrators only, an index 
 ### Local evidence
 
 - `hosted/tests/administration.test.ts`, at the Worker boundary with real Better Auth sessions and D1 in the local runtime:
-  - The way in is rendered only for administrators. A participant gets the 403 «No access» page on every administration page and form, and a signed-out request is sent to `/sign-in`. `/admin/activity-access` redirects to `/admin/permissions`.
-  - Invitations: sent (201), invalid address (400), already a participant (409), not delivered (503, the invitation revoked and the page saying so), and email delivery unavailable (503, from a runtime without mail bindings). The typed address is kept after every failure. A cross-origin form is refused.
-  - The revoke confirmation; a revoke after another administrator revoked it, or after the invitation was accepted, answers «can't be revoked» (409); a stale confirmation link says the same.
+  - The way in is rendered only for administrators. A cross-site form is refused (403) even with an administrator's cookie; this check failed with the origin check removed. A participant gets the 403 «No access» page on every administration page and form, and a signed-out request is sent to `/sign-in`. `/admin/activity-access` redirects to `/admin/permissions`.
+  - Every test joins its people through the forms beforehand and runs on its own.
+  - Invitations: sent (201), invalid address (400), already a participant (409), not delivered (503, the invitation revoked and the page saying so), and email delivery unavailable (503, from a runtime without mail bindings). The typed address is kept after every failure.
+  - The revoke confirmation; a revoke after another administrator revoked it, or after the invitation was accepted, answers «can't be revoked» (409); a stale confirmation link says the same, and one for an invitation that only expired does not claim it.
   - Participants: the own row has no action, and a forged POST for oneself is refused (409). The suspend and reactivate confirmations work, and a change another administrator made first answers «Nothing changed» (409) with the list as it is now. The JSON answers of `/api/portal/invitations` and `/api/portal/participants` are asserted unchanged.
   - Permissions: the page shows the stored values after saving. Six malformed forms (a missing switch, a repeated one, an unknown field, a value other than `on`, no declaration, a wrong declaration) answer 400 and leave the policy unchanged.
   - Atomicity: a synthetic D1 trigger aborts the second statement of the batch, and the page answers 503 with nothing stored. With the batch replaced by two sequential writes, this check failed, as intended.

@@ -16,6 +16,9 @@ let mailFails = false;
 let worker: Miniflare;
 let database: D1Database;
 let owner = '';
+/** A participant and a second administrator, joined through the forms before every test. */
+let member = '';
+let second = '';
 
 const options = (bindings: Record<string, string>) => convertV4MiniflareOptions({
   modules: true, scriptPath: 'dist/administration-worker.js', compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'],
@@ -81,11 +84,13 @@ beforeAll(async () => {
   expect(signup.status).toBe(200);
   expect((await worker.dispatchFetch(sent.findLast(message => message.to === 'owner@example.invalid')!.text.match(/http\S+/)![0]!, { redirect: 'manual' })).status).toBe(302);
   owner = await signIn('owner@example.invalid');
+  member = await join('member@example.invalid', 'Lucía Moreno');
+  second = await join('second-admin@example.invalid', 'Javier Ortega');
+  await database.prepare("UPDATE portal_participant SET role='admin' WHERE userId=?").bind(await userId('second-admin@example.invalid')).run();
 }, 60_000);
 afterAll(async () => { await worker?.dispose(); });
 
 test('only administrators see the way in, and every administration page and form checks the role again', async () => {
-  const member = await join('member@example.invalid', 'Lucía Moreno');
   // Settings index (mobile) and the Settings tab bar (desktop).
   const home = await (await get('/', owner)).text();
   expect(home).toContain('<a class="list-row" href="/admin"><span class="row-text"><span class="row-title">Administration</span><span class="row-description">Invitations, participants and permissions</span>');
@@ -169,8 +174,6 @@ test('invitations: send, the outcome of every server answer, revoke after confir
   // Nothing happens until the administrator confirms.
   expect((await database.prepare('SELECT revokedAt FROM portal_invitation WHERE id=?').bind(id).first())?.revokedAt).toBeNull();
 
-  const second = await join('second-admin@example.invalid', 'Javier Ortega');
-  await database.prepare("UPDATE portal_participant SET role='admin' WHERE userId=?").bind(await userId('second-admin@example.invalid')).run();
   const revoked = await form(`/portal/invitations/${id}/revoke`, {}, second);
   expect([revoked.status, revoked.headers.get('location')]).toEqual([303, '/admin/invitations']);
   // The first administrator confirms the same invitation from the page they still had open.
@@ -185,6 +188,16 @@ test('invitations: send, the outcome of every server answer, revoke after confir
   expect(text(stale)).toContain("This invitation can't be revoked");
   // The JSON API keeps its answer.
   expect(await (await json(`/api/portal/invitations/${id}/revoke`, {}, owner)).json()).toEqual({ message: 'This invitation cannot be revoked.' });
+  // A confirmation for an invitation that expired meanwhile does not claim it was accepted or revoked.
+  expect((await form('/portal/invitations', { email: 'expired@example.invalid' }, owner)).status).toBe(201);
+  const expiredId = await invitationId('expired@example.invalid');
+  await database.prepare('UPDATE portal_invitation SET expiresAt=? WHERE id=?').bind(Date.now() - 1000, expiredId).run();
+  const expired = await get(`/admin/invitations?revoke=${expiredId}`, owner);
+  expect(expired.status).toBe(200);
+  const expiredHtml = await expired.text();
+  expect(expiredHtml).not.toContain('role="dialog"');
+  expect(text(expiredHtml)).not.toContain("can't be revoked");
+  expect(group(expiredHtml, 'Past')[0]).toMatch(/^expired@example\.invalid Expired on /);
 });
 
 test('email delivery unavailable creates nothing and says so on the page', async () => {
@@ -212,7 +225,6 @@ test('email delivery unavailable creates nothing and says so on the page', async
 
 test('participants: own row has no action and is refused anyway; suspend and reactivate ask first; «nothing changed» when another administrator got there first', async () => {
   const target = await userId('member@example.invalid');
-  const member = await signIn('member@example.invalid');
   await database.prepare('INSERT INTO portal_aimharder_connection (userId,revision,envelope,updatedAt) VALUES (?,?,?,?)').bind(target, 'synthetic', 'synthetic-envelope', Date.now()).run();
   const html = await (await get('/admin/participants', owner)).text();
   const active = group(html, 'Active');
@@ -239,7 +251,6 @@ test('participants: own row has no action and is refused anyway; suspend and rea
   const after = await (await get('/admin/participants', owner)).text();
   expect(group(after, 'Suspended')).toEqual(['Lucía Moreno member@example.invalid User · AimHarder connection saved Reactivate']);
 
-  const second = await signIn('second-admin@example.invalid');
   const late = await form(`/portal/participants/${target}/suspend`, {}, second);
   expect(late.status).toBe(409);
   const lateHtml = await late.text();

@@ -161,7 +161,9 @@ export async function handlePortal(request: Request, env: HostedEnvironment, aut
     ].map(([title, href]) => listRow({ title: title!, href: href! })).join('');
     // The way into Administration, for administrators only (r8 H0).
     const admin = administration(preferencesOf(request).locale);
-    const administrationGroup = actor.role === 'admin' ? `<div class="group-body">${listRow({ title: admin.administration, description: admin.wayIn, href: '/admin' })}</div>` : '';
+    // The administration index is a mobile page; on desktop Administration opens on Invitations.
+    const wayIn = (href: string, width: string) => `<div class="group-body ${width}">${listRow({ title: admin.administration, description: admin.wayIn, href })}</div>`;
+    const administrationGroup = actor.role === 'admin' ? wayIn('/admin', 'narrow-only') + wayIn('/admin/invitations', 'wide-only') : '';
     return page(request, {
       title: brand.name,
       body: `<p>${escape(t.signedIn)}</p><div class="rows">${rows}</div>${administrationGroup}<form method="post" action="/portal/sign-out">${button({ label: t.signOut, tone: 'secondary' })}</form>`,

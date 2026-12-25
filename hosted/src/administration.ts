@@ -11,15 +11,14 @@ import { changeParticipantStatus, listParticipants, type ParticipantRow, type St
 import { readActivityPolicy, saveActivityPolicy, type ActivityFeature, type ActivityPolicy, type Role } from './activity-policy.js';
 import { administration } from './messages/administration.js';
 import { common } from './messages/common.js';
-import { escape } from './ui/html.js';
-import { actionRow, administrationTabBar, backLink, button, form, layer, listRow, message, settingsGroup, switchRow, textField, type AdministrationTab } from './ui/components.js';
+import { escape, hiddenFields } from './ui/html.js';
+import { actionRow, administrationPaths, administrationTabBar, backLink, button, form, layer, listRow, message, settingsGroup, switchRow, textField, type AdministrationTab } from './ui/components.js';
 import { page, somethingWentWrong } from './ui/shell.js';
 import { preferencesOf } from './ui/preferences.js';
 import type { Locale } from './ui/i18n.js';
 
 /** Rows a page shows; one more is read to know whether the list goes on. */
 const pageLimit = 100;
-const tabPaths: Record<AdministrationTab, string> = { invitations: '/admin/invitations', participants: '/admin/participants', permissions: '/admin/permissions' };
 type Actor = { userId: string; role: 'admin' | 'user' };
 type Text = ReturnType<typeof administration>;
 
@@ -52,7 +51,7 @@ function administrationPage(request: Request, options: { tab: AdministrationTab;
   const content = `${frame(locale, options.tab, covered)}${options.body}`;
   return page(request, {
     title: administration(locale)[options.tab], layout: 'settings', heading: false, status: options.status, scripts: ['busy.js'],
-    returnTo: request.method === 'GET' ? undefined : tabPaths[options.tab],
+    returnTo: request.method === 'GET' ? undefined : administrationPaths[options.tab],
     body: covered ? `<div class="covered" inert>${content}</div>${options.layerHtml}` : content,
   });
 }
@@ -100,16 +99,17 @@ async function invitationsPage(request: Request, env: HostedEnvironment, options
   });
   const pending = invitations.filter(item => item.status === 'pending');
   const past = invitations.filter(item => item.status !== 'pending');
-  // A confirmation for an invitation that is no longer pending says so instead.
-  const confirming = options.revoke ? pending.find(item => item.id === options.revoke) : undefined;
-  const stale = options.revoke && !confirming && invitations.some(item => item.id === options.revoke);
+  // A confirmation for an invitation accepted or revoked meanwhile says so instead; an expired one just shows its row.
+  const target = options.revoke ? invitations.find(item => item.id === options.revoke) : undefined;
+  const confirming = target?.status === 'pending' ? target : undefined;
+  const stale = target?.status === 'accepted' || target?.status === 'revoked';
   const listMessage = options.listMessageHtml ?? (stale ? message({ tone: 'info', title: t.cannotRevoke, body: t.cannotRevokeBody }) : '');
   const send = form('/portal/invitations', `${options.form?.messageHtml ?? ''}${textField({ label: t.email, name: 'email', type: 'email', required: true, autocomplete: 'off', placeholder: t.emailPlaceholder, value: options.form?.value, error: options.form?.fieldError })}<div class="actions-end">${button({ label: t.sendInvitation })}</div>`);
   const groups = invitations.length
     ? `${pending.length ? settingsGroup({ title: t.pending, content: pending.map(row).join('') }) : ''}${past.length ? settingsGroup({ title: t.past, content: past.map(row).join('') }) : ''}${more ? `<p class="text-small text-secondary">${escape(t.invitationsLimit)}</p>` : ''}`
     : `<p class="text-secondary">${escape(t.noInvitations)}</p>`;
   return administrationPage(request, {
-    tab: 'invitations', status: options.status ?? (options.revoke && !confirming && !stale ? 404 : stale ? 409 : 200),
+    tab: 'invitations', status: options.status ?? (options.revoke && !target ? 404 : stale ? 409 : 200),
     body: `${send}${listMessage}${groups}`,
     layerHtml: confirming ? layer({
       kind: 'confirmation', title: t.revokeTitle, body: t.revokeBody(confirming.email),
@@ -197,7 +197,7 @@ function permissionsPage(request: Request, policy: ActivityPolicy, options: { st
   });
   return administrationPage(request, {
     tab: 'permissions', status: options.status,
-    body: `<p class="text-secondary">${escape(t.permissionsLine)}</p>${options.messageHtml ?? ''}${form('/portal/permissions', `<input type="hidden" name="switches" value="${escape(declared)}">${roleGroup('user')}${roleGroup('admin')}<div class="actions-end">${button({ label: t.savePermissions })}</div>`)}`,
+    body: `<p class="text-secondary">${escape(t.permissionsLine)}</p>${options.messageHtml ?? ''}${form('/portal/permissions', `${hiddenFields({ switches: declared })}${roleGroup('user')}${roleGroup('admin')}<div class="actions-end">${button({ label: t.savePermissions })}</div>`)}`,
   });
 }
 
@@ -222,7 +222,7 @@ export async function handleAdministration(request: Request, env: HostedEnvironm
   if (getPage) switch (url.pathname) {
     case '/admin': return page(request, {
       title: t.administration, layout: 'settings', back: { href: '/', place: common(locale).settings },
-      body: `<div class="group-body">${(['invitations', 'participants', 'permissions'] as const).map(tab => listRow({ title: t[tab], href: tabPaths[tab] })).join('')}</div>`,
+      body: `<div class="group-body">${(['invitations', 'participants', 'permissions'] as const).map(tab => listRow({ title: t[tab], href: administrationPaths[tab] })).join('')}</div>`,
     });
     case '/admin/invitations': return invitationsPage(request, env, { revoke: url.searchParams.get('revoke') });
     case '/admin/participants': {

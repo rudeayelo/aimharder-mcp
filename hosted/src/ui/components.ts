@@ -182,7 +182,7 @@ export function detailRow(label: string, value: string): string {
 export type SettingsTab = 'aimharder' | 'ai-apps' | 'account';
 export type AdministrationTab = 'invitations' | 'participants' | 'permissions';
 const tabPaths: Record<SettingsTab, string> = { aimharder: '/aimharder', 'ai-apps': '/connections', account: '/account' };
-const administrationPaths: Record<AdministrationTab, string> = { invitations: '/admin/invitations', participants: '/admin/participants', permissions: '/admin/permissions' };
+export const administrationPaths: Record<AdministrationTab, string> = { invitations: '/admin/invitations', participants: '/admin/participants', permissions: '/admin/permissions' };
 const tabLinks = <T extends string>(paths: Record<T, string>, labels: Record<T, string>, current: T | undefined) =>
   (Object.keys(paths) as T[]).map(tab => `<a href="${paths[tab]}"${tab === current ? ' aria-current="page"' : ''}>${escape(labels[tab])}</a>`).join('');
 
