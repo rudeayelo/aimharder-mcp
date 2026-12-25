@@ -23,8 +23,8 @@ const get = (path: string, cookie = '', on = worker) => on.dispatchFetch(path.st
 const form = (path: string, fields: Record<string, string>, cookie = '', on = worker) => on.dispatchFetch(origin + path, {
   method: 'POST', redirect: 'manual', headers: { origin, 'content-type': 'application/x-www-form-urlencoded', ...(cookie ? { cookie } : {}) }, body: new URLSearchParams(fields).toString(),
 });
-const api = (path: string, body: unknown, cookie = '') => worker.dispatchFetch(origin + path, {
-  method: 'POST', redirect: 'manual', headers: { origin, 'content-type': 'application/json', ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body),
+const api = (path: string, body: unknown, cookie = '', headers: Record<string, string> = {}) => worker.dispatchFetch(origin + path, {
+  method: 'POST', redirect: 'manual', headers: { origin, 'content-type': 'application/json', ...(cookie ? { cookie } : {}), ...headers }, body: JSON.stringify(body),
 });
 const heading = (html: string) => /<h1 class="page-title">([^<]*)<\/h1>/.exec(html)?.[1];
 const location = (response: { headers: { get(name: string): string | null } }) => response.headers.get('location');
@@ -148,6 +148,21 @@ test('sending the invitation form again sends a new link only while the address 
   expect(existingHtml).not.toContain('We sent a link');
   expect(mail.length).toBe(mailBefore);
   expect((await form('/portal/sign-in', { email: verified, password: 'synthetic-other-password' })).status).toBe(401);
+
+  // The page says what this request did, not what the account looks like when it answers:
+  // the form sent again sends a link, and the first link is opened before that answer arrives.
+  const overlapping = 'overlapping@example.invalid';
+  const pending = await invite(overlapping);
+  expect((await form('/portal/sign-up', { invitation: pending.token, email: overlapping, password })).status).toBe(200);
+  const firstLink = lastLink(overlapping, verificationLink);
+  mailProvider.hold();
+  const answer = form('/portal/sign-up', { invitation: pending.token, email: overlapping, password });
+  try {
+    await until(() => mailProvider.waiting === 1, 'the second link reached the provider');
+    expect((await get(firstLink)).status).toBe(302);
+  } finally { mailProvider.release(); }
+  const overlappingHtml = await (await answer).text();
+  expect(overlappingHtml).toContain(`We sent a link to ${overlapping}.`);
 });
 
 test('recovery and a new verification link answer before a slow provider sends; sign-up waits for it', async () => {
@@ -310,18 +325,25 @@ test('verification links that cannot finish say why, and a new link is answered 
   const waiting = await invite('waiting@example.invalid');
   expect((await form('/portal/sign-up', { invitation: waiting.token, email: 'waiting@example.invalid', password })).status).toBe(200);
   const answers = [];
+  const native = [];
   const mailBefore = mail.length;
   for (const email of ['nobody@example.invalid', 'participant@example.invalid', 'ended@example.invalid', 'waiting@example.invalid']) {
     const response = await form('/portal/send-verification', { email });
     answers.push({ status: response.status, html: (await response.text()).replaceAll(email, 'EMAIL') });
-    expect((await api('/api/auth/send-verification-email', { email, callbackURL: `${origin}/verification-result` })).status).toBe(200);
+    // An invitation is bound only at sign-up: a resend carrying a bad invitation header answers like one without it.
+    for (const headers of [{}, { 'x-portal-invitation': 'not-an-invitation' }]) {
+      const response = await api('/api/auth/send-verification-email', { email, callbackURL: `${origin}/verification-result` }, '', headers);
+      native.push({ status: response.status, body: await response.text() });
+    }
   }
   expect(answers[0]!.status).toBe(200);
   expect(answers[0]!.html).toContain('If EMAIL is waiting to be verified, a new link is on its way. It works for 1 hour.');
   for (const answer of answers.slice(1)) expect(answer).toEqual(answers[0]);
+  expect(native[0]!.status).toBe(200);
+  for (const answer of native.slice(1)) expect(answer).toEqual(native[0]);
   // Only the address that can still be verified got a link, one per request; they are sent after the answer.
-  await until(() => mail.length >= mailBefore + 2, 'the new verification links were sent');
-  expect(mail.slice(mailBefore).map(item => item.to)).toEqual(['waiting@example.invalid', 'waiting@example.invalid']);
+  await until(() => mail.length >= mailBefore + 3, 'the new verification links were sent');
+  expect(mail.slice(mailBefore).map(item => item.to)).toEqual(['waiting@example.invalid', 'waiting@example.invalid', 'waiting@example.invalid']);
 });
 
 test('recovery answers every address the same way, then sets a new password with its own failures', async () => {
@@ -386,6 +408,10 @@ test('Google lands on Home or the page it was opened for, and each refusal has i
   expect(mismatchPage.status).toBe(403);
   const mismatchHtml = await mismatchPage.text();
   expect(heading(mismatchHtml)).toBe('Use the Google account you were invited with');
+  // No library code anywhere in the page: Language, Theme and the footer reopen it with the portal's own value.
+  expect(mismatchHtml).not.toMatch(/ADMISSION_REQUIRED|account_not_linked/);
+  expect(hidden(mismatchHtml, 'next')).toContain(`/google-result?invitation=${wrong.token}&result=wrong-account`);
+  expect(heading(await (await get(`/google-result?invitation=${wrong.token}&result=wrong-account`)).text())).toBe('Use the Google account you were invited with');
   expect(hidden(mismatchHtml, 'invitation')).toEqual([wrong.token]);
   expect(mismatchHtml).toContain(`href="/accept-invitation?token=${wrong.token}"`);
   expect(mismatchPage.headers.get('content-security-policy')).toContain("form-action 'self' https://accounts.google.com;");
@@ -422,6 +448,9 @@ test('Google lands on Home or the page it was opened for, and each refusal has i
   expect(location(existing)).toBe(`${origin}/google-result?error=account_not_linked`);
   const existingHtml = await (await get(location(existing)!)).text();
   expect(heading(existingHtml)).toBe('You already have an account');
+  expect(existingHtml).not.toMatch(/ADMISSION_REQUIRED|account_not_linked/);
+  expect(hidden(existingHtml, 'next')).toContain('/google-result?result=existing-account');
+  expect(heading(await (await get('/google-result?result=existing-account')).text())).toBe('You already have an account');
   expect(existingHtml).toContain('Sign in with your portal password, then link Google in Account.');
   expect(await session(cookies(existing))).toBe(null);
 

@@ -11,7 +11,7 @@
  */
 import type { HostedEnvironment } from './auth.js';
 import { createAuth, googleConfigured } from './auth.js';
-import { awaitingVerification, canRecover, invitationState, normalizeEmail, participant } from './admission.js';
+import { canRecover, invitationState, normalizeEmail, participant } from './admission.js';
 import { common } from './messages/common.js';
 import { brand } from './brand.js';
 import { access } from './messages/access.js';
@@ -213,19 +213,25 @@ function resetLinkExpiredPage(request: Request): Response {
     actionHtml: button({ label: t.sendNewLink, href: '/recover', block: true }) });
 }
 
+/** The Google results a page reopens with Language and Theme: A7 and A6a. */
+const googleResults = ['existing-account', 'wrong-account'] as const;
+/** Better Auth's code for each of them, read only on arrival. */
+const resultOfBetterAuthCode: Record<string, (typeof googleResults)[number]> = { account_not_linked: 'existing-account', ADMISSION_REQUIRED: 'wrong-account' };
+
 /** `/google-result`: where Google sends the reader back when sign-in did not complete. */
 async function googleResultPage(request: Request, env: HostedEnvironment): Promise<Response> {
   const t = text(request);
   const url = new URL(request.url);
   const error = url.searchParams.get('error') ?? '';
+  // Better Auth's code arrives in `error`; the page keeps only the portal's own short value.
+  const result = googleResults.find(value => value === url.searchParams.get('result')) ?? resultOfBetterAuthCode[error];
   const continuation = continuationOf(name => url.searchParams.get(name), url.origin);
   const invitation = url.searchParams.get('invitation');
-  // Language and Theme reopen the same answer; a provider's own text is never carried.
-  const kept = new URLSearchParams({ ...(invitation !== null ? { invitation } : {}), ...continuationParams(continuation),
-    ...(['account_not_linked', 'ADMISSION_REQUIRED'].includes(error) ? { error } : {}) });
+  // Language and Theme reopen the same answer; neither a library code nor a provider's text is carried.
+  const kept = new URLSearchParams({ ...(invitation !== null ? { invitation } : {}), ...continuationParams(continuation), ...(result ? { result } : {}) });
   const returnTo = safeReturnPath(`/google-result${kept.size ? `?${kept}` : ''}`, url.origin);
   // A7: Google proved an email that a password account already uses. The page names no email.
-  if (error === 'account_not_linked')
+  if (result === 'existing-account')
     return statePage(request, { title: t.existingAccountTitle, description: t.existingAccountBody, status: 409, returnTo,
       actionHtml: button({ label: t.signInAction, href: signInPath(continuation), block: true }) });
   if (invitation !== null) {
@@ -233,7 +239,7 @@ async function googleResultPage(request: Request, env: HostedEnvironment): Promi
     if (state.state === 'expired') return invitationExpiredPage(request, returnTo);
     if (state.state === 'unusable') return invitationUnusablePage(request, returnTo);
     // A6a: the invitation is still good, so admission was refused for the Google account.
-    if (error === 'ADMISSION_REQUIRED')
+    if (result === 'wrong-account')
       return statePage(request, {
         title: t.wrongGoogleTitle, description: t.wrongGoogleBody, status: 403, returnTo, google: true,
         actionHtml: `<div class="stack"><form method="post" action="/portal/google">${hiddenFields({ invitation })}${googleButton(t.continueWithGoogle)}</form>${link(t.usePasswordInstead, `/accept-invitation?${new URLSearchParams({ token: invitation })}`)}</div>`,
@@ -339,11 +345,11 @@ export async function handlePortal(request: Request, env: HostedEnvironment, aut
         // The frames ask for no name; Google accounts bring theirs.
         const response = await call('/sign-up/email', { email: field('email'), name: '', password: field('password'), callbackURL: `${env.BASE_URL}/verification-result` });
         if (response.ok) {
-          // A new account, or one still waiting for verification, got a link (A3). Any
-          // other existing account got nothing, so the page says no more than B5.
+          // This request sent a link to a new account, or to one still waiting for
+          // verification (A3). Otherwise it sent nothing, so the page says no more
+          // than B5, whatever another submission did meanwhile.
           const email = normalizeEmail(field('email'));
-          const sent = await awaitingVerification(env, email);
-          return statePage(request, { title: t.checkEmail, description: sent ? t.linkSent(email) : t.resendRequested(email), status: 200, returnTo: '/sign-in',
+          return statePage(request, { title: t.checkEmail, description: auth.signUpLinkSent() ? t.linkSent(email) : t.resendRequested(email), status: 200, returnTo: '/sign-in',
             actionHtml: link(t.sendNewLink, '/resend-verification') });
         }
         const code = await codeOf(response);

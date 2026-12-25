@@ -58,6 +58,8 @@ export function createAuth(env: HostedEnvironment) {
   let issuingGrant: Awaited<ReturnType<typeof readIssuingGrant>> | undefined;
   // The identity a sign-up found already there; see the sign-up after hook.
   let existingSignUp: User | undefined;
+  // Whether this request's sign-up delivered a verification link (A3), not what the account looks like now.
+  let signUpLinkSent = false;
   // Verification and recovery are written in the portal language of whoever asks for them.
   const localeOf = (request?: Request): Locale => request ? preferencesOf(request).locale : defaultLocale;
   /**
@@ -69,11 +71,11 @@ export function createAuth(env: HostedEnvironment) {
    * failure has no answer or request telemetry left to mark.
    * Sign-up waits, because «We can't send email right now» depends on it.
    */
-  async function deliver(message: Parameters<typeof sendPortalMail>[1], afterAnswer = false) {
+  async function deliver(message: Parameters<typeof sendPortalMail>[1], afterAnswer = false): Promise<'sent' | 'after-answer' | 'failed'> {
     const sending = sendPortalMail(env, message);
-    if (afterAnswer && env.BACKGROUND) { env.BACKGROUND(sending.catch(() => {})); return; }
-    try { await sending; }
-    catch { deliveryFailed = true; env.TELEMETRY?.httpOutcome({outcome:'technical_failure',code:'EMAIL_UNAVAILABLE'}); }
+    if (afterAnswer && env.BACKGROUND) { env.BACKGROUND(sending.catch(() => {})); return 'after-answer'; }
+    try { await sending; return 'sent'; }
+    catch { deliveryFailed = true; env.TELEMETRY?.httpOutcome({outcome:'technical_failure',code:'EMAIL_UNAVAILABLE'}); return 'failed'; }
   }
   async function validateGoogleIdentity(...[{ user, source }, ctx]: Parameters<NonNullable<NonNullable<BetterAuthOptions['user']>['validateUserInfo']>>) {
     if (source.method !== 'oauth') return;
@@ -93,7 +95,7 @@ export function createAuth(env: HostedEnvironment) {
       if (!await participant(env, String(user.id))) await invited(env, await invitationToken(), local.email);
     }
   }
-  return betterAuth({
+  const auth = betterAuth({
     baseURL: env.BASE_URL,
     secret: env.AUTH_SECRET,
     database: env.AUTH_DB,
@@ -150,15 +152,17 @@ export function createAuth(env: HostedEnvironment) {
     emailVerification: {
       sendOnSignUp: true, autoSignInAfterVerification: false, expiresIn: verificationLifetimeSeconds,
       sendVerificationEmail: async ({ user, url, token }, request) => {
+        // A new link someone asked for, as opposed to the one sign-up sends.
+        // Decided first: a resend never reads the invitation header.
+        const resend = Boolean(request && new URL(request.url).pathname.endsWith('/send-verification-email'));
         // Better Auth defers create.after until sign-up completes, including on D1.
-        // Bind the just-created identity here before issuing its verification delivery.
-        if (!await pendingInvitation(env, user.id) && request?.headers.get('x-portal-invitation')) {
+        // Bind the just-created identity here before issuing its verification
+        // delivery; invitations are bound only at sign-up.
+        if (!resend && !await pendingInvitation(env, user.id) && request?.headers.get('x-portal-invitation')) {
           const current = await invited(env, request.headers.get('x-portal-invitation'), user.email);
           await env.AUTH_DB.prepare('INSERT OR IGNORE INTO portal_pending_admission (userId,invitationId) VALUES (?,?)').bind(user.id, current.id).run();
         }
         const invitation = await pendingInvitation(env, user.id);
-        // A new link someone asked for, as opposed to the one sign-up sends.
-        const resend = Boolean(request && new URL(request.url).pathname.endsWith('/send-verification-email'));
         // A resend is answered the same way for every address: one that cannot
         // be verified any more gets no email and no different response.
         if (!invitation && resend) return;
@@ -169,7 +173,8 @@ export function createAuth(env: HostedEnvironment) {
         await env.AUTH_DB.prepare(
           'INSERT OR REPLACE INTO portal_verification_delivery (tokenDigest,userId,invitationId,expiresAt) VALUES (?,?,?,?)'
         ).bind(await digest(`${token}\0${delivery}`), user.id, invitation.id, Date.now() + verificationLifetimeSeconds * 1000).run();
-        await deliver({ kind: 'verification', to: user.email, url: deliveryUrl.href, locale: localeOf(request) }, resend);
+        const outcome = await deliver({ kind: 'verification', to: user.email, url: deliveryUrl.href, locale: localeOf(request) }, resend);
+        if (!resend && outcome === 'sent') signUpLinkSent = true;
       },
       beforeEmailVerification: async (user, request) => {
         const query = request && new URL(request.url).searchParams;
@@ -315,4 +320,6 @@ export function createAuth(env: HostedEnvironment) {
       }),
     ],
   });
+  // The auth instance is made per request, so this reads what this request did.
+  return Object.assign(auth, { signUpLinkSent: () => signUpLinkSent });
 }
