@@ -99,7 +99,7 @@ async function open(path: string, options: Options = {}): Promise<{ page: Page; 
 
 /**
  * Presses the button and returns with its Loading state on screen, before the
- * form leaves the page: the first submission is cancelled, and `busy.js`
+ * form leaves the page: the first submission is cancelled, and `pending.js`
  * still marks the button (Chromium does not paint or run scripts in a page whose
  * form request is held, so the page is caught before that). `release` sends the form.
  */
@@ -162,7 +162,7 @@ test('a pressed button shows its Loading state until the next page arrives, a se
   // A second press while the first is on its way is cancelled by the page.
   expect(await page.evaluate(() => {
     const form = document.querySelector<HTMLButtonElement>('.cluster--end button')!.form!;
-    // busy.js listens on the document, after this listener: read the event once the press is over.
+    // pending.js listens on the document, after this listener: read the event once the press is over.
     let second: Event | undefined;
     form.addEventListener('submit', event => { second = event; }, { once: true });
     document.querySelector<HTMLButtonElement>('.cluster--end button')!.click();
@@ -173,11 +173,11 @@ test('a pressed button shows its Loading state until the next page arrives, a se
   expect(await page.evaluate(() => {
     dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
     const button = document.querySelector<HTMLButtonElement>('.cluster--end button')!;
-    const ready = [button.getAttribute('aria-busy'), button.querySelector('.spinner'), button.form!.hasAttribute('data-sending')];
+    const ready = [button.getAttribute('aria-busy'), button.querySelector('.spinner')];
     button.form!.addEventListener('submit', event => event.preventDefault(), { once: true });
     button.click();
     return [...ready, button.getAttribute('aria-busy')];
-  })).toEqual([null, null, false, 'true']);
+  })).toEqual([null, null, 'true']);
   await release();
   expect(posts).toHaveLength(1);
   expect(await page.locator('.message--success').textContent()).toContain('Permissions saved');

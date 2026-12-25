@@ -66,7 +66,7 @@ test('each kind of page has its complete CSP, and pages where a password is type
   const google = "form-action 'self' https://accounts.google.com;";
   const self = "form-action 'self';";
   const kinds = [
-    // [path, signed in, form-action, script it loads (copy.js or busy.js)]
+    // [path, signed in, form-action, script it loads (copy.js or pending.js)]
     ['/sign-in', false, google, false],
     ['/accept-invitation?token=synthetic', false, google, false],
     ['/reset-password?token=synthetic', false, self, false],
@@ -80,9 +80,9 @@ test('each kind of page has its complete CSP, and pages where a password is type
     ['/connections', true, self, false],
     ['/connect-clients', true, self, 'copy'],
     ['/admin', true, self, false],
-    ['/admin/invitations', true, self, 'busy'],
-    ['/admin/participants', true, self, 'busy'],
-    ['/admin/permissions', true, self, 'busy'],
+    ['/admin/invitations', true, self, 'pending'],
+    ['/admin/participants', true, self, 'pending'],
+    ['/admin/permissions', true, self, 'pending'],
   ] as const;
   // Consent is checked with a real authorization request in mcp-auth.test.ts.
   await database.prepare("UPDATE portal_participant SET role='admin' WHERE userId='portal-fixture'").run();

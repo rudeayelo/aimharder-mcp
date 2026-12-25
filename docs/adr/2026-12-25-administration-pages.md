@@ -17,12 +17,7 @@ Administration had three plain pages linked from `/`: invitations, participants 
 - **A failed form returns to its own page.** «Something went wrong» after an administration form sends Language and Theme back to that form's administration page, including the Worker's exception and recovery fallbacks.
 - **Own row and limits.** The administrator's own participant row has no action; the server refuses it anyway. Lists read 101 rows and show 100; when there are more, the page says so («Showing the latest 100 invitations.», «Showing the first 100 participants.»).
 - **Permissions save all four switches at once,** as the amendment to the role-access decision records. The write itself checks, in the same transaction, that the caller is still an active administrator; if not, nothing is saved and the answer is the 403 «No access» page. After a save the page shows the values that write committed.
-- **One Loading script for the portal: `busy.js`.** #113 and #114 each wrote one (`pending.js`, `busy.js`); #114 merged them under `busy.js`, keeping the best of both:
-  - A form opts in with `data-pending` (`form(…, { pending: true })`, or `confirm.pending` on a layer). The listener is on the document, so a layer's form outside `main` works too.
-  - The pressed button shows Loading. A second press, by any button or by Enter, sends nothing more.
-  - A page restored by Back shows its buttons ready again, without the spinner.
-  - It is never loaded on a page where a password is typed.
-  - The AimHarder settings page and Invitations, Participants and Permissions load it, and therefore carry `script-src 'self'`. Without it the forms still work.
+- **The Loading state is the portal's `pending.js`** ([#113](2026-12-25-first-gym-default-and-settings-connection-pages.md)). The send, save and confirmation forms are marked `data-pending` (`form(…, { pending: true })`, and `confirm.pending` on a layer): the pressed button shows Loading and a second press does not post again. Invitations, Participants and Permissions therefore carry `script-src 'self'`; without the script the forms still work. An earlier administration-only `busy.js` did the same and was dropped when #113 merged.
 
 ## Consequences
 

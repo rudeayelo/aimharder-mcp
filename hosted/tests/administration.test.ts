@@ -79,7 +79,7 @@ const invitationId = async (email: string) => (await database.prepare('SELECT id
 /** The rows of a group on an administration page, as text. */
 function group(html: string, title: string): string[] {
   const section = new RegExp(`<h2 class="group-header"[^>]*>${title}</h2>.*?<div class="group-body">(.*?)</div></section>`).exec(html);
-  return section ? [...section[1]!.matchAll(/<div class="action-row">(.*?)<\/div>(?=<div class="action-row">|$)/g)].map(row => text(row[1]!).trim()) : [];
+  return section ? [...section[1]!.matchAll(/<div class="action-row[^"]*">(.*?)<\/div>(?=<div class="action-row[^"]*">|$)/g)].map(row => text(row[1]!).trim()) : [];
 }
 const policy = async () => (await database.prepare('SELECT role,publication,deletion FROM portal_activity_policy ORDER BY role').all()).results;
 
@@ -426,7 +426,7 @@ test('the 100-row limit is said on the page, and a page that cannot load says so
     .bind(`bulk-${index}`, `bulk-${index}@example.invalid`, `bulk-digest-${index}`, now + 86_400_000, now + index)));
   const invitations = await (await get('/admin/invitations', owner)).text();
   expect(text(invitations)).toContain('Showing the latest 100 invitations.');
-  expect(invitations.match(/class="action-row"/g)).toHaveLength(100);
+  expect(invitations.match(/class="action-row[ "]/g)).toHaveLength(100);
 
   await database.batch(Array.from({ length: 100 }, (_, index) => [
     database.prepare('INSERT INTO user (id,name,email,emailVerified,createdAt,updatedAt) VALUES (?,?,?,1,?,?)').bind(`bulk-user-${index}`, `Bulk ${index}`, `bulk-user-${index}@example.invalid`, now, now),

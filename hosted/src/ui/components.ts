@@ -160,7 +160,7 @@ export function listRow(options: { title: string; description?: string | undefin
 export function actionRow(options: { title: string; address?: boolean | undefined; line?: string | undefined; line2?: string | undefined; leadingHtml?: string | undefined; value?: string | undefined; actionHtml?: string | undefined }): string {
   const lines = [options.line, options.line2].filter(Boolean).map(line => `<span class="row-description">${escape(line!)}</span>`).join('');
   // A single line (with a value or an action) names itself in regular text; a row with a second line in the medium label.
-  return `<div class="action-row">${options.leadingHtml ?? ''}<span class="row-text"><span class="row-title${lines ? '' : ' row-title--regular'}${options.address ? ' row-title--address' : ''}">${escape(options.title)}</span>${lines}</span>${options.value ? `<span class="row-value">${escape(options.value)}</span>` : ''}${options.actionHtml ?? ''}</div>`;
+  return `<div class="action-row${lines ? ' action-row--lines' : ''}">${options.leadingHtml ?? ''}<span class="row-text"><span class="row-title${lines ? '' : ' row-title--regular'}${options.address ? ' row-title--address' : ''}">${escape(options.title)}</span>${lines}</span>${options.value ? `<span class="row-value">${escape(options.value)}</span>` : ''}${options.actionHtml ?? ''}</div>`;
 }
 
 /**
@@ -240,7 +240,7 @@ export type LayerOptions = { kind: LayerKind; title: string; body?: string | und
  * by passing these options as the shell's `layer`: the shell renders the page
  * it covers as usual but inert, and this layer, which carries the page's h1,
  * after it. `modal` (set by the shell) puts the first focus inside the layer
- * without script. `confirm.pending` marks its form for busy.js, as `form`
+ * without script. `confirm.pending` marks its form for pending.js, as `form`
  * does.
  */
 export function layer(options: LayerOptions & { modal?: boolean | undefined }): string {
@@ -257,7 +257,7 @@ export function faq(items: FaqItem[]): string {
 /**
  * A form; `content` is markup built from the field and button functions.
  * `pending`: while the next page loads, the pressed button shows Loading. It
- * needs busy.js (the page passes `scripts: ['busy.js']`); without the
+ * needs pending.js (the page passes `scripts: ['pending.js']`); without the
  * script the form posts as usual. Never on a page where a password is typed.
  */
 export function form(action: string, content: string, options: { className?: string | undefined; pending?: boolean | undefined } = {}): string {

@@ -16,7 +16,7 @@ Connecting or replacing an account with several gyms used to answer `default-gym
 - **A connection that cannot be read can still be disconnected.** The disconnect page shows its confirmation whenever a connection row exists, without decrypting it, as the [lifecycle decision](2026-10-19-upstream-connection-lifecycle.md) requires.
 - **Disconnect is a layer.** F4 uses the shell's `layer` over the connection tab's actions, drawn without asking AimHarder: the page beneath is inert and the keyboard starts in the layer.
 - **Sub-pages read the stored email without calling AimHarder.** The update-password, replace and disconnect pages use a new `stored` account operation that decrypts the connection and returns only the AimHarder email. Opening them does not sign in to AimHarder, so a rejected password is not retried on every page view.
-- **Saving shows Loading only where no password is typed.** The settings form carries `data-pending` and loads the portal's Loading script, which marks the pressed button busy and stops a second press. It shipped as `pending.js`; since [#114](2026-12-25-administration-pages.md) it is `busy.js`, the one script for every such form. Pages where a password is typed (F5, E10, E11) load no script and show no Loading state.
+- **Saving shows Loading only where no password is typed.** The settings form carries `data-pending` and loads `pending.js`, which marks the pressed button busy and stops a second press. Pages where a password is typed (F5, E10, E11) load no script and show no Loading state.
 
 ## Consequences
 

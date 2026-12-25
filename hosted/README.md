@@ -56,7 +56,8 @@ Pages are server-rendered strings: `src/ui/components.ts` holds the components, 
    - A Settings handler calls `readBy(request, participant)` from `src/ui/shell.ts` once it has the participant, so an administrator's tab bar shows the way into Administration.
 2. Register its GET path in `portalPages` in `src/pages.ts`, with the area its error screen leads back to (`access` for signing in, `settings` for a signed-in page). Only registered paths are accepted as return paths for Language, Theme and the FAQ's Back button, and only registered paths answer a failure with «Something went wrong».
 3. A page rendered in answer to a form (`POST /portal/…`) passes `returnTo`: the GET page to retry from, with its query if it needs one, never a password or an email. Without it, Language and Theme go back to `/`.
-4. If the page loads a script, name it in `scripts`; pages where a password is typed or an AI app is authorized load none. Add the page to the CSP table in `tests/portal-ui.test.ts` (pages that need a stored AimHarder connection are checked in `tests/aimharder-connection-pages.test.ts` instead) and, if it is reachable without signing in, to the pages in `tests/portal-browser.test.ts`.
+4. Add its GET path, and the path of any new form it posts to, to the route list in `src/telemetry.ts`; a path not listed is recorded as `unmatched`. `tests/telemetry.test.ts` fails when a page in `portalPages` is missing from that list.
+5. If the page loads a script, name it in `scripts`; pages where a password is typed or an AI app is authorized load none. Add the page to the CSP table in `tests/portal-ui.test.ts` (pages that need a stored AimHarder connection are checked in `tests/aimharder-connection-pages.test.ts` instead) and, if it is reachable without signing in, to the pages in `tests/portal-browser.test.ts`.
 
 ## Optional completion telemetry
 

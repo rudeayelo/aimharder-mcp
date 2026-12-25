@@ -53,7 +53,7 @@ function frame(locale: Locale, tab: AdministrationTab, options: { covered?: bool
 function administrationPage(request: Request, options: { tab: AdministrationTab; body: string; description?: string | undefined; status?: number | undefined; layer?: LayerOptions | undefined }): Response {
   const { locale } = preferencesOf(request);
   return page(request, {
-    title: options.layer?.title ?? administration(locale)[options.tab], layout: 'settings', heading: false, status: options.status, scripts: ['busy.js'],
+    title: options.layer?.title ?? administration(locale)[options.tab], layout: 'settings', heading: false, status: options.status, scripts: ['pending.js'],
     returnTo: request.method === 'GET' ? undefined : administrationPaths[options.tab],
     body: `${frame(locale, options.tab, { covered: Boolean(options.layer), description: options.description })}${options.body}`, layer: options.layer,
   });

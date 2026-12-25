@@ -147,6 +147,7 @@ test('rows and titles keep the frames\' measures: row names, row heights, separa
     const weight = (selector: string) => getComputedStyle(document.querySelector(selector)!).fontWeight;
     const navigating = [...document.querySelectorAll('.list-row')].find(row => !row.querySelector('.row-description'))!;
     const action = [...document.querySelectorAll('.action-row')].find(row => row.querySelector('.row-title--regular') && row.querySelector('.button'))!;
+    const lines = (count: number) => [...document.querySelectorAll('.action-row')].find(row => row.querySelectorAll('.row-description').length === count - 1 && row.querySelector('.row-title')!.getClientRects().length === 1 && box(row.querySelector('.row-title')!).height < 30)!;
     const separated = document.querySelector('.group-body > * + *')!;
     const head = document.querySelector('.page-head')!;
     const layerText = [...document.querySelectorAll('.layer-text')].find(text => text.querySelector('p'))!;
@@ -154,6 +155,7 @@ test('rows and titles keep the frames\' measures: row names, row heights, separa
       singleLineName: weight('.action-row .row-title--regular'), secondLineName: weight('.action-row .row-title:not(.row-title--regular)'),
       detailName: weight('.detail-row dt'), navigatingName: weight('.list-row .row-title'),
       navigatingRow: Math.round(box(navigating).height), actionRow: Math.round(box(action).height),
+      twoLineRow: Math.round(box(lines(2)).height), threeLineRow: Math.round(box(lines(3)).height),
       actionEnd: Math.round(box(action).right - box(action.querySelector('.button')!).right),
       separatorStart: Math.round(parseFloat(getComputedStyle(separated, '::before').left)),
       underTitle: Math.round(box(head.querySelector('.page-description')!).top - box(head.querySelector('.page-title')!).bottom),
@@ -161,7 +163,7 @@ test('rows and titles keep the frames\' measures: row names, row heights, separa
     };
   });
   expect(measured).toEqual({ singleLineName: '400', secondLineName: '500', detailName: '400', navigatingName: '500',
-    navigatingRow: 64, actionRow: 64, actionEnd: 16, separatorStart: 16, underTitle: 8, underLayerTitle: 12 });
+    navigatingRow: 64, actionRow: 64, twoLineRow: 62, threeLineRow: 84, actionEnd: 16, separatorStart: 16, underTitle: 8, underLayerTitle: 12 });
   await context.close();
 }, 60_000);
 
