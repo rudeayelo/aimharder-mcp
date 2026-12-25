@@ -14,10 +14,10 @@ export function icon(name: IconName, size: 'sm' | 'md' | 'lg' = 'md'): string {
   return `<svg class="icon${size === 'md' ? '' : ` icon--${size}`}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${lucide[name]}</svg>`;
 }
 
-/** A client mark (ChatGPT, Hermes, Google). Decorative: the client's name is always next to it. */
-export function mark(name: MarkName): string {
+/** A client mark (ChatGPT, Hermes, Google). Decorative: the client's name is always next to it. `large` is the consent page's mark above its title. */
+export function mark(name: MarkName, options: { large?: boolean | undefined } = {}): string {
   const { viewBox, body } = marks[name];
-  return `<svg class="mark" viewBox="${viewBox}" aria-hidden="true" focusable="false">${body}</svg>`;
+  return `<svg class="mark${options.large ? ' mark--large' : ''}" viewBox="${viewBox}" aria-hidden="true" focusable="false">${body}</svg>`;
 }
 
 export function spinner(): string {
@@ -32,6 +32,8 @@ export type ButtonOptions = {
   block?: boolean | undefined;
   /** A link styled as a button. */
   href?: string | undefined;
+  /** A link to another site that opens in a new tab (Open ChatGPT), so the guide stays open. */
+  newTab?: boolean | undefined;
   type?: 'submit' | 'button' | undefined;
   name?: string | undefined;
   value?: string | undefined;
@@ -47,10 +49,10 @@ export type ButtonOptions = {
 };
 
 export function button(options: ButtonOptions): string {
-  const { label, tone = 'primary', compact, block, href, type = 'submit', name, value, disabled, busy, success, leadingIcon, trailingIcon, ariaLabel, className } = options;
+  const { label, tone = 'primary', compact, block, href, newTab, type = 'submit', name, value, disabled, busy, success, leadingIcon, trailingIcon, ariaLabel, className } = options;
   const classes = ['button', `button--${tone}`, compact && 'button--compact', block && 'button--block', success && 'button--success', className].filter(Boolean).join(' ');
   const inner = `<span class="button-label">${success ? icon('check') : leadingIcon ? icon(leadingIcon, compact ? 'sm' : 'md') : ''}${escape(label)}${trailingIcon ? icon(trailingIcon, compact ? 'sm' : 'md') : ''}</span>${busy ? spinner() : ''}`;
-  if (href) return `<a${attributes({ class: classes, href, 'aria-label': ariaLabel })}>${inner}</a>`;
+  if (href) return `<a${attributes({ class: classes, href, target: newTab ? '_blank' : undefined, rel: newTab ? 'noreferrer' : undefined, 'aria-label': ariaLabel })}>${inner}</a>`;
   return `<button${attributes({ class: classes, type, name, value, disabled: disabled || busy, 'aria-busy': busy ? 'true' : undefined, 'aria-label': ariaLabel })}>${inner}</button>`;
 }
 
@@ -169,6 +171,11 @@ export function actionRow(options: { title: string; address?: boolean | undefine
  */
 export function settingsGroup(options: { title: string; description?: string | undefined; icon?: IconName | undefined; content: string; id?: string | undefined; plain?: boolean | undefined }): string {
   return `<section class="group"${options.id ? ` aria-labelledby="${escape(options.id)}"` : ''}><div><h2 class="group-header"${options.id ? ` id="${escape(options.id)}"` : ''}>${options.icon ? icon(options.icon) : ''}${escape(options.title)}</h2>${options.description ? `<p class="group-description">${escape(options.description)}</p>` : ''}</div>${options.plain ? options.content : `<div class="group-body">${options.content}</div>`}</section>`;
+}
+
+/** Lines of text in an inset group, one per row, such as what an AI app can do on the consent page. */
+export function textRows(lines: string[]): string {
+  return `<ul class="group-body">${lines.map(line => `<li class="text-row">${escape(line)}</li>`).join('')}</ul>`;
 }
 
 export function detailRows(rows: { label: string; value: string }[]): string {

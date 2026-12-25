@@ -1,0 +1,202 @@
+// AI apps through the public Worker HTTP boundary, with the real MCP SDK, a
+// real account store and a synthetic AimHarder: choosing an app and its
+// guide, consent, the list, and revoking one app without touching the other,
+// the portal account or the AimHarder connection. Then the ways an
+// authorization request ends without consent (D11, D12, Deny).
+import { get as httpGet } from 'node:http';
+import { afterAll, afterEach, beforeAll, expect, test } from 'vitest';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { SyntheticAimHarder, origin, startPortal, type Portal } from './aimharder-portal-fixture.js';
+import { App, chatgpt, hermes, registerApps, scope, startAuthorization as startAuthorizationFor, workerFetch } from './ai-apps-fixture.js';
+
+const upstream = new SyntheticAimHarder();
+let portal: Portal;
+let cookie = '';
+const fetch: typeof globalThis.fetch = (input, init) => workerFetch(portal)(input, init);
+const get = (path: string, session = cookie, extra: Record<string, string> = {}) => fetch(origin + path, { headers: { cookie: session, ...extra } });
+const submit = (path: string, fields: Record<string, string>, session = cookie) => fetch(origin + path, { method: 'POST', headers: { origin, cookie: session, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields).toString() });
+const decode = (html: string) => html.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&').replaceAll('&#39;', '\'').replaceAll('&quot;', '"');
+
+/**
+ * Opens an address as a browser navigation does. The test's fetch always
+ * sends `Sec-Fetch-Mode: cors`, so this goes through the Worker's HTTP port.
+ */
+async function navigate(url: URL): Promise<[number | undefined, string | undefined]> {
+  const listening = await portal.worker.ready;
+  return new Promise((resolve, reject) => {
+    httpGet(new URL(url.pathname + url.search, listening), { headers: { host: url.host, accept: 'text/html', 'sec-fetch-mode': 'navigate' } }, answer => {
+      answer.resume();
+      resolve([answer.statusCode, answer.headers.location]);
+    }).on('error', reject);
+  });
+}
+
+const startAuthorization = (app: App, session = cookie) => startAuthorizationFor(portal, app, session);
+
+/** Allows the app in the portal and finishes its authorization as the app would with the callback. */
+async function allow(app: App, check?: (html: string, response: Response) => void) {
+  const consent = await startAuthorization(app);
+  const screen = await fetch(consent, { headers: { cookie } });
+  expect(screen.status).toBe(200);
+  check?.(await screen.text(), screen);
+  const decided = await submit('/portal/oauth/consent', { oauth_query: consent.search.slice(1), accept: 'true' });
+  expect(decided.status).toBe(303);
+  const callback = new URL(decided.headers.get('location')!);
+  expect(`${callback.origin}${callback.pathname}`).toBe(app.redirectUrl);
+  await new StreamableHTTPClientTransport(new URL(origin + '/mcp'), { authProvider: app, fetch }).finishAuth(callback.searchParams);
+  expect(app.savedTokens?.access_token).toBeTruthy();
+}
+
+async function accountContext(app: App) {
+  const client = new Client({ name: 'synthetic-ai-app', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
+  await client.connect(new StreamableHTTPClientTransport(new URL(origin + '/mcp'), { authProvider: app, fetch }));
+  try { return await client.callTool({ name: 'get_account_context', arguments: {} }); } finally { await client.close(); }
+}
+const probe = (token: string) => fetch(origin + '/mcp', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2026-07-28' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }) });
+const refresh = (app: App) => fetch(origin + '/api/auth/oauth2/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+  body: new URLSearchParams({ grant_type: 'refresh_token', client_id: app.id, refresh_token: app.savedTokens!.refresh_token!, resource: origin + '/mcp' }) });
+
+beforeAll(async () => {
+  portal = await startPortal(upstream, 'ai-apps-worker');
+  await registerApps(portal);
+  cookie = await portal.signIn('participant@example.invalid');
+  upstream.accounts.set('ana.synthetic@example.invalid', { id: 5101, password: 'synthetic-aimharder-password', gyms: [{ role: 'client', gym: 'North Training', centre_url: 'north-training.aimharder.es', boid: 301 }] });
+}, 60_000);
+afterAll(async () => { await portal?.dispose(); });
+afterEach(() => { expect(upstream.unexpected.splice(0)).toEqual([]); });
+
+test('a participant chooses an app, follows its guide, allows two apps and revokes one without touching the other, the portal account or the AimHarder connection', async () => {
+  expect((await submit('/portal/aimharder', { destination: '/aimharder', username: 'ana.synthetic@example.invalid', password: 'synthetic-aimharder-password' })).status).toBe(303);
+
+  // E13 empty, then D5 and the two guides, with this deployment's address.
+  const empty = await (await get('/connections')).text();
+  expect(empty).toContain('No AI apps yet.');
+  expect(empty).toContain('href="/connect-clients"');
+  expect(empty).toContain('Connect an app');
+  const choose = await (await get('/connect-clients')).text();
+  expect(choose).toContain('Choose your AI app');
+  for (const app of ['chatgpt', 'hermes']) expect(choose).toContain(`href="/connect-clients/${app}"`);
+  const chatgptGuide = decode(await (await get('/connect-clients/chatgpt')).text());
+  expect(chatgptGuide).toContain(`<code>${origin}/mcp</code>`);
+  expect(chatgptGuide).toContain(`<code>${scope}</code>`);
+  expect(chatgptGuide).toContain('href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer"');
+  const hermesGuide = decode(await (await get('/connect-clients/hermes')).text());
+  expect(hermesGuide).toContain(`url: "${origin}/mcp"`);
+  expect(hermesGuide).toContain('client_id: "<your client ID>"');
+  expect(hermesGuide).toContain('redirect_port: 8765');
+  for (const guide of [chatgptGuide, hermesGuide]) expect(guide).toContain('Ask support for your client ID');
+
+  // D10: what the app asks for in words, no script, and a form that may lead only to its registered callback.
+  const chatgptApp = new App(chatgpt.id, chatgpt.callback);
+  await allow(chatgptApp, (html, response) => {
+    expect(html).toContain('<h1 class="page-title">Allow ChatGPT?</h1>');
+    expect(html).toContain('See your classes, bookings, workouts, activity and RMs');
+    expect(html).toContain('It never sees your AimHarder password.');
+    expect(html).not.toContain('<script');
+    expect(response.headers.get('content-security-policy')).toContain(`form-action 'self' ${chatgpt.callback};`);
+  });
+  const hermesApp = new App(hermes.id, hermes.callback);
+  await allow(hermesApp);
+  for (const app of [chatgptApp, hermesApp]) expect((await accountContext(app)).structuredContent).toMatchObject({ account: { authenticated: true }, selectedGym: { name: 'North Training' } });
+
+  // The list: the date the app was allowed, on the gym's calendar, in the portal language.
+  const database = await portal.worker.getD1Database('AUTH_DB');
+  const stored = await database.prepare('SELECT updatedAt FROM oauthConsent WHERE clientId=?').bind(chatgpt.id).first<{ updatedAt: unknown }>();
+  const lateEvening = Date.UTC(2026, 10, 11, 23, 30);
+  await database.prepare('UPDATE oauthConsent SET updatedAt=? WHERE clientId=?').bind(typeof stored!.updatedAt === 'number' ? lateEvening : new Date(lateEvening).toISOString(), chatgpt.id).run();
+  const list = await (await get('/connections')).text();
+  expect(list).toContain('Authorized on 12 Nov 2026');
+  expect(list).toContain('Connect another app');
+  expect(await (await get('/connections', `${cookie}; portal_lang=es`)).text()).toContain('Autorizada el 12 nov 2026');
+
+  // F1 is a page of its own over the list; confirming revokes ChatGPT only.
+  const confirm = await get(`/connections/revoke?client=${chatgpt.id}`);
+  expect(confirm.status).toBe(200);
+  const confirmHtml = decode(await confirm.text());
+  expect(confirmHtml).toContain('Revoke ChatGPT?');
+  expect(confirmHtml).toContain('ChatGPT can no longer use your account. Your AimHarder connection and your other AI apps stay.');
+  expect(confirmHtml).toContain(`action="/portal/connections/${chatgpt.id}/revoke"`);
+  expect(confirmHtml).not.toContain('<script');
+  const revoked = await submit(`/portal/connections/${chatgpt.id}/revoke`, {});
+  expect([revoked.status, revoked.headers.get('location')]).toEqual([303, '/connections']);
+  expect((await probe(chatgptApp.savedTokens!.access_token)).status).toBe(401);
+  expect((await refresh(chatgptApp)).status).toBe(400);
+  expect((await accountContext(hermesApp)).structuredContent).toMatchObject({ account: { authenticated: true } });
+  expect(await (await get('/api/portal/aimharder')).json()).toMatchObject({ status: 'connected' });
+  const after = await (await get('/connections')).text();
+  expect(after).toContain('Hermes');
+  expect(after).not.toContain('ChatGPT');
+
+  // Revoking it again ends in the same list, with no error.
+  for (const again of [await get(`/connections/revoke?client=${chatgpt.id}`), await submit(`/portal/connections/${chatgpt.id}/revoke`, {})])
+    expect([again.status, again.headers.get('location')]).toEqual([303, '/connections']);
+
+  // Another participant never sees, confirms or revokes this participant's app.
+  const other = await portal.signIn('other@example.invalid');
+  const foreignConfirm = await get(`/connections/revoke?client=${hermes.id}`, other);
+  expect([foreignConfirm.status, foreignConfirm.headers.get('location')]).toEqual([303, '/connections']);
+  expect(await (await get('/connections', other)).text()).toContain('No AI apps yet.');
+  expect((await submit(`/portal/connections/${hermes.id}/revoke`, {}, other)).status).toBe(303);
+  expect((await accountContext(hermesApp)).structuredContent).toMatchObject({ account: { authenticated: true } });
+});
+
+test('an app that is not set up, an expired request, Deny and a callback no longer registered each end where the provider says, never at an unregistered callback', async () => {
+  // D11 from the authorize endpoint: an unknown client, and a callback not registered for a known one.
+  const who = await portal.signIn('other@example.invalid');
+  const app = new App(hermes.id, hermes.callback);
+  await startAuthorization(app, who);
+  for (const [clientId, redirectUri] of [['synthetic-unknown-client', hermes.callback], [hermes.id, 'http://127.0.0.1:9988/callback']] as const) {
+    const request = new URL(app.authorizationUrl!);
+    request.searchParams.set('client_id', clientId);
+    request.searchParams.set('redirect_uri', redirectUri);
+    // A browser navigation gets a redirect; a script's fetch gets the provider's JSON redirect.
+    expect(await navigate(request), clientId).toEqual([303, '/consent/unavailable']);
+    const scripted = await fetch(request, { headers: { accept: 'application/json' } });
+    expect(await scripted.json(), clientId).toEqual({ redirect: true, url: origin + '/consent/unavailable' });
+  }
+  const unavailable = await fetch(origin + '/consent/unavailable');
+  expect(unavailable.status).toBe(200);
+  const unavailableHtml = decode(await unavailable.text());
+  expect(unavailableHtml).toContain('This app can’t connect yet');
+  expect(unavailableHtml).toContain('<a href="mailto:support@askharder.com">support@askharder.com</a>');
+
+  // A consent address that names a callback this client has not registered is never shown.
+  const consent = await startAuthorization(app, who);
+  const tampered = new URL(consent);
+  tampered.searchParams.set('redirect_uri', 'https://attacker.invalid/callback');
+  const tamperedPage = await fetch(tampered, { headers: { cookie: who } });
+  expect([tamperedPage.status, tamperedPage.headers.get('location')]).toEqual([303, '/consent/unavailable']);
+
+  // D12: the request's signed expiry has passed. The page offers no Allow, and a late decision is refused as expired.
+  const late = new URL(consent);
+  late.searchParams.set('exp', String(Math.floor(Date.now() / 1000) - 60));
+  const latePage = await fetch(late, { headers: { cookie: who } });
+  expect([latePage.status, latePage.headers.get('location')]).toEqual([303, '/consent/expired']);
+  const lateDecision = await submit('/portal/oauth/consent', { oauth_query: late.search.slice(1), accept: 'true' }, who);
+  expect([lateDecision.status, lateDecision.headers.get('location')]).toEqual([303, '/consent/expired']);
+  expect(await (await fetch(origin + '/consent/expired')).text()).toContain('This request has expired');
+  // A signature that does not match a request still in time is not called expired.
+  const forged = new URL(consent);
+  forged.searchParams.set('state', 'synthetic-forged-state');
+  const forgedDecision = await submit('/portal/oauth/consent', { oauth_query: forged.search.slice(1), accept: 'true' }, who);
+  expect(forgedDecision.status).toBe(400);
+  expect(await forgedDecision.text()).toContain('Something went wrong');
+
+  // Deny returns to the registered callback with access_denied, and nothing is authorized.
+  const denied = await submit('/portal/oauth/consent', { oauth_query: consent.search.slice(1), accept: 'false' }, who);
+  expect(denied.status).toBe(303);
+  const deniedCallback = new URL(denied.headers.get('location')!);
+  expect([`${deniedCallback.origin}${deniedCallback.pathname}`, deniedCallback.searchParams.get('error')]).toEqual([hermes.callback, 'access_denied']);
+  expect(await (await get('/api/portal/connections', who)).json()).toEqual({ connections: [] });
+
+  // The callback stops being registered between the page and the decision: the portal does not follow it.
+  const database = await portal.worker.getD1Database('AUTH_DB');
+  const pending = await startAuthorization(app, who);
+  await database.prepare('UPDATE oauthClient SET redirectUris=? WHERE clientId=?').bind(JSON.stringify(['http://127.0.0.1:8766/callback']), hermes.id).run();
+  try {
+    const unfollowed = await submit('/portal/oauth/consent', { oauth_query: pending.search.slice(1), accept: 'false' }, who);
+    expect([unfollowed.status, unfollowed.headers.get('location')]).toEqual([303, '/consent/unavailable']);
+  } finally {
+    await database.prepare('UPDATE oauthClient SET redirectUris=? WHERE clientId=?').bind(JSON.stringify([hermes.callback]), hermes.id).run();
+  }
+});

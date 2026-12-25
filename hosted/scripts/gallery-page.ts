@@ -6,13 +6,14 @@ import { common } from '../src/messages/common.js';
 import { access } from '../src/messages/access.js';
 import { aimharderConnection } from '../src/messages/aimharder-connection.js';
 import { aiApps } from '../src/messages/ai-apps.js';
+import { hermesConfig } from '../src/ai-apps.js';
 import { account } from '../src/messages/account.js';
 import { administration } from '../src/messages/administration.js';
 import { escape } from '../src/ui/html.js';
 import { lucide, type IconName } from '../src/ui/icons.js';
 import {
   actionRow, administrationTabBar, backLink, button, checkbox, copyBlock, detailRow, detailRows, divider, faq, form, googleButton, guideStep, icon, iconButton,
-  layer, link, listRow, mark, message, pageHead, pageTitle, select, settingsGroup, stepIndicator, switchRow, tabBar, textField,
+  layer, link, listRow, mark, message, pageHead, pageTitle, select, settingsGroup, stepIndicator, switchRow, tabBar, textField, textRows,
 } from '../src/ui/components.js';
 import { page } from '../src/ui/shell.js';
 import { preferencesOf } from '../src/ui/preferences.js';
@@ -35,7 +36,7 @@ export function galleryPage(request: Request): Response {
     section('Buttons', tones.map(tone => row([
       button({ label: a.signInAction, tone }), button({ label: a.signInAction, tone, compact: true }),
       button({ label: a.signInAction, tone, disabled: true }), button({ label: a.signInAction, tone, busy: true }),
-    ].join(''))).join('') + row(`${button({ label: t.connected, success: true })}${button({ label: a.continueWithGoogle, tone: 'secondary', trailingIcon: 'external-link' })}`)
+    ].join(''))).join('') + row(`${button({ label: t.connected, success: true })}${button({ label: a.continueWithGoogle, tone: 'secondary', trailingIcon: 'external-link' })}${button({ label: apps.openChatgpt, href: 'https://example.invalid', newTab: true, trailingIcon: 'external-link' })}`)
       + button({ label: acc.otherSessionsNote, block: true })
       + `<div class="cluster cluster--end">${button({ label: acc.signOut, tone: 'secondary', leadingIcon: 'log-out' })}${button({ label: acc.save })}</div>`),
     section('Google sign-in button', googleButton(a.continueWithGoogle)),
@@ -59,7 +60,7 @@ export function galleryPage(request: Request): Response {
       message({ tone: 'info', body: c.confirmationsNote }),
       message({ tone: 'info', body: c.confirmationsNote, banner: true }),
     ].join('')),
-    section('List and action rows', `<div class="rows">${listRow({ title: a.accountAccess, description: acc.googleOnlyNote, href: '/gallery' })}${listRow({ title: a.connectClients, href: '/gallery' })}</div><div class="group-body">${actionRow({ title: 'ChatGPT', line: apps.connectedClients, leadingHtml: mark('chatgpt'), actionHtml: button({ label: apps.revoke, tone: 'secondary', compact: true }) })}${actionRow({ title: 'Hermes', leadingHtml: mark('hermes'), actionHtml: button({ label: t.connected, compact: true, success: true }) })}</div><div class="group-body">${actionRow({ title: acc.google, value: acc.notLinked, actionHtml: button({ label: acc.linkGoogle, tone: 'secondary', compact: true }) })}${actionRow({ title: acc.google, value: acc.onlyMethod })}${actionRow({ title: acc.password, actionHtml: button({ label: acc.changePassword, tone: 'secondary', compact: true, href: '/gallery' }) })}</div><div class="group-body">${actionRow({ title: adm.you('Marta Ruiz'), line: 'marta.ruiz@example.invalid', line2: `${adm.roles.admin} · ${adm.connectionSaved}` })}${actionRow({ title: 'María de los Ángeles Fernández-Villaverde Castellanos', line: 'mangeles.fernandezvillaverde.castellanos@example.invalid', line2: `${adm.roles.user} · ${adm.noConnectionSaved}`, actionHtml: button({ label: adm.suspend, href: '/gallery', tone: 'secondary', compact: true }) })}</div>`),
+    section('List and action rows', `<div class="rows">${listRow({ title: a.accountAccess, description: acc.googleOnlyNote, href: '/gallery' })}${listRow({ title: a.connectClients, href: '/gallery' })}</div><div class="group-body">${actionRow({ title: 'ChatGPT', line: apps.authorizedOn('12 Nov 2026'), leadingHtml: mark('chatgpt'), actionHtml: button({ label: apps.revoke, tone: 'secondary', compact: true }) })}${actionRow({ title: 'Hermes', leadingHtml: mark('hermes'), actionHtml: button({ label: t.connected, compact: true, success: true }) })}</div><div class="group-body">${actionRow({ title: acc.google, value: acc.notLinked, actionHtml: button({ label: acc.linkGoogle, tone: 'secondary', compact: true }) })}${actionRow({ title: acc.google, value: acc.onlyMethod })}${actionRow({ title: acc.password, actionHtml: button({ label: acc.changePassword, tone: 'secondary', compact: true, href: '/gallery' }) })}</div><div class="group-body">${actionRow({ title: adm.you('Marta Ruiz'), line: 'marta.ruiz@example.invalid', line2: `${adm.roles.admin} · ${adm.connectionSaved}` })}${actionRow({ title: 'María de los Ángeles Fernández-Villaverde Castellanos', line: 'mangeles.fernandezvillaverde.castellanos@example.invalid', line2: `${adm.roles.user} · ${adm.noConnectionSaved}`, actionHtml: button({ label: adm.suspend, href: '/gallery', tone: 'secondary', compact: true }) })}</div>`),
     section('Settings group and detail rows', `${settingsGroup({ title: c.title, description: c.confirmationsNote, content: `<div class="prose"><p>${escape(c.aiAppsStay)}</p></div>` })}${settingsGroup({ title: c.title, icon: 'dumbbell', content: `<div class="prose"><p>${escape(c.aiAppsStay)}</p></div>` })}${settingsGroup({ title: acc.deleteAccount, description: acc.deleteAccountBody, plain: true, content: `<div class="cluster cluster--end">${button({ label: acc.deleteAccount, tone: 'destructive' })}</div>` })}${detailRows([{ label: a.email, value: 'participant@example.invalid' }, { label: c.defaultGym, value: 'Synthetic Gym' }])}`),
     // A detail row and a field inside one group, as on the AimHarder connection page.
     section('Detail row and field in a group', settingsGroup({ title: c.account, content: `${detailRow(c.email, 'participant@example.invalid')}${select({ label: c.defaultGym, name: 'gym-in-group', helper: c.defaultGymHelper, options: [{ value: 'a', label: 'Synthetic Gym', selected: true }] })}` })),
@@ -68,14 +69,16 @@ export function galleryPage(request: Request): Response {
     section('Tab bar (desktop breakpoint up)', `${tabBar('aimharder', locale)}${tabBar('ai-apps', locale, { administration: true })}${administrationTabBar('participants', locale)}`),
     // A section's own page: the tab bar from the breakpoint up; below it, Back to Settings and the title (shown here as a paragraph, the page has one h1).
     section('Settings section header', `${tabBar('account', locale)}${backLink('/gallery', locale, t.settings, 'back back--narrow')}<p class="page-title page-title--section">${escape(acc.account)}</p>`),
-    section('Step indicator and guide steps', `${stepIndicator(2, 4, locale, ['One', 'Two', 'Three', 'Four'])}${guideStep(1, apps.connectClients, `<p>${escape(apps.chatgpt)}</p>`)}${guideStep(2, apps.authorizeClient, `<p>${escape(apps.consentReview)}</p>`)}`),
-    section('Copy blocks', `${copyBlock({ label: apps.serverUrl, value: 'https://portal.example.invalid/mcp', locale })}${copyBlock({ label: 'Hermes', value: 'hermes mcp login portal --server https://portal.example.invalid/mcp', code: true, locale })}`),
+    section('Step indicator and guide steps', `${stepIndicator(2, 4, locale, ['One', 'Two', 'Three', 'Four'])}<div class="guide">${guideStep(1, apps.askSupportTitle, `<p>${escape(apps.askSupportChatgpt)}</p>`)}${guideStep(2, apps.openPluginsTitle, `<p>${apps.openPluginsBody(text => `<strong>${escape(text)}</strong>`)}</p>`)}</div>`),
+    // Lines of text in a group: what an AI app can do, on the consent page, under its large mark.
+    section('Text rows and large mark', `${mark('chatgpt', { large: true })}${settingsGroup({ title: apps.appCan('ChatGPT'), content: textRows([apps.seeData, apps.actForYou]), plain: true })}`),
+    section('Copy blocks', `${copyBlock({ label: apps.serverUrl, value: 'https://portal.example.invalid/mcp', locale })}${copyBlock({ label: 'config.yaml', value: hermesConfig('https://portal.example.invalid/mcp', apps.yourClientId), code: true, locale })}`),
     section('Divider with label', divider(t.or)),
     section('FAQ', faq([{ question: a.faqWhatTitle, answer: a.faqWhat }, { question: a.faqDataTitle, answer: a.faqData, linkHtml: link(a.faqDataLink, '/gallery') }]).replace('<details class="faq-item">', '<details class="faq-item" open>')),
     section('Layers', ['confirmation', 'destructive', 'celebration'].map(kind => `<div class="gallery-layer">${layer({
       kind: kind as 'confirmation' | 'destructive' | 'celebration',
       title: kind === 'destructive' ? acc.deleteTitle : kind === 'celebration' ? t.connected : c.disconnect,
-      body: kind === 'destructive' ? acc.deleteBody : kind === 'celebration' ? apps.consentReview : c.disconnectBody,
+      body: kind === 'destructive' ? acc.deleteBody : kind === 'celebration' ? c.aiAppsStay : c.disconnectBody,
       confirm: { label: kind === 'destructive' ? acc.deleteAccount : kind === 'celebration' ? t.settings : c.disconnect, action: '/gallery',
         ...(kind === 'destructive' ? { fieldsHtml: checkbox({ label: acc.confirmDeletion, name: `confirmed-${kind}`, required: true }) } : {}) },
       ...(kind === 'celebration' ? {} : { cancel: { label: t.back, href: '/gallery' } }),

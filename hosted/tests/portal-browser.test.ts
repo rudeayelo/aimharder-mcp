@@ -76,7 +76,7 @@ async function open(path: string, options: Options = {}): Promise<{ page: Page; 
   return { page, context };
 }
 
-const pages = ['/sign-in', '/faq', '/__something-went-wrong', '/gallery'];
+const pages = ['/sign-in', '/faq', '/__something-went-wrong', '/gallery', '/consent/unavailable', '/consent/expired'];
 /** Administration pages, seen by the fixture participant as an administrator; the last one is a confirmation layer. */
 const administrationPages = ['/admin', '/admin/invitations', '/admin/participants', '/admin/permissions', '/admin/participants?suspend=other-participant'];
 

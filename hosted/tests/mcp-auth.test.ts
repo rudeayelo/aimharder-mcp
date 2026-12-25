@@ -112,17 +112,16 @@ async function browserCallback(provider: ParticipantClient, accept = true, sessi
   expect(target.pathname).toBe('/consent');
   const screen = await fetch(target, { headers: { cookie: session } });
   expect(screen.status).toBe(200);
-  // Consent allows forms to this origin and the client's exact callback origin, and runs no script.
-  expect(screen.headers.get('content-security-policy')).toBe(`default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self' ${callbackOrigin}; frame-ancestors 'none'; base-uri 'none'`);
+  // Consent allows forms to this origin and the client's exact registered callback, and runs no script.
+  expect(screen.headers.get('content-security-policy')).toBe(`default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self' ${callbackOrigin}/callback; frame-ancestors 'none'; base-uri 'none'`);
   const tamperedCallback = new URL(target);
   tamperedCallback.searchParams.set('redirect_uri', 'https://attacker.invalid/callback');
-  const rejectedPage = await fetch(tamperedCallback, { headers: { cookie: session } });
-  expect(rejectedPage.status).toBe(400);
-  expect(rejectedPage.headers.get('content-security-policy')).not.toContain('attacker.invalid');
+  const rejectedPage = await fetch(tamperedCallback, { headers: { cookie: session }, redirect: 'manual' });
+  expect([rejectedPage.status, rejectedPage.headers.get('location')]).toEqual([303, '/consent/unavailable']);
   const html = await screen.text();
   expect(html).not.toContain('<script');
   expect(html).toContain(provider.id === 'fixture-client' ? 'Synthetic MCP harness' : 'Other synthetic client');
-  expect(html).toContain('Authorize');
+  expect(html).toContain('Allow');
   const consent = await fetch(origin + '/portal/oauth/consent', { method: 'POST', redirect: 'manual',
     headers: { origin, cookie: session, 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ oauth_query: target.search.slice(1), accept: String(accept) }) });
@@ -347,13 +346,8 @@ test('client registration allows only the exact approved callback, including its
   const otherPort = new URL(callbackOrigin).port === '9988' ? 9989 : 9988;
   fresh.authorizationUrl!.searchParams.set('redirect_uri', `http://127.0.0.1:${otherPort}/callback`);
   const response = await fetch(fresh.authorizationUrl!, { headers: { cookie, accept: 'application/json' }, redirect: 'manual' });
-  const result = await response.json() as { url?: string };
-  if (result.url) {
-    const target = new URL(result.url, origin);
-    expect(target.searchParams.has('code')).toBe(false);
-    expect(target.pathname).not.toBe('/consent');
-    expect(target.searchParams.get('error')).toBeTruthy();
-  } else expect(response.status).toBeGreaterThanOrEqual(400);
+  // The provider refuses it, and the portal says the app can't connect: no code, no consent, no callback.
+  expect(await response.json()).toEqual({ redirect: true, url: `${origin}/consent/unavailable` });
 });
 
 test('an authorization that already read consent cannot restore a client revoked before code issuance', async () => {

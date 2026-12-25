@@ -37,3 +37,11 @@ export function preferredLocale(header: string | null): Locale | undefined {
   }).filter(entry => entry.quality > 0).sort((a, b) => b.quality - a.quality || a.order - b.order);
   return ranked.map(entry => entry.language).find(isLocale);
 }
+
+/**
+ * A calendar date in the portal language, on the gym's calendar
+ * (Europe/Madrid), with no zone named: «12 Nov 2026», «12 nov 2026».
+ */
+export function portalDate(locale: Locale, instant: Date): string {
+  return new Intl.DateTimeFormat(locale === 'es' ? 'es-ES' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Madrid' }).format(instant);
+}

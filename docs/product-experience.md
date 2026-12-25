@@ -76,9 +76,12 @@ A screen, email or document that types the name, domain, support address or a br
 | Settings index, with its notice | `/` | Today `/` is a list of links. Target: Settings index | #112 |
 | Celebration (D15) | Layer over the Settings index, once | Target | #112 |
 | AimHarder connection (E7–E12, F4, F5) | `/aimharder` | Today | #113 |
-| AI apps: list, empty state, revoke (E13, F1) | `/connections` | Today | #109 |
-| Connect an app | `/connect-clients` | Today: asks for an operator-supplied client ID. Target: D5 and D6 | #109, #110 |
-| Consent (D10–D12) | `/consent` | Today | #109 |
+| AI apps: list, empty state (E13) | `/connections` | Today | #109 |
+| Revoke an AI app (F1) | `/connections/revoke?client=…` | Today | #109 |
+| Choose the AI app (D5) | `/connect-clients` | Today, from Settings; the onboarding step is #112 | #109, #110 |
+| Guides (D6) | `/connect-clients/chatgpt`, `/connect-clients/hermes` | Today, except how a person gets the client ID: the first step still says to ask support (open decision) | #109, #110 |
+| Consent (D10) | `/consent` | Today | #109 |
+| App can't connect (D11), request expired (D12) | `/consent/unavailable`, `/consent/expired` | Today | #109 |
 | Account: sign-in methods, password, Google (E4–E6) | `/account` | Today; change password and unlink Google are target | #172 |
 | Delete account (F8), deleted (F9), pending (F10) | `/account`, then `POST /portal/account/delete` | Today: F9; F10 answers JSON. Target: F10 as a page | #172 |
 | Session expired (E15) | Back to Sign in, then the same page | Target | #107 |

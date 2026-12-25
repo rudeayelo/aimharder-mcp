@@ -48,8 +48,8 @@ export type PageOptions = {
   back?: { href: string; place?: string | undefined };
   /** The page posts a form to Google's sign-in (CSP form-action). */
   google?: boolean | undefined;
-  /** MCP consent: the registered client's callback origin (CSP form-action). */
-  mcpCallbackOrigin?: string | undefined;
+  /** MCP consent: the client's registered callback, without its query (CSP form-action). */
+  mcpCallback?: string | undefined;
   /** Scripts the page needs; pages where a password is typed or an app is authorized take none. */
   scripts?: PageScript[] | undefined;
   /**
@@ -62,11 +62,11 @@ export type PageOptions = {
 };
 
 /** The Content-Security-Policy of a page: own files only, no inline styles or scripts. */
-export function contentSecurityPolicy(options: { google?: boolean | undefined; mcpCallbackOrigin?: string | undefined; scripts?: boolean | undefined }): string {
+export function contentSecurityPolicy(options: { google?: boolean | undefined; mcpCallback?: string | undefined; scripts?: boolean | undefined }): string {
   // Chrome applies form-action to the entire submission redirect chain.
   // Google forms opt into its fixed origin; MCP consent separately allows
-  // only the exact registered client's supported callback origin.
-  const formAction = `'self'${options.google ? ' https://accounts.google.com' : ''}${options.mcpCallbackOrigin ? ` ${options.mcpCallbackOrigin}` : ''}`;
+  // only the exact registered callback of the client asking.
+  const formAction = `'self'${options.google ? ' https://accounts.google.com' : ''}${options.mcpCallback ? ` ${options.mcpCallback}` : ''}`;
   return `default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self';${options.scripts ? " script-src 'self';" : ''} form-action ${formAction}; frame-ancestors 'none'; base-uri 'none'`;
 }
 
@@ -134,7 +134,7 @@ export function page(request: Request, options: PageOptions): Response {
       // Origin-only referrers keep capabilities private without causing browser
       // form POSTs to serialize their Origin as null under no-referrer.
       'referrer-policy': 'strict-origin', 'x-content-type-options': 'nosniff',
-      'content-security-policy': contentSecurityPolicy({ google: options.google, mcpCallbackOrigin: options.mcpCallbackOrigin, scripts: Boolean(options.scripts?.length) }),
+      'content-security-policy': contentSecurityPolicy({ google: options.google, mcpCallback: options.mcpCallback, scripts: Boolean(options.scripts?.length) }),
       // The page depends on the language and theme cookies and on Accept-Language.
       vary: 'Cookie, Accept-Language',
     },
