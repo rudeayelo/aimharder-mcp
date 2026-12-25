@@ -240,6 +240,7 @@ The current hosted service predates the approved design:
 - There is no first-successful-query indicator, and none is planned.
 - The hosted service reads its name, domain, support address and portal colors from [brand.ts](../hosted/src/brand.ts) ([#141](https://github.com/rudeayelo/aimharder-mcp/issues/141)); `hosted/tests/brand.test.ts` fails if a page, email, consent screen or the MCP server description shows a retired name or if hosted source hard-codes a brand value. Live hostnames, the mail sender and the OAuth provider configuration are deployment configuration; the repository names `pilot-test.askharder.com` and `noreply@askharder.com`, and the provider switch is pending operator steps in [#142](https://github.com/rudeayelo/aimharder-mcp/issues/142). The support address is not shown to users yet because it receives no mail.
 - No page imports the Kettle module yet.
+- Hosted chat errors name the portal page that fixes them, from [chat-texts.ts](../hosted/src/chat-texts.ts) ([#115](https://github.com/rudeayelo/aimharder-mcp/issues/115)). Every such page is `/aimharder` today; if a page gets its own address, that module changes with it.
 
 ## Vocabulary and existing decisions
 

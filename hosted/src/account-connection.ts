@@ -9,7 +9,8 @@ import { workoutQuerySchema } from '../../src/workouts.js';
 import { classQuerySchema } from '../../src/classes.js';
 import { bookingCancellationQuerySchema, lateCancellationExecutionSchema, bookingCreationQuerySchema, bookingExecutionSchema } from '../../src/booking-preparation.js';
 import { publicationQuerySchema, publicationExecutionSchema } from '../../src/activity-publication.js';
-import { requireActivityPermission } from './activity-policy.js';
+import { ActivityNotAllowed, requireActivityPermission } from './activity-policy.js';
+import { activityNotAllowed } from './chat-texts.js';
 import { activityDeletionQuerySchema, activityDeletionExecutionSchema } from '../../src/activity-deletion.js';
 import { AccountActionCoordinator } from './action-coordination.js';
 import { AimHarderError } from '../../src/errors.js';
@@ -181,7 +182,7 @@ export class AccountConnection {
         const query=publicationExecutionSchema.parse(operation.input);const client=this.#client.client;
         const authorize=async()=>{
           await requireActivityPermission(this.env,subject,'publication');
-          if(!await currentGrant(this.env,operation.authorization?.grantId,subject,operation.authorization?.clientId,row.revision,'publication'))throw new AimHarderError('ACCESS_RESTRICTED');
+          if(!await currentGrant(this.env,operation.authorization?.grantId,subject,operation.authorization?.clientId,row.revision,'publication')){await requireActivityPermission(this.env,subject,'publication');throw new AimHarderError('ACCESS_RESTRICTED');}
         };
         await authorize();
         const result=await this.#actions.execute<Awaited<ReturnType<AimHarderClient['executeActivityPublication']>>,ActivityPublicationRecovery>({action:'activity-publish',invalidReference:'ACTIVITY_REFERENCE_INVALID',subject,revision:row.revision,identity:payload.identity,accessGeneration:admission.accessGeneration,reference:query.actionReference,...(query.gymId?{gymId:query.gymId}:{}),authorize,
@@ -224,7 +225,7 @@ export class AccountConnection {
         const query=activityDeletionExecutionSchema.parse(operation.input);const client=this.#client.client;
         await requireActivityPermission(this.env,subject,'deletion');
         const authorize=async()=>{
-          if(!await currentGrant(this.env,operation.authorization?.grantId,subject,operation.authorization?.clientId,row.revision,'deletion'))throw new Error('Execution authorization unavailable');
+          if(!await currentGrant(this.env,operation.authorization?.grantId,subject,operation.authorization?.clientId,row.revision,'deletion')){await requireActivityPermission(this.env,subject,'deletion');throw new Error('Execution authorization unavailable');}
         };
         const result=await this.#actions.execute<Awaited<ReturnType<AimHarderClient['executeActivityDeletion']>>|Awaited<ReturnType<AimHarderClient['reconcileActivityDeletion']>>,ActivityDeletionDispatch>({action:'activity-delete',invalidReference:'ACTIVITY_REFERENCE_INVALID',subject,revision:row.revision,identity:payload.identity,accessGeneration:admission.accessGeneration,reference:query.actionReference,...(query.gymId?{gymId:query.gymId}:{}),authorize,
           dispatch:(beforeDispatch:(facts:ActivityDeletionDispatch)=>Promise<void>,afterDispatch)=>client.executeActivityDeletion(query,{beforeDispatch,afterDispatch}),
@@ -299,6 +300,8 @@ export class AccountConnection {
       const context: AccountContext = await this.#client.client.getAccountContext(operation.gymId);
       return Response.json({ status: 'connected', ...context });
     } catch (error) {
+      // A role rule of this service, not an AimHarder denial: the account's sign-in is fine.
+      if (error instanceof ActivityNotAllowed) return Response.json({ status: 'unavailable', error: { code: error.code, message: activityNotAllowed(error.feature) } }, { status: 403 });
       const safe = safeError(error);
       if (safe.code === 'INVALID_CONFIGURATION' || safe.code === 'INVALID_TIME_ZONE_CONFIGURATION') return Response.json({ status: 'invalid-settings', error: safe }, { status: 400 });
       return Response.json({ status: ['AUTHENTICATION_FAILED', 'IDENTITY_MISMATCH', 'SESSION_EXPIRED', 'ACCESS_RESTRICTED'].includes(safe.code) ? 'authentication-required' : 'unavailable', error: safe }, { status: 503 });

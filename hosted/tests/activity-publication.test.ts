@@ -242,7 +242,10 @@ test('a role change while the final grant snapshot is waiting cannot bypass curr
  let count=0;finalGuard=async()=>{if(++count===2){entered();await held;}};
  const pending=executePublication(prepared.structuredContent!.actionReference as string);await arrived;
  await setPolicy('admin',false);release();
- try{expect((await pending).isError).toBe(true);expect(publicationWrites).toBe(0);}finally{finalGuard=undefined;await setPolicy('admin',true);}
+ try{const denied=await pending;expect(denied.isError).toBe(true);expect(publicationWrites).toBe(0);
+  // The role rule, not AimHarder, refused it: same code, no claim about the AimHarder account.
+  const answer=JSON.parse((denied.content as Array<{text:string}>)[0]!.text);expect(answer.error.code).toBe('ACCESS_RESTRICTED');expect(answer.status).not.toBe('authentication-required');expect(answer.error.message).not.toMatch(/AimHarder denied/i);
+ }finally{finalGuard=undefined;await setPolicy('admin',true);}
 });
 test('lost response, rejection and conflicting own detail preserve uncertainty and never resend across restart',async()=>{
  for(const variant of ['lost-response','rejected','foreign-detail','conflicting-detail','unreadable']as const){

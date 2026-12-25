@@ -27,6 +27,7 @@ import { registerBookingCreation } from './booking-creation.js';
 import { registerActivityQueries } from './activity-queries.js';
 import { registerScheduleQueries } from './schedule-queries.js';
 import { handleAimHarderSettings } from './aimharder-settings.js';
+import { chatError, chatFailure } from './chat-texts.js';
 import { brand } from './brand.js';
 export { AccountConnection } from './account-connection.js';
 
@@ -79,7 +80,7 @@ async function dispatchHostedRequest(
                   const response = await accountOperation(env, claims.sub, { kind: 'context', ...(gymId ? { gymId } : {}) });
                   const result = await response.json() as Record<string, unknown>;
                   outcome=classifyAccountContext(result,response.status);
-                  if (!response.ok || result.status !== 'connected') return { isError: true, content: [{ type: 'text', text: JSON.stringify(result) }] };
+                  if (!response.ok || result.status !== 'connected') return { isError: true, content: [{ type: 'text', text: JSON.stringify(chatFailure(env, result)) }] };
                   const { status: _status, ...context } = result;
                   return { content: [{ type: 'text', text: JSON.stringify(context) }], structuredContent: context };
                 }
@@ -106,7 +107,7 @@ async function dispatchHostedRequest(
                 outcome=classifyError(error);
                 return {
                   isError: true,
-                  content: [{ type: 'text', text: JSON.stringify({ error: safeError(error) }) }],
+                  content: [{ type: 'text', text: JSON.stringify({ error: chatError(env, safeError(error)) }) }],
                 };
               } finally { env.TELEMETRY?.tool('get_account_context',started,outcome); }
             }
