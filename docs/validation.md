@@ -2,6 +2,14 @@
 
 Retired host note (2026-11-25): `ahmcp.link` in entries dated before this note is the retired host, kept as it was observed or decided at the time. The service moves to `askharder.com`, with the isolated test environment at `pilot-test.askharder.com`, in [#142](https://github.com/rudeayelo/aimharder-mcp/issues/142). There is no redirect, and the old hosts are removed once the switch is verified.
 
+## Hosted Madrid zone policy (#108, 2026-12-25)
+
+[Issue #108](https://github.com/rudeayelo/aimharder-mcp/issues/108) implements the [hosted Madrid provenance and action policy](adr/2026-10-28-hosted-frontend-madrid-time-zone.md#provenance-and-action-policy-2026-12-25-108). Root typecheck, build, the full fixture suite and the packaged-install check pass with no change to local tests: the local server still refuses booking, cancellation and publication preparation without a configured zone. Hosted typecheck and build pass.
+
+New hosted tests run through the real Worker, OAuth, SDK HTTP MCP, D1 and Durable Objects with synthetic AimHarder responses and writes. Without a stored zone, booking creation, standard and late cancellation, activity publication and activity deletion each prepare and execute once, and their results report `Europe/Madrid` as `assumed`. Booking creation, publication and deletion are also reconciled after a persistent restart under that provenance. A stored `Europe/London` override books and stays `user-confirmed`. A stored zone added, changed or removed between preparation and execution refuses the reference with no write; booking creation covers all three changes and the other actions one each, through the same connection-revision mechanism. Settings tests verify that API saves without zones, browser saves (including a stale form that still posts a zone field), a restart and a password update keep a stored `America/New_York` zone; that `{}` clears it; that replacement starts without zones; that a stored zone of a lost gym does not block the membership repair; and that the connection page contains no zone field or text.
+
+Not verified here: deployment, real ChatGPT or Hermes clients, and a connection written by the deployed service before this change. The stored connection format is unchanged, so no migration is needed. Service-authored chat texts that still mention zone confirmation, such as the account-context notice, are left for #115.
+
 ## Independent booking and workout switches (2026-10-30)
 
 [Issue #120](https://github.com/rudeayelo/aimharder-mcp/issues/120) implements two independent per-account switches for booking creation and activity publication, both enabled by default. The earlier global-policy checkpoint was superseded before release; its cancellation/deletion bypass is removed.

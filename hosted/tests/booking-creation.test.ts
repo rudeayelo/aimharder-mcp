@@ -443,6 +443,13 @@ test('without a stored zone a booking runs under the assumed Madrid zone; a zone
   await worker.dispose();await start();
   expect((await call(a(),'execute_booking_creation',{actionReference:recovering,confirmed:true})).structuredContent).toMatchObject({status:'confirmed',gym:madrid});
   expect(writes).toHaveLength(1);
+  // A stored non-Madrid override still runs actions and stays user-confirmed.
+  booked=new Set();writes=[];
+  await save({'shared-gym':'Europe/London'});
+  const london={id:'shared-gym',timeZone:'Europe/London',timeZoneStatus:'user-confirmed'};
+  const overridden=await call(a(),'prepare_booking_creation',target);
+  expect(overridden.structuredContent).toMatchObject({status:'ready',gym:london});
+  expect((await call(a(),'execute_booking_creation',{actionReference:overridden.structuredContent!.actionReference,confirmed:true})).structuredContent).toMatchObject({status:'confirmed',gym:london});
   booked=new Set();writes=[];
   for(const [before,after] of [[{},{'shared-gym':'Europe/Madrid'}],[{'shared-gym':'Europe/Madrid'},{'shared-gym':'Europe/London'}],[{'shared-gym':'Europe/London'},{}]]){
    await save(before);

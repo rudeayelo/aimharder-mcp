@@ -98,13 +98,13 @@ export class AimHarderClient {
   constructor(private readonly configuration: Configuration, private expectedAccountId?: number) {}
 
   /** A zone an action may be prepared under: an override, or the assumed default when the service selected it. */
-  #actionZone(gym: Gym): gym is Gym & { timeZone: string } {
+  #hasActionZone(gym: Gym): gym is Gym & { timeZone: string } {
     return gym.timeZone !== null && (gym.timeZoneStatus === 'user-confirmed' || this.configuration.serviceSelectedTimeZone === true);
   }
 
   /** An action runs only under the zone and provenance it was prepared under. */
   #sameActionZone(gym: Gym, prepared: { timeZone: string; timeZoneStatus: Gym['timeZoneStatus'] }): gym is Gym & { timeZone: string } {
-    return this.#actionZone(gym) && gym.timeZone === prepared.timeZone && gym.timeZoneStatus === prepared.timeZoneStatus;
+    return this.#hasActionZone(gym) && gym.timeZone === prepared.timeZone && gym.timeZoneStatus === prepared.timeZoneStatus;
   }
 
   #requireWriteConfirmation(marker: true | undefined, required = true) {
@@ -178,7 +178,7 @@ export class AimHarderClient {
     if (!parsed.success) return Promise.reject(new AimHarderError('INVALID_BOOKING_PREPARATION_QUERY'));
     const query = parsed.data;
     return this.#query(query.gymId, async (_gyms, { gym, boxId }) => {
-      if (!this.#actionZone(gym)) throw new AimHarderError('CONFIRMED_GYM_TIME_ZONE_REQUIRED');
+      if (!this.#hasActionZone(gym)) throw new AimHarderError('CONFIRMED_GYM_TIME_ZONE_REQUIRED');
       if (boxId === undefined) throw new AimHarderError('INVALID_CLASS_RESPONSE');
       const body = await this.#request({ kind: 'classes', gymId: gym.id, boxId, date: query.date });
       const candidates = bookingCandidates(body, gym.id, query.date, gym.timeZone, query);
@@ -312,7 +312,7 @@ export class AimHarderClient {
     if (!parsed.success) return Promise.reject(new AimHarderError('INVALID_CANCELLATION_PREPARATION_QUERY'));
     const query = parsed.data;
     return this.#query(query.gymId, async (_gyms, { gym, boxId }) => {
-      if (!this.#actionZone(gym)) throw new AimHarderError('CONFIRMED_GYM_TIME_ZONE_REQUIRED');
+      if (!this.#hasActionZone(gym)) throw new AimHarderError('CONFIRMED_GYM_TIME_ZONE_REQUIRED');
       if (boxId === undefined) throw new AimHarderError('INVALID_CLASS_RESPONSE');
       // This account-scoped daily schedule supplies idres; upcoming IDs are not a verified join.
       const body = await this.#request({ kind: 'classes', gymId: gym.id, boxId, date: query.date });
@@ -838,7 +838,7 @@ export class AimHarderClient {
     if (!parsed.success) return Promise.reject(new AimHarderError('INVALID_ACTIVITY_PUBLICATION_QUERY'));
     const query = parsed.data;
     return this.#query(query.gymId, async (_gyms, { gym, boxId }) => {
-      if (!this.#actionZone(gym)) throw new AimHarderError('CONFIRMED_GYM_TIME_ZONE_REQUIRED');
+      if (!this.#hasActionZone(gym)) throw new AimHarderError('CONFIRMED_GYM_TIME_ZONE_REQUIRED');
       if (boxId === undefined) throw new AimHarderError('INVALID_ACTIVITY_SOURCE');
       const { source, search } = await this.#readPublicationSource(gym, boxId, query.sourceActivityId);
       if (!source) return { status: 'missing' as const, gym, sourceActivityId: query.sourceActivityId,
