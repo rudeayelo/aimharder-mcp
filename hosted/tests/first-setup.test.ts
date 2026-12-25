@@ -158,7 +158,7 @@ test('the first authorized app ends onboarding for good and is celebrated once o
   const html = await celebration.text();
   expect(html).toContain('<h1 class="page-title" id="layer-title">ChatGPT is connected</h1>');
   expect(html).toContain('Ask it anything about your gym, your bookings and your workouts.');
-  expect(html).toMatch(/<div class="layer-image kettle" data-kettle="\/assets\/kettle\/kettle-body-32k\.[0-9a-f]{12}\.sog"><img src="\/assets\/kettle\/kettle-poster-front\.[0-9a-f]{12}\.png" alt="" width="200" height="200"><\/div>/);
+  expect(html).toMatch(/<div class="kettle-stage" data-kettle="\/assets\/kettle\/kettle-body-32k\.[0-9a-f]{12}\.sog"><img src="\/assets\/kettle\/kettle-poster-celebration\.[0-9a-f]{12}\.png" alt="" width="240" height="320"><\/div>/);
   expect(html).toMatch(/<a class="button button--primary button--block" href="\/"><span class="button-label">Done<\/span><\/a>/);
   expect(html).toMatch(/<script src="\/assets\/celebration\.[0-9a-f]{12}\.js" defer><\/script>/);
   expect(html).toContain('<div class="shell" inert>');

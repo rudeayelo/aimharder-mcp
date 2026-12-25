@@ -10,7 +10,7 @@ import { createKettle } from '../../kettle/src/index.ts';
 const stage = document.querySelector('[data-kettle]');
 const poster = stage?.querySelector('img');
 if (stage instanceof HTMLElement && poster && stage.dataset.kettle && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-  const kettle = createKettle({ container: stage, asset: stage.dataset.kettle, poster: poster.src, surface: 'portal' });
+  const kettle = createKettle({ container: stage, asset: stage.dataset.kettle, poster: poster.src, surface: 'portal', camera: 'celebration' });
   // The module's own poster now covers this one and is hidden only once the Kettle draws.
   poster.style.visibility = 'hidden';
   kettle.ready.then(() => kettle.play('tilted-spin')).catch(() => {});

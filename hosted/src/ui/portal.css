@@ -370,9 +370,16 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 /* A checkbox with its error below it (F8 refused without the box ticked). */
 .choice-field { display: flex; flex-direction: column; gap: var(--space-2); }
 .layer-image { width: calc(8 * var(--space-6) + var(--space-2)); height: auto; margin-inline: auto; }
-/* The celebration's Kettle: the poster holds the 200 px square; celebration.js draws the animated one over it. */
+/*
+ * The celebration's Kettle stands in the 200 px square of .layer-image. Its
+ * stage is the frame of the Kettle module's `celebration` camera (240 × 320,
+ * the body's neutral pose at its bottom), so it overhangs the square by 20 px
+ * on each side and 112 px above for the spin's hop. The poster fills the
+ * stage, and the animated Kettle replaces it in the same place.
+ */
 .kettle { position: relative; aspect-ratio: 1; }
-.kettle > img { display: block; width: 100%; height: 100%; }
+.kettle-stage { position: absolute; left: -20px; right: -20px; top: -112px; height: 320px; pointer-events: none; }
+.kettle-stage > img { display: block; width: 100%; height: 100%; }
 
 /* FAQ */
 .faq { display: flex; flex-direction: column; border-bottom: var(--border-width-default) solid var(--color-border-subtle); }

@@ -83,7 +83,7 @@ export function galleryPage(request: Request): Response {
       body: kind === 'destructive' ? acc.deleteBody : kind === 'celebration' ? setup.askAnything : c.disconnectBody,
       confirm: kind === 'celebration' ? { label: setup.done, href: '/gallery' } : { label: kind === 'destructive' ? acc.deleteAccount : c.disconnect, action: '/gallery',
         ...(kind === 'destructive' ? { fieldsHtml: checkbox({ label: acc.confirmDeletion, name: `confirmed-${kind}`, required: true }) } : {}) },
-      ...(kind === 'celebration' ? { imageHtml: `<img class="layer-image" src="${escape(assets['kettle/kettle-poster-front.png'] ?? '')}" alt="" width="200" height="200">` } : {}),
+      ...(kind === 'celebration' ? { imageHtml: `<div class="layer-image kettle"><div class="kettle-stage"><img src="${escape(assets['kettle/kettle-poster-celebration.png'] ?? '')}" alt="" width="240" height="320"></div></div>` } : {}),
       ...(kind === 'celebration' ? {} : { cancel: { label: t.back, href: '/gallery' } }),
     }).replace('id="layer-title"', `id="layer-title-${kind}"`).replace('aria-labelledby="layer-title"', `aria-labelledby="layer-title-${kind}"`).replace('<h1 class="page-title"', '<h2 class="page-title"').replace('</h1>', '</h2>')}</div>`).join('')),
     section('Icons', row((Object.keys(lucide) as IconName[]).map(name => `<span title="${name}">${icon(name)}</span>`).join(''))),

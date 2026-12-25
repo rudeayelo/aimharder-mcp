@@ -59,9 +59,14 @@ const seeOther = (location: string) => new Response(null, { status: 303, headers
 /** How long D1 success stays before the next step: one short sentence, read slowly, then a margin. */
 const connectedSeconds = 5;
 
-/** D15: the Kettle, its poster first; celebration.js draws the animated one over it when it can. */
+/**
+ * D15: the Kettle, its poster first; celebration.js draws the animated one in
+ * the same stage when it can. The stage (the Kettle module's `celebration`
+ * camera, 3:4) overhangs the 200 px square the Kettle stands in, upward for
+ * the spin's hop.
+ */
 function kettle(): string {
-  return `<div class="layer-image kettle" data-kettle="${escape(assets['kettle/kettle-body-32k.sog'] ?? '')}"><img src="${escape(assets['kettle/kettle-poster-front.png'] ?? '')}" alt="" width="200" height="200"></div>`;
+  return `<div class="layer-image kettle"><div class="kettle-stage" data-kettle="${escape(assets['kettle/kettle-body-32k.sog'] ?? '')}"><img src="${escape(assets['kettle/kettle-poster-celebration.png'] ?? '')}" alt="" width="240" height="320"></div></div>`;
 }
 
 /** The Settings index: the notice when AimHarder needs attention, the three entries and, for administrators, Administration (r8 H0). */

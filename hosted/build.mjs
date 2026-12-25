@@ -8,7 +8,7 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 
 const hashed = (path, bytes) => `${path.slice(0, -extname(path).length)}.${hash(bytes)}${extname(path)}`;
 const published = /\.(woff2|txt|svg|png|js)$/;
 const kettleAssets = '../design/assets/kettle';
-const kettleFiles = ['kettle-body-32k.sog', 'kettle-poster-front.png'];
+const kettleFiles = ['kettle-body-32k.sog', 'kettle-poster-celebration.png'];
 
 /** Long-lived caching is safe because every published name carries its content hash. */
 const headers = `/assets/*
