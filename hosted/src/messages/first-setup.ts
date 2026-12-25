@@ -19,7 +19,6 @@ export const firstSetup = messages({
     // D3
     gymTitle: 'Choose your default gym',
     gymLater: 'You can change it later in Settings.',
-    chooseGym: 'Choose a gym',
     // D15
     appConnected: (app: string) => `${app} is connected`,
     askAnything: 'Ask it anything about your gym, your bookings and your workouts.',
@@ -35,7 +34,6 @@ export const firstSetup = messages({
     continue: 'Continuar',
     gymTitle: 'Elige tu gimnasio predeterminado',
     gymLater: 'Puedes cambiarlo más tarde en Ajustes.',
-    chooseGym: 'Elige un gimnasio',
     appConnected: (app: string) => `${app} está conectado`,
     askAnything: 'Pregúntale lo que quieras sobre tu gimnasio, tus reservas y tus entrenamientos.',
     done: 'Listo',

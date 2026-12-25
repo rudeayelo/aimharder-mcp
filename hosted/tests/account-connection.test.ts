@@ -355,7 +355,7 @@ test('membership changes leave verified choices available so the owner can repai
   expect(html).toContain('action="/portal/aimharder/settings"');
   expect(html).toContain('value="new-gym"');
   expect(html).toContain('value="third-gym"');
-  expect(html).toContain('Choose a default gym');
+  expect(html).toContain('Choose a gym');
   expect(html).not.toContain('value="synthetic-upstream-password"');
   expect(html).not.toContain('value="upstream-a@example.invalid"');
   expect((await post('/api/portal/aimharder/settings',{defaultGym:'shared-gym',gymTimeZones:{}},cookie)).status).toBe(400);

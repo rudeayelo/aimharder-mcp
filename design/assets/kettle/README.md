@@ -17,6 +17,8 @@ The body alone does not show eyes. In iteration 1 the eyes were a separate proce
 
 `kettle-poster-front.png` is the neutral Kettle rendered by the Kettle module from this body: 512 × 512, transparent background, the module's `front` camera on a square canvas. The module shows it while the body loads and when WebGL is unavailable. Regenerate it with `pnpm poster` from `kettle/` after a change to the body, the eye rig or the `front` camera.
 
+`kettle-poster-celebration.png` is the same neutral Kettle for the portal's celebration (D15): 720 × 960 (3x its 240 × 320 stage), transparent, the module's `celebration` camera, lossless. The page shows it until the animation is ready, and instead of it without WebGL, with reduced motion or when the script fails. Regenerate it with `pnpm poster 720 960 celebration` after a change to the body, the eye rig or that camera.
+
 ## Provenance
 
 1. **Source image.** A single image of the blue kettlebell character (blue body, dark circular face, orange recessed eyes) from the iteration-1 identity studies, which were generated with GPT Image. Which exact image was given to IDOL is not recorded in the tag.
@@ -38,4 +40,4 @@ The licenses below were checked on 2026-11-24 from the public IDOL SDK repositor
 | GPT Image (OpenAI) | Generated the source image | OpenAI terms of use for outputs |
 | splat-transform | Tool for decimation and encoding only; no code ships in the asset | MIT |
 
-**Open question.** The licenses of DINOv3 and FLUX.2-dev, and OpenAI's output terms, were not checked for how they apply to IDOL outputs or to a public pilot or a later commercial agreement. Check them before the asset ships on a public page. The renderer libraries used in iteration 1 (Three.js, MIT; `@speridlabs/visus`, Apache-2.0) are not part of this file; production brings its own dependencies with their licenses.
+**Open question.** The licenses of DINOv3 and FLUX.2-dev, and OpenAI's output terms, were not checked for how they apply to IDOL outputs or to a public pilot or a later commercial agreement. Check them before the asset ships on a public page; the portal's celebration over Settings (#112) is the first page that publishes it, and this check is still open. The renderer libraries used in iteration 1 (Three.js, MIT; `@speridlabs/visus`, Apache-2.0) are not part of this file; production brings its own dependencies with their licenses.

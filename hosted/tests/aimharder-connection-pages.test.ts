@@ -153,7 +153,7 @@ test('a changed membership asks for the gym again, and a sign-in AimHarder stops
   const again = await (await get('/aimharder')).text();
   expect(again).toContain('Choose your default gym again');
   expect(again).toContain('Your gym memberships changed. Your AimHarder sign-in is kept.');
-  expect(again).toContain('<option value="" selected disabled>Choose a default gym</option>');
+  expect(again).toContain('<option value="" selected disabled>Choose a gym</option>');
   const missing = await submit('/portal/aimharder/settings', { bookingConfirmationPresent: '1', publicationConfirmationPresent: '1' });
   expect(missing.status).toBe(422);
   expect(await missing.text()).toContain('Choose a gym to continue.');

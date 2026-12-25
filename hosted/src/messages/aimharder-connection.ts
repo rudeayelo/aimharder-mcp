@@ -13,7 +13,7 @@ export const aimharderConnection = messages({
     email: 'Email',
     defaultGym: 'Default gym',
     defaultGymHelper: 'Used when you do not name a gym.',
-    chooseGym: 'Choose a default gym',
+    chooseGym: 'Choose a gym',
     chooseGymToContinue: 'Choose a gym to continue.',
     confirmations: 'Confirmations',
     confirmationsNote: 'Cancellations and deletions always ask.',

@@ -264,9 +264,9 @@ test.runIf(Boolean(shots))('review screenshots', async () => {
     await page.screenshot({ path: `${shots}/gallery-${locale}-${theme}.png`, fullPage: true });
     await context.close();
   }
-  for (const path of ['/', '/account', '/connections', '/connect-clients']) {
+  for (const path of ['/setup', '/account', '/connections', '/connect-clients']) {
     const { page, context } = await open(path, { signedIn: true, width: 1440 });
-    await page.screenshot({ path: `${shots}/existing${path === '/' ? '-home' : path.replaceAll('/', '-')}-desktop-en-light.png`, fullPage: true });
+    await page.screenshot({ path: `${shots}/existing${path.replaceAll('/', '-')}-desktop-en-light.png`, fullPage: true });
     await context.close();
   }
 }, 300_000);

@@ -1,6 +1,6 @@
 # Kettle module and lab
 
-The 3D Kettle character as one framework-free module (renderer, body, eye rig, clips, interaction), plus a local lab to review, tune and place its animations. It is written to be the module the product surfaces (landing, footer, portal onboarding) will import, so a value tuned in the lab becomes the production value. Today its only consumers are the lab and its tooling (tests, recorder, poster renderer); no product page imports it yet.
+The 3D Kettle character as one framework-free module (renderer, body, eye rig, clips, interaction), plus a local lab to review, tune and place its animations. It is written to be the module the product surfaces (landing, footer, portal onboarding) will import, so a value tuned in the lab becomes the production value. Its product consumer is the portal's celebration over Settings (D15), which `hosted/build.mjs` bundles from `hosted/browser/celebration.js` with the `celebration` camera; the lab and its tooling (tests, recorder, poster renderer) use it too.
 
 This package is private: it is not published to npm, not part of the root package and not versioned with changesets. The lab is a development tool and is never deployed or linked from the product. Design context: [Product experience § 3D Kettle](../docs/product-experience.md#3d-kettle). Renderer decision: [own splat renderer ADR](../docs/adr/2026-11-24-kettle-own-splat-renderer.md).
 
@@ -16,6 +16,7 @@ pnpm typecheck
 pnpm test           # clip data, module boundaries and Chromium checks
 pnpm record <dir> [clip-id ...] [--camera front,three-quarter] [--size 480]
 pnpm poster         # re-renders design/assets/kettle/kettle-poster-front.png
+pnpm poster 720 960 celebration  # [width] [height] [camera]: writes kettle-poster-celebration.png
 ```
 
 `pnpm lab --host` listens on every interface, so the lab is reachable at `http://<machine>.<tailnet>.ts.net:5174/`. Use `--port <n>` to change the port. The Chromium checks and `pnpm record` use the first system Chromium or Chrome they find; set `KETTLE_CHROMIUM` to choose one. `pnpm record` needs `ffmpeg` and writes one MP4 and one GIF per clip and camera, stepping exposure by exposure rather than waiting on a clock.
@@ -52,7 +53,7 @@ kettle.setGaze({ x: 0.8, y: 0.3 }); // look at something (portal guide); null re
 | `setInteractions({ gaze, poke, drag })`, `setTiming({ gaze, drag })` | Interaction switches; `stepped` (12 fps, the default for both) or `smooth` (display rate). |
 | `setReducedMotion('auto' \| boolean)` | `auto` follows `prefers-reduced-motion`. |
 | `setEyes({ color, minLight })` | Eye floor colour (`#rrggbb`, default the brand accent `BRAND_COLORS.accent`) and its minimum light (default 0.8). The floor is shaded in OKLCH lightness only, so it keeps its hue and chroma instead of going brown; very saturated colours at a low minimum light lose some chroma to fit sRGB. Also the `eyes` option of `createKettle`. |
-| `setTuning(tuning)`, `setCamera(preset \| view)`, `subscribe(listener)`, `state`, `destroy()` | Live tuning, camera, observation and teardown. |
+| `setTuning(tuning)`, `setCamera(preset \| view)`, `subscribe(listener)`, `state`, `destroy()` | Live tuning, camera, observation and teardown. The `camera` option and `setCamera` take a preset from `CAMERA_PRESETS` in [`src/kettle.ts`](src/kettle.ts); `celebration` frames the neutral body low in a 3:4 stage with room above it for every exposure of `tilted-spin`. |
 
 Defaults by surface, from `SURFACES` in [`src/kettle.ts`](src/kettle.ts). `surface` sets them; the `interactions`, `timing`, `pokeClips` and `entrance` options override them. They are **provisional** ([motion spec](../docs/product-experience.md#kettle-motion-spec)).
 
@@ -79,7 +80,7 @@ The module needs nothing beyond `'self'` sources: no inline script, no `eval`, n
 | `connect-src` | the origin of `kettle-body-32k.sog` | The body is fetched with `fetch()`. |
 | `img-src` | the origin of the poster | Only when a `poster` is used. |
 
-The lab serves every page with `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, and the Chromium checks fail on any CSP violation. The Worker's current policy is `default-src 'none'`, so the portal and landing implementation must add the rows above; this package does not change it.
+The lab serves every page with `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, and the Chromium checks fail on any CSP violation. The Worker adds these rows only to the page that shows the Kettle (the celebration over the portal's Settings index); every other page keeps its own policy.
 
 ## Clips
 

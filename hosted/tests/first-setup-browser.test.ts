@@ -77,7 +77,7 @@ const states: State[] = [
 
 type Options = {
   theme?: 'light' | 'dark'; locale?: 'en' | 'es'; width?: number; textScale?: number;
-  context?: BrowserContextOptions; extraCookie?: string; setup?: (context: BrowserContext) => Promise<void>;
+  context?: BrowserContextOptions; extraCookie?: string; setup?: (context: BrowserContext) => Promise<unknown>;
 };
 type Opened = { page: Page; context: BrowserContext; downloaded: Map<string, number>; violations: () => Promise<string[]> };
 async function open(path: string, options: Options = {}): Promise<Opened> {
@@ -118,7 +118,7 @@ async function open(path: string, options: Options = {}): Promise<Opened> {
 }
 async function openState(state: State, options: Options = {}) {
   const extraCookie = await state.prepare();
-  const opened = await open(state.path, { width: state.width, ...options, ...(extraCookie ? { extraCookie } : {}) });
+  const opened = await open(state.path, { ...(state.width ? { width: state.width } : {}), ...options, ...(extraCookie ? { extraCookie } : {}) });
   upstream.down = false;
   return opened;
 }
@@ -167,7 +167,7 @@ test('the celebration plays the Kettle once without a CSP violation, and Done le
 }, 90_000);
 
 test('without WebGL, with reduced motion or when the script fails, the celebration keeps its poster and Done still works', async () => {
-  const cases: { name: string; options: Options; setup?: (context: BrowserContext) => Promise<void> }[] = [
+  const cases: { name: string; options: Options; setup?: (context: BrowserContext) => Promise<unknown> }[] = [
     { name: 'no-webgl', options: {}, setup: context => context.addInitScript(() => {
       const original = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {

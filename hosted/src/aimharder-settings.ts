@@ -102,7 +102,7 @@ export function gymPage(request: Request, options: { step: ConnectStep; destinat
   const { locale } = preferencesOf(request);
   const t = aimharderConnection(locale);
   const s = firstSetup(locale);
-  const fields = options.gyms ? form('/portal/aimharder/settings', `${hiddenFields({ destination: options.destination, step: `${options.step.current}/${options.step.total}` })}${defaultGymSelect(t, options.gyms, { selected: options.selected, error: options.error, placeholder: s.chooseGym })}${button({ label: s.continue, block: true })}`, { pending: true, novalidate: true })
+  const fields = options.gyms ? form('/portal/aimharder/settings', `${hiddenFields({ destination: options.destination, step: `${options.step.current}/${options.step.total}` })}${defaultGymSelect(t, options.gyms, { selected: options.selected, error: options.error, placeholder: t.chooseGym })}${button({ label: s.continue, block: true })}`, { pending: true, novalidate: true })
     : link(s.continue, options.destination);
   const notice = options.notice ?? (options.gyms ? '' : message({ tone: 'warning', title: t.unavailableTitle, body: t.notRespondingBody }));
   return page(request, { title: s.gymTitle, heading: false, status: options.status, returnTo: '/setup/gym', scripts: options.gyms ? ['pending.js'] : undefined,
