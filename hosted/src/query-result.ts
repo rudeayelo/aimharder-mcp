@@ -5,7 +5,7 @@ import { classifyAccountContext, classifyError, type Classification } from './te
 import { safeError } from '../../src/errors.js';
 import type { HostedEnvironment } from './auth.js';
 import { accountOperation } from './account-connection.js';
-import { chatError, chatFailure } from './chat-texts.js';
+import { chatError, chatFailure, chatResult } from './chat-texts.js';
 
 /** Classify trusted parsed account state before serializing the unchanged MCP result. */
 export async function runAccountQuery(env: HostedEnvironment, subject: string, kind: string, input: unknown, authorization?: {grantId: string; clientId: string}) {
@@ -19,7 +19,8 @@ export async function runAccountQuery(env: HostedEnvironment, subject: string, k
       : classifyAccountContext(envelope,response.status);
     if (!response.ok || envelope.status !== 'queried' || !envelope.result || typeof envelope.result !== 'object')
       return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify(chatFailure(env, envelope)) }] };
-    return { content: [{ type: 'text' as const, text: JSON.stringify(envelope.result) }], structuredContent: envelope.result };
+    const result = chatResult(env, kind, envelope.result);
+    return { content: [{ type: 'text' as const, text: JSON.stringify(result) }], structuredContent: result };
   } catch (error) {
     classification=classifyError(error);
     return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify({ error: chatError(env, safeError(error)) }) }] };

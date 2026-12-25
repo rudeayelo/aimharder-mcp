@@ -236,6 +236,18 @@ test('changed source or audience consumes the reference with a stale zero-write 
  expect((await executePublication(prepared.structuredContent!.actionReference as string)).isError).toBe(true);}
 });
 
+test('revoking the AI app while the final grant snapshot waits reads as ended app access, not an AimHarder denial',async()=>{
+ resetPublication();const prepared=await preparePublication();
+ let release!:()=>void,entered!:()=>void;const held=new Promise<void>(resolve=>{release=resolve}),arrived=new Promise<void>(resolve=>{entered=resolve});
+ let count=0;finalGuard=async()=>{if(++count===2){entered();await held;}};
+ const pending=executePublication(prepared.structuredContent!.actionReference as string);await arrived;
+ expect((await post('/api/portal/connections/fixture-client/revoke',{},a())).status).toBe(204);release();
+ try{const stopped=await pending;expect(stopped.isError).toBe(true);expect(publicationWrites).toBe(0);
+  const answer=JSON.parse((stopped.content as Array<{text:string}>)[0]!.text);
+  expect(answer).toMatchObject({status:'unavailable',error:{code:'ACCESS_RESTRICTED'}});expect(answer.error.message).toMatch(/AI app/i);expect(answer.error.message).not.toMatch(/AimHarder denied/i);
+ }finally{finalGuard=undefined;}
+});
+
 test('a role change while the final grant snapshot is waiting cannot bypass current publication permission',async()=>{
  resetPublication();const prepared=await preparePublication();
  let release!:()=>void,entered!:()=>void;const held=new Promise<void>(resolve=>{release=resolve}),arrived=new Promise<void>(resolve=>{entered=resolve});

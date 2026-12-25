@@ -37,6 +37,8 @@ const identitySchema = z.object({
   })).max(1),
 });
 
+/** Exported so the hosted service can state its own, unconditional confirmation rule instead. */
+export const uncertainDeletionNotice = 'The DELETE transport or response was uncertain. A new explicitly requested attempt requires a new preview and separate confirmation when enabled.';
 export interface Gym {
   id: string;
   name: string;
@@ -738,7 +740,7 @@ export class AimHarderClient {
           : observedState === 'still-visible' ? 'The same own entry remains visible in a fresh account calendar and detail view.'
             : observedState === 'conflicting-identity' ? 'The fresh view has conflicting target identity or date; the deletion outcome is uncertain.'
               : 'Fresh account coverage is incomplete; the deletion outcome is uncertain.',
-        responseStatus === 'uncertain' ? 'The DELETE transport or response was uncertain. A new explicitly requested attempt requires a new preview and separate confirmation when enabled.'
+        responseStatus === 'uncertain' ? uncertainDeletionNotice
           : 'The HTTP response was readable, but its deletion semantics have not been verified.',
       ] };
   }

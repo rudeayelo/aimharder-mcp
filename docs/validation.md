@@ -4,13 +4,41 @@ Retired host note (2026-11-25): `ahmcp.link` in entries dated before this note i
 
 ## Hosted chat texts (#115, 2026-12-25)
 
-[Issue #115](https://github.com/rudeayelo/aimharder-mcp/issues/115) implements the [hosted chat texts decision](adr/2026-12-25-hosted-chat-texts.md). Root typecheck, build, the full fixture suite and the packaged-install check pass; the local server's texts and tests are unchanged.
+[Issue #115](https://github.com/rudeayelo/aimharder-mcp/issues/115) implements the [hosted chat texts decision](adr/2026-12-25-hosted-chat-texts.md), revised after a second-model review. Root typecheck, build, the full fixture suite and the packaged-install check pass. The local server's texts and tests are unchanged.
 
-`hosted/tests/chat-texts.test.ts` runs through the real Worker, OAuth, SDK HTTP MCP, D1 and Durable Objects with synthetic AimHarder responses. It checks meaning, not sentences: a participant without a connection gets `not-connected` with the address of Settings › AimHarder connection; a sign-in AimHarder no longer accepts gets `AUTHENTICATION_FAILED` with that address and no restart advice; a new membership without a default gym gets `DEFAULT_GYM_REQUIRED` with that address and no `AIMHARDER_…` variable; an AimHarder failure gets `REQUEST_FAILED`, no page and a suggestion to try later. Account context, class sessions and a booking preview carry no zone notice while `timeZone` and `timeZoneStatus` stay `Europe/Madrid` and `assumed`. A booking whose gym changed after preparation returns `stale` with no write and a notice without zone talk. A `user` role preparing a publication gets `ACCESS_RESTRICTED`, not `authentication-required`, and no «AimHarder denied» text; the existing publication test that disables the role during the final guard now checks the same. Tool descriptions mention no zone and keep «not attendance or booking eligibility», the late credit-loss confirmation and the mandatory full preview.
+`hosted/tests/chat-texts.test.ts` runs through the real Worker, OAuth, SDK HTTP MCP, D1 and Durable Objects, with synthetic AimHarder responses. It checks meaning, not whole sentences:
 
-The full hosted suite passes except `tests/mcp-auth.test.ts`, which cannot listen on port 9999 on the development machine and is checked in CI.
+- **Not connected:** `not-connected` with the address of Settings › AimHarder connection.
+- **Rejected sign-in:** `AUTHENTICATION_FAILED` naming «Update AimHarder password» and the address, without restart advice.
+- **AimHarder fails:** `REQUEST_FAILED`, no page, and a suggestion to try later. A read that fails after its one reauthentication retry does not claim that nothing was retried.
+- **New membership without a default gym:** `DEFAULT_GYM_REQUIRED` with the address.
+- **Saved default gym no longer available:** `GYM_NOT_ACCESSIBLE` naming the default gym and the address.
+- **Partial activity read ended by a rejected sign-in:** keeps its empty entries and completed dates. Both the structured result and its text copy name the password step in `coverage.reason`, without restart advice.
+- **Unopenable recovery facts:** when a booking that was sent has a journal whose facts cannot be opened, recovery answers `ACTION_OUTCOME_UNCERTAIN`, with no «try later» and no second write.
+- **Zone metadata:** account context, class sessions and a booking preview carry no zone notice, while `timeZone` and `timeZoneStatus` stay `Europe/Madrid` and `assumed`.
+- **Stale booking:** a booking whose gym changed after preparation returns `stale`, with no write and no zone talk.
+- **Role denial:** a `user` role preparing a publication gets exactly `unavailable` with `ACCESS_RESTRICTED`, and a message saying the service does not allow it.
+- **Tool descriptions:** they mention no zone. They keep «not attendance or booking eligibility», the late credit-loss confirmation and the mandatory full preview.
 
-Not verified here: deployment and real ChatGPT or Hermes clients showing these texts.
+In `hosted/tests/activity-publication.test.ts`:
+
+- **Role change during the final guard:** answers `ACCESS_RESTRICTED` without «AimHarder denied».
+- **AI app revoked during the final guard:** answers `unavailable` with `ACCESS_RESTRICTED`, says the app's access is no longer active, and makes no publication write.
+
+`hosted/tests/chat-texts-mapping.test.ts` is a table test over every code of the shared catalog:
+
+- No hosted text carries local advice or zone talk.
+- Only the fixable codes name a portal step.
+- The hosted deletion texts state confirmation as always required.
+- The bare `unavailable` text limits its no-send claim to this request.
+
+Each new assertion was checked by reverting its rule once. All ten reverts failed for the expected reason.
+
+The full hosted suite passes except `tests/mcp-auth.test.ts`. That file cannot listen on port 9999 on the development machine; CI runs it.
+
+**Not covered by a test:** keeping a completed result when the account-operation lease cannot be released. That failure is not reachable through the public boundary without replacing the recovery database.
+
+**Not verified here:** deployment, and real ChatGPT or Hermes clients showing these texts.
 
 ## Hosted Madrid zone policy (#108, 2026-12-25)
 

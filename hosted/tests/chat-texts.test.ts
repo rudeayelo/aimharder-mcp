@@ -18,6 +18,8 @@ let worker: Miniflare;
 let directory: string;
 let rejectSignIn = false;
 let upstreamDown = false;
+/** Upcoming bookings answer 401 once, then fail after the client's one reauthentication. */
+let failAfterRetry: 'off' | 'expire' | 'fail' = 'off';
 const unexpected: string[] = [];
 const writes: string[] = [];
 function failOutbound(): never { unexpected.push('Unexpected outbound request'); throw new Error('Unexpected outbound request'); }
@@ -69,9 +71,9 @@ function failure(result: ToolResult) {
 const participant = () => portalCookies.get('participant@example.invalid')!;
 /** Each test sets its own connection state; a save without zones keeps the hosted Madrid default. */
 async function disconnect() { expect((await post('/api/portal/aimharder/disconnect', {}, participant())).status).toBe(200); }
-async function connect() {
+async function connect(settings: Record<string, unknown> = {}) {
   await disconnect();
-  expect((await post('/api/portal/aimharder', { username: 'upstream@example.invalid', password: 'synthetic-upstream-password' }, participant())).status).toBe(200);
+  expect((await post('/api/portal/aimharder', { username: 'upstream@example.invalid', password: 'synthetic-upstream-password', ...settings }, participant())).status).toBe(200);
 }
 const connectionPage = () => origin + '/aimharder';
 
@@ -95,8 +97,14 @@ beforeAll(async () => {
       }
       if (request.url === 'https://aimharder.es/api/whoami') return Response.json({ data: [{ id: 42, roles: gyms }] });
       if (upstreamDown) return new Response('synthetic outage', { status: 500 });
-      if (url.pathname === '/api/bookings') return rejectSignIn ? new Response(null, { status: 401 }) : Response.json(daily);
-      if (url.pathname === '/api/nextBookings') return Response.json({ nextClasses: [], history: [] });
+      if (url.pathname === '/api/bookings') return rejectSignIn ? new Response(null, { status: 401 }) : Response.json({ ...daily, bookings: [{ ...session, bookState: writes.length ? 1 : null }] });
+      if (url.pathname === '/api/nextBookings') {
+        if (failAfterRetry === 'expire') { failAfterRetry = 'fail'; return new Response(null, { status: 401 }); }
+        if (failAfterRetry === 'fail') return new Response('synthetic outage', { status: 500 });
+        return Response.json({ nextClasses: [], history: [] });
+      }
+      if (url.pathname === '/api/activityCalendar') return Response.json({ workouts: { '2026-10-25': { rates: { ids: [421] }, TIPOWODs: {} } } });
+      if (url.pathname === '/api/activity/workout') return new Response(null, { status: 401 });
       if (url.pathname === '/api/book') { writes.push(url.pathname); return Response.json({ bookState: 1 }); }
       return failOutbound();
     },
@@ -110,7 +118,7 @@ beforeAll(async () => {
   portalCookies.set('participant@example.invalid', signIn.headers.getSetCookie().map(value => value.split(';')[0]).join('; '));
 });
 afterAll(async () => { await worker?.dispose(); if (directory) await rm(directory, { recursive: true, force: true }); });
-beforeEach(() => { rejectSignIn = false; upstreamDown = false; writes.length = 0; });
+beforeEach(() => { rejectSignIn = false; upstreamDown = false; failAfterRetry = 'off'; writes.length = 0; });
 afterEach(() => expect(unexpected.splice(0)).toEqual([]));
 
 test('each connection problem names the portal page that fixes it, never local server advice', async () => {
@@ -137,6 +145,7 @@ test('each connection problem names the portal page that fixes it, never local s
   rejectSignIn = true;
   const signIn = failure(await call('get_class_sessions', { startDate: '2026-10-25', endDate: '2026-10-25' }));
   expect(signIn.error?.code).toBe('AUTHENTICATION_FAILED');
+  expect(signIn.error?.message).toContain('Update AimHarder password');
   expect(signIn.error?.message).toContain(connectionPage());
   expect(JSON.stringify(signIn)).not.toMatch(localAdvice);
   rejectSignIn = false;
@@ -150,6 +159,13 @@ test('each connection problem names the portal page that fixes it, never local s
   expect(down.error?.message).toMatch(/later/i);
   upstreamDown = false;
 
+  // A read that fails after its one retry must not claim that nothing was retried.
+  failAfterRetry = 'expire';
+  const retried = failure(await call('get_upcoming_bookings'));
+  expect(failAfterRetry).toBe('fail');
+  expect(retried.error?.code).toBe('REQUEST_FAILED');
+  expect(retried.error?.message).not.toMatch(/did not retry|no further retry/i);
+
   // A new membership leaves no default gym: choose it again in Settings › AimHarder connection.
   gyms.push({ role: 'client', gym: 'Second gym', centre_url: 'second-gym.aimharder.es', boid: 201 });
   try {
@@ -160,11 +176,51 @@ test('each connection problem names the portal page that fixes it, never local s
   } finally { gyms.pop(); }
 });
 
+test('a saved default gym that is no longer available names the step to choose it again', async () => {
+  gyms.push({ role: 'client', gym: 'Second gym', centre_url: 'second-gym.aimharder.es', boid: 201 });
+  try { await connect({ defaultGym: 'second-gym' }); } finally { gyms.pop(); }
+  const invalidated = failure(await call('get_account_context'));
+  expect(invalidated.error?.code).toBe('GYM_NOT_ACCESSIBLE');
+  expect(invalidated.error?.message).toMatch(/default gym/i);
+  expect(invalidated.error?.message).toContain(connectionPage());
+});
+
+test('a partial activity read ended by a rejected sign-in names the password step in both representations', async () => {
+  await connect();
+  rejectSignIn = true;
+  const partial = await call('get_personal_activity', { startDate: '2026-10-25', endDate: '2026-10-25' });
+  rejectSignIn = false;
+  try {
+    expect(partial.isError).not.toBe(true);
+    expect(partial.structuredContent).toMatchObject({ entries: [], coverage: { status: 'incomplete', completedDates: [] } });
+    for (const reason of [(partial.structuredContent!.coverage as { reason: string }).reason, JSON.parse(partial.content[0]!.text).coverage.reason]) {
+      expect(reason).toContain('Update AimHarder password');
+      expect(reason).toContain(connectionPage());
+      expect(reason).not.toMatch(localAdvice);
+    }
+  } finally { expect((await post('/api/portal/aimharder/password', { password: 'synthetic-upstream-password' }, participant())).status).toBe(200); }
+});
+
+test('a possibly sent booking whose recovery facts cannot be opened reads as uncertain, never as try later', async () => {
+  await connect();
+  const prepared = await call('prepare_booking_creation', { date: '2026-10-25', className: 'Metcon', startTime: '07:00', endTime: '08:00' });
+  const reference = prepared.structuredContent!.actionReference;
+  expect((await call('execute_booking_creation', { actionReference: reference, confirmed: true })).structuredContent).toMatchObject({ status: 'confirmed' });
+  expect(writes).toHaveLength(1);
+  // Another instance holds the sent write's journal, and its facts no longer open.
+  await (await worker.getD1Database('AUTH_DB')).prepare("UPDATE portal_action_journal SET instance='another-instance', facts='unopenable' WHERE action='booking-create'").run();
+  const recovered = failure(await call('execute_booking_creation', { actionReference: reference, confirmed: true }));
+  expect(recovered.error?.code).toBe('ACTION_OUTCOME_UNCERTAIN');
+  expect(recovered.error?.message).not.toMatch(/later/i);
+  expect(writes).toHaveLength(1);
+});
+
 test('a role that may not publish activity entries reads as a service rule, not an AimHarder denial', async () => {
   await connect();
   const denied = failure(await call('prepare_activity_publication', { sourceActivityId: 1, activityDate: '2026-10-25', blockResults: [{ blockIndex: 0, kind: 'rounds', value: 5 }] }));
   expect(denied.error?.code).toBe('ACCESS_RESTRICTED');
-  expect(denied.status).not.toBe('authentication-required');
+  expect(denied.status).toBe('unavailable');
+  expect(denied.error?.message).toMatch(/service does not allow/i);
   expect(denied.error?.message).not.toMatch(/AimHarder denied/i);
   expect(denied.error?.message).not.toContain(connectionPage());
 });

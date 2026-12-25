@@ -37,6 +37,10 @@ const messages = {
   GYM_NOT_ACCESSIBLE: 'The requested or configured gym is not in the verified accessible gym list.',
 } as const;
 
+export type ErrorCode = keyof typeof messages;
+/** Every code of the catalog, for consumers that present them differently. */
+export const errorCodes = Object.keys(messages) as ErrorCode[];
+
 export class AimHarderError extends Error {
   constructor(readonly code: keyof typeof messages, readonly accessibleGymIds: string[] = []) {
     super(messages[code]);
