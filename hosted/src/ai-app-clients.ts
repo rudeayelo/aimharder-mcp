@@ -13,7 +13,7 @@ export type AiApp = 'chatgpt' | 'hermes';
 /** The scopes every guide asks for: the fixed set the authorization server grants. */
 export const clientScopes = ['openid', 'profile', 'offline_access', 'mcp:access'] as const;
 /** The loopback port the Hermes guide's config.yaml pins (docs/hosted-mcp-authorization.md). */
-export const hermesPort = 8765;
+const hermesPort = 8765;
 export const aiAppClients: Record<AiApp, { clientId: string; name: string; callback: string; applicationType: 'web' | 'native' }> = {
   // ChatGPT's stable callback: it uses it because this authorization server identifies itself (RFC 9207).
   chatgpt: { clientId: 'askharder-chatgpt', name: 'ChatGPT', callback: 'https://chatgpt.com/connector_platform_oauth_redirect', applicationType: 'web' },

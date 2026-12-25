@@ -9,17 +9,16 @@
  * step indicator and its own title, as `connectForm` does.
  */
 import type { ConnectStep } from './aimharder-settings.js';
-import { aiAppClients, clientScopes, hermesPort, type AiApp } from './ai-app-clients.js';
+import { aiAppClients, clientScopes, type AiApp } from './ai-app-clients.js';
 import { brand } from './brand.js';
 import { aiApps } from './messages/ai-apps.js';
 import { escape } from './ui/html.js';
 import { button, copyBlock, guideStep, link, listRow, mark, pageHead, pageTitle, stepIndicator } from './ui/components.js';
 import type { Locale } from './ui/i18n.js';
 
-export type { AiApp };
 export const aiAppList: readonly AiApp[] = ['chatgpt', 'hermes'];
 /** Product names: the same in every language. */
-export const aiAppNames: Record<AiApp, string> = { chatgpt: 'ChatGPT', hermes: 'Hermes' };
+export const aiAppNames: Record<AiApp, string> = { chatgpt: aiAppClients.chatgpt.name, hermes: aiAppClients.hermes.name };
 const scopes = clientScopes.join(' ');
 const chatgptPlugins = 'https://chatgpt.com/plugins';
 
@@ -64,6 +63,8 @@ type Strong = (text: string) => string;
 
 /** The Hermes profile entry, with the values docs/hosted-mcp-authorization.md documents. */
 export function hermesConfig(serverUrl: string): string {
+  // The loopback host and port of the callback the shared Hermes client registers.
+  const callback = new URL(aiAppClients.hermes.callback);
   return [
     'mcp_servers:',
     `  ${brand.slug}:`,
@@ -72,8 +73,8 @@ export function hermesConfig(serverUrl: string): string {
     '    oauth:',
     `      client_id: ${JSON.stringify(aiAppClients.hermes.clientId)}`,
     '      token_endpoint_auth_method: none',
-    '      redirect_host: "127.0.0.1"',
-    `      redirect_port: ${hermesPort}`,
+    `      redirect_host: ${JSON.stringify(callback.hostname)}`,
+    `      redirect_port: ${callback.port}`,
     `      scope: ${JSON.stringify(scopes)}`,
   ].join('\n');
 }

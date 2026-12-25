@@ -1769,7 +1769,7 @@ Settings › AI apps lists the authorized apps (E13) and revokes one on its own 
 ### Not verified here
 
 - No real ChatGPT or Hermes was used; the clients are synthetic registrations driven by the MCP SDK.
-- The guides' first step still says to ask support for the client ID. How a person gets it is an open decision for the maintainer.
+- At this delivery the guides' first step still said to ask support for the client ID, then an open decision for the maintainer (historical: resolved by [#185](#one-shared-client-per-ai-app-185-2026-12-25)).
 - The onboarding variant of the chooser and guides (the step indicator) is ready as a parameter; wiring it into onboarding is #112.
 - Other provider errors on the authorize endpoint (an unsupported response type, for example) still show the provider's own error page. The registered ChatGPT and Hermes clients do not send them.
 - The deployed Worker serves the previous pages until an operator deploys this build.
