@@ -101,13 +101,14 @@ const passwordFailureReason = (t: Text, failure: PasswordFailure) =>
  * connection page draw it over themselves; `/aimharder/reconnect` is its own
  * address. «Not now» is `later`: the page beneath, without the dialog for
  * that view. A failed attempt is said inside it; the password never comes back.
+ * Like the connect form, it carries the participant it was drawn for.
  */
-export function reconnectLayer(locale: Locale, email: string, options: { later: string; failure?: PasswordFailure | undefined }): LayerOptions {
+export function reconnectLayer(locale: Locale, email: string, options: { participant: string; later: string; failure?: PasswordFailure | undefined }): LayerOptions {
   const t = aimharderConnection(locale);
   const { failure } = options;
   // A rejected password is said on its field; any other failure above the form.
   const notice = failure && failure !== 'rejected' ? message({ tone: 'error', title: t.passwordNotUpdated, body: passwordFailureReason(t, failure) }) : undefined;
-  const fields = `${detailRows([{ label: t.aimharderEmail, value: email }])}${textField({ label: t.aimharderPassword, name: 'password', id: 'reconnect-password', type: 'password', required: true, autocomplete: 'off', maxlength: 4096, error: failure === 'rejected' ? t.passwordRejected : undefined })}`;
+  const fields = `${hiddenFields({ participant: options.participant })}${detailRows([{ label: t.aimharderEmail, value: email }])}${textField({ label: t.aimharderPassword, name: 'password', id: 'reconnect-password', type: 'password', required: true, autocomplete: 'off', maxlength: 4096, error: failure === 'rejected' ? t.passwordRejected : undefined })}`;
   return { kind: 'confirmation', title: t.signInRejectedTitle, body: t.reconnectBody, noticeHtml: notice,
     confirm: { label: t.reconnect, action: '/portal/aimharder/password', fieldsHtml: fields }, cancel: { label: t.notNow, href: options.later } };
 }
@@ -209,7 +210,7 @@ function connectionPage(request: Request, viewer: Viewer, outcome: Outcome, opti
       : message({ tone: 'error', title: common(locale).somethingWentWrong, body: t.notRespondingBody });
     body = `${notice}${state}${manageSections(t)}`;
   }
-  const layer = options.reconnect && reconnectLayer(locale, options.reconnect.email, { later: '/aimharder?later=1', failure: options.reconnect.failure });
+  const layer = options.reconnect && reconnectLayer(locale, options.reconnect.email, { participant: viewer.participant, later: '/aimharder?later=1', failure: options.reconnect.failure });
   return page(request, { title: layer ? layer.title : t.title, description, status: options.status, layout: 'settings', tab: 'aimharder', returnTo: options.returnTo ?? (request.method === 'GET' ? undefined : '/aimharder'), body, layer, scripts: settings ? ['pending.js'] : undefined });
 }
 
@@ -290,6 +291,12 @@ export async function handleAimHarderSettings(request: Request, env: HostedEnvir
     response.headers.set('cache-control', 'no-store');
     return response;
   };
+  /** The reconnect dialog for a status that is a rejection: the stored email, read without asking AimHarder. */
+  const reconnectFor = async (outcome: Outcome) => {
+    if (connectFailure(outcome) !== 'rejected') return undefined;
+    const stored = await (await operation({ kind: 'stored' })).json() as Outcome;
+    return stored.status === 'stored' && stored.aimharderEmail ? { email: stored.aimharderEmail } : undefined;
+  };
   /** The connection tab for this participant; with no connection, it says so when an AI app is waiting for one. */
   const show = async (outcome: Outcome, options: ConnectionPageOptions = {}) =>
     connectionPage(request, { participant: subject, appsWaiting: outcome.status === 'not-connected' && await hasAuthorizedApps(env, subject) }, outcome, options);
@@ -304,9 +311,9 @@ export async function handleAimHarderSettings(request: Request, env: HostedEnvir
         value = kind === 'password' ? {password:fields.get('password')} : kind === 'disconnect' ? {} : { ...(kind === 'settings' ? {} : { username: fields.get('username'), password: fields.get('password') }), ...(fields.get('defaultGym') ? { defaultGym: fields.get('defaultGym') } : {}), ...(fields.has('bookingConfirmationPresent') ? { requireBookingConfirmation: !fields.has('requireBookingConfirmation') ? false : fields.get('requireBookingConfirmation') === 'true' ? true : null } : {}), ...(fields.has('publicationConfirmationPresent') ? { requirePublicationConfirmation: !fields.has('requirePublicationConfirmation') ? false : fields.get('requirePublicationConfirmation') === 'true' ? true : null } : {}) };
       } else value = JSON.parse(text);
     } catch { return Response.json({ status: 'invalid-settings' }, { status: 400 }); }
-    // The connect form names the participant it was drawn for: a form left open while another
-    // person signed in on this browser sends nothing and starts again.
-    if (path === '/portal/aimharder' && fields.get('participant') !== subject) return seeOther('/');
+    // The connect form and the reconnect dialog name the participant they were drawn for: a form
+    // left open while another person signed in on this browser sends nothing and starts again.
+    if ((path === '/portal/aimharder' || path === '/portal/aimharder/password') && fields.get('participant') !== subject) return seeOther('/');
     // First setup's forms (D1, D3) name their step; where they lead is decided here from what is
     // stored, so a form from an old tab whose step is over saves nothing and goes to the current one.
     const setup = path.startsWith('/portal/') ? fields.get('setup') : null;
@@ -348,9 +355,10 @@ export async function handleAimHarderSettings(request: Request, env: HostedEnvir
         if (result.ok) return saved(t.saved);
         const submitted = { defaultGym: fields.get('defaultGym') || undefined, policy: { bookingCreation: fields.get('requireBookingConfirmation') === 'true', activityPublication: fields.get('requirePublicationConfirmation') === 'true' } };
         if (outcome.status === 'default-gym-required') return show({ ...outcome, status: 'selection-required' }, { status: result.status, submitted, gymError: true });
-        // Show the connection as it is now, with what the person chose and the reason nothing was saved.
+        // Show the connection as it is now, with what the person chose and the reason nothing was saved;
+        // when AimHarder has just rejected the sign-in, with the reconnect dialog over it.
         const current = await (await operation({ kind: 'status' })).json() as Outcome;
-        return show(current, { status: result.status, submitted, notice: message({ tone: 'error', title: t.notSavedTitle, body: t.nothingSaved }) });
+        return show(current, { status: result.status, submitted, notice: message({ tone: 'error', title: t.notSavedTitle, body: t.nothingSaved }), reconnect: await reconnectFor(current) });
       }
       case 'password': {
         if (result.ok) return saved(t.passwordUpdated);
@@ -379,11 +387,7 @@ export async function handleAimHarderSettings(request: Request, env: HostedEnvir
     const result = await operation({ kind: 'status' });
     const outcome = await result.json() as Outcome;
     // Only a real rejection opens the dialog: never a timeout, a refusal or an unreadable answer.
-    if (!later && connectFailure(outcome) === 'rejected') {
-      const stored = await (await operation({ kind: 'stored' })).json() as Outcome;
-      if (stored.status === 'stored' && stored.aimharderEmail) return show(outcome, { reconnect: { email: stored.aimharderEmail } });
-    }
-    return show(outcome, { unavailableStatus: result.ok ? undefined : result.status });
+    return show(outcome, { unavailableStatus: result.ok ? undefined : result.status, reconnect: later ? undefined : await reconnectFor(outcome) });
   }
   // Sub-pages read only the stored connection; they do not contact AimHarder.
   const result = await operation({ kind: 'stored' });

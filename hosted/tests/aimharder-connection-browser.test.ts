@@ -87,6 +87,8 @@ const states: State[] = [
   { name: 'e9a-reconnect-rejected', path: '/aimharder', prepare: rejected, act: page => fill(page, { '#reconnect-password': 'synthetic-wrong-password' }, '[aria-invalid="true"]') },
   { name: 'e9a-reconnect-not-responding', path: '/aimharder', prepare: rejected, act: async page => { upstream.down = true; await fill(page, { '#reconnect-password': 'synthetic-changed-password' }, '.layer .message--error'); } },
   { name: 'e9a-reconnected', path: '/aimharder', prepare: rejected, act: page => fill(page, { '#reconnect-password': 'synthetic-changed-password' }, '.message--success') },
+  // Saving the settings is what finds the rejection: not saved beneath, the dialog over it.
+  { name: 'e9a-reconnect-after-save', path: '/aimharder', prepare: connected, act: async page => { upstream.changePassword(email, 'synthetic-changed-password'); await fill(page, {}, '.layer #reconnect-password'); } },
   { name: 'e9a-not-now', path: '/aimharder', prepare: rejected, act: async page => { await page.click('.layer a[href="/aimharder?later=1"]'); await page.waitForSelector('a[href="/aimharder/reconnect"]'); } },
   { name: 'e9b-not-responding', path: '/aimharder', prepare: async () => { await connected(); upstream.down = true; } },
   { name: 'e12-saving', path: '/aimharder', prepare: connected, act: async page => {
@@ -157,7 +159,7 @@ test('every focusable element of every connection state shows a focus indicator 
     const seen = await focusWalk(page);
     // The disconnect confirmation and the reconnect dialog keep the keyboard in their layer: the page beneath is inert.
     if (state.name === 'f4-disconnect') expect(seen.map(focused => focused.key.split('[')[1]), state.name).toEqual(['Disconnect]', '/aimharder]']);
-    else if (['e9a-reconnect', 'e9a-reconnect-rejected', 'e9a-reconnect-not-responding'].includes(state.name)) expect(seen.map(focused => focused.key.split('[')[1]), state.name).toEqual(reconnectKeys);
+    else if (['e9a-reconnect', 'e9a-reconnect-rejected', 'e9a-reconnect-not-responding', 'e9a-reconnect-after-save'].includes(state.name)) expect(seen.map(focused => focused.key.split('[')[1]), state.name).toEqual(reconnectKeys);
     else expect(seen.length, state.name).toBeGreaterThan(5);
     for (const focused of seen) expect(focused.indicator, `${state.name} ${focused.key}`).toBe(true);
     if (shots && ['e7-connected', 'd4a-rejected', 'f4-disconnect', 'e9a-reconnect'].includes(state.name)) {

@@ -248,7 +248,7 @@ test('a password update from the browser waits for a possibly sent write on the 
  synthetic=async request=>{const response=bookingSource(request);if(new URL(request.url).pathname==='/api/book'&&request.headers.get('cookie')==='amhrdrauth=synthetic-a'){entered();await held;}return response;};
  const execution=call(a(),'execute_booking_creation',{actionReference:prepared.actionReference,confirmed:true},bearer);await arrived;
  let changed=false;
- const updating=worker.dispatchFetch(origin+'/portal/aimharder/password',{method:'POST',headers:{origin,cookie:a(),'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({password:current}).toString(),redirect:'manual'}).then(response=>{changed=true;return response;});
+ const updating=worker.dispatchFetch(origin+'/portal/aimharder/password',{method:'POST',headers:{origin,cookie:a(),'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({participant:(await (await worker.dispatchFetch(origin+'/api/auth/get-session',{headers:{cookie:a()}})).json() as {user:{id:string}}).user.id,password:current}).toString(),redirect:'manual'}).then(response=>{changed=true;return response;});
  expect((await call(b(),'get_account_context')).isError).not.toBe(true);
  expect(changed).toBe(false);
  release();

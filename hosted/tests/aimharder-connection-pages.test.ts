@@ -199,8 +199,15 @@ test('a changed membership asks for the gym again, and a sign-in AimHarder stops
   // Nothing was rejected: the dialog's own address leads to the connection.
   expect((await get('/aimharder/reconnect')).headers.get('location')).toBe('/aimharder');
 
-  // E9a: AimHarder rejects the stored sign-in. The page opens with the reconnect dialog over its repair actions.
+  // E9a: AimHarder rejects the stored sign-in. Saving the settings is what finds out first: not saved,
+  // and the reconnect dialog over the page, with the notice beneath it.
   upstream.changePassword(email, 'synthetic-changed-password');
+  const notSaved = await (await submit('/portal/aimharder/settings', { bookingConfirmationPresent: '1', publicationConfirmationPresent: '1', defaultGym: 'east-training' })).text();
+  expect(notSaved).toContain('<div class="shell" inert>');
+  expect(notSaved.slice(0, notSaved.indexOf('role="dialog"'))).toContain('Settings not saved');
+  expect(notSaved.slice(notSaved.indexOf('role="dialog"'))).toContain('action="/portal/aimharder/password"');
+  expect(notSaved).not.toContain('action="/portal/aimharder/settings"');
+  // The page opens with the reconnect dialog over its repair actions.
   const rejected = await get('/aimharder');
   expect(rejected.status).toBe(200);
   expect(rejected.headers.get('content-security-policy')).toBe(csp(false));
@@ -215,6 +222,8 @@ test('a changed membership asks for the gym again, and a sign-in AimHarder stops
   expect(dialog(rejectedHtml)).toContain('>Reconnect</span></button>');
   expect(dialog(rejectedHtml)).toContain('href="/aimharder?later=1"');
   expect(dialog(rejectedHtml)).toContain('>Not now</span></a>');
+  // It names the participant it was drawn for, as the connect form does.
+  expect(dialog(rejectedHtml)).toContain('<input type="hidden" name="participant" value="portal-fixture">');
   expect(rejectedHtml).not.toContain('<script');
   for (const html of [down, rejectedHtml]) {
     expect(html).not.toContain('action="/portal/aimharder/settings"');
@@ -235,20 +244,28 @@ test('a changed membership asks for the gym again, and a sign-in AimHarder stops
   expect(dialog(ownHtml)).toContain(`<dd>${email}</dd>`);
   expect(ownHtml).not.toContain('<script');
 
+  // A dialog drawn for someone else (another person signed in on this browser since), or a form
+  // without its participant, sends nothing to AimHarder and starts again.
+  const beforeForeign = upstream.calls.length;
+  for (const fields of [{ participant: 'another-participant', password: 'synthetic-changed-password' }, { password: 'synthetic-changed-password' }]) {
+    const foreign = await submit('/portal/aimharder/password', fields);
+    expect([foreign.status, foreign.headers.get('location')]).toEqual([303, '/']);
+  }
+  expect(upstream.calls.length).toBe(beforeForeign);
   // A password AimHarder does not accept, then AimHarder not responding: said inside the dialog, the field empty again each time.
-  const wrong = await (await submit('/portal/aimharder/password', { password: 'synthetic-still-wrong-canary' })).text();
+  const wrong = await (await submit('/portal/aimharder/password', { participant: 'portal-fixture', password: 'synthetic-still-wrong-canary' })).text();
   expect(dialog(wrong)).toContain('AimHarder didn’t accept this password.');
   expect(dialog(wrong)).toContain('aria-invalid="true"');
   expect(wrong).not.toContain('synthetic-still-wrong-canary');
   expect(wrong).toContain('href="/lang/es?next=%2Faimharder%2Freconnect"');
   upstream.down = true;
-  const notResponding = await (await submit('/portal/aimharder/password', { password: 'synthetic-changed-password' })).text();
+  const notResponding = await (await submit('/portal/aimharder/password', { participant: 'portal-fixture', password: 'synthetic-changed-password' })).text();
   expect(dialog(notResponding)).toContain('Password not updated');
   expect(dialog(notResponding)).toContain('AimHarder is not responding. Nothing was changed. Try again later.');
   expect(notResponding).not.toContain('synthetic-changed-password');
   upstream.down = false;
   // A success returns to the connection page with its result, and the dialog is gone.
-  const updated = await submit('/portal/aimharder/password', { password: 'synthetic-changed-password' });
+  const updated = await submit('/portal/aimharder/password', { participant: 'portal-fixture', password: 'synthetic-changed-password' });
   expect(updated.status).toBe(200);
   const updatedHtml = await updated.text();
   expect(updatedHtml).toContain('AimHarder password updated');
@@ -267,7 +284,7 @@ test('a changed membership asks for the gym again, and a sign-in AimHarder stops
   // saved, and the page asks for the gym again instead of blaming AimHarder.
   upstream.accounts.get(email)!.gyms = [gyms[0]!, gyms[1]!];
   upstream.changePassword(email, 'synthetic-third-password');
-  const stale = await submit('/portal/aimharder/password', { password: 'synthetic-third-password' });
+  const stale = await submit('/portal/aimharder/password', { participant: 'portal-fixture', password: 'synthetic-third-password' });
   expect(stale.status).toBe(200);
   const staleHtml = await stale.text();
   expect(staleHtml).toContain('AimHarder password updated');
@@ -368,12 +385,12 @@ test('answers AimHarder did not reject never blame the password, and an unreadab
   // A refusal is not a rejection: no reconnect dialog.
   expect(restricted).not.toContain('role="dialog"');
   // Reconnecting: a refused or mismatched sign-in leaves the password untouched, without saying it was wrong.
-  const update = await (await submit('/portal/aimharder/password', { password: 'synthetic-changed-password' })).text();
+  const update = await (await submit('/portal/aimharder/password', { participant: 'portal-fixture', password: 'synthetic-changed-password' })).text();
   expect(blamesPassword(update)).toBe(false);
   expect(update).toContain('Password not updated');
   upstream.overrides.clear();
   upstream.overrides.set('GET /api/whoami', otherAccount);
-  const mismatch = await (await submit('/portal/aimharder/password', { password: 'synthetic-changed-password' })).text();
+  const mismatch = await (await submit('/portal/aimharder/password', { participant: 'portal-fixture', password: 'synthetic-changed-password' })).text();
   expect(blamesPassword(mismatch)).toBe(false);
   expect(mismatch).toContain('Password not updated');
 });
@@ -396,7 +413,7 @@ test('a confirmation turned off survives a password update and a replacement', a
   expect((await submit('/portal/aimharder/settings', { bookingConfirmationPresent: '1', publicationConfirmationPresent: '1', defaultGym: 'north-training', requirePublicationConfirmation: 'true' })).status).toBe(200);
   expect(await policy()).toEqual({ bookingCreation: false, activityPublication: true });
   upstream.changePassword(email, 'synthetic-changed-password');
-  expect((await submit('/portal/aimharder/password', { password: 'synthetic-changed-password' })).status).toBe(200);
+  expect((await submit('/portal/aimharder/password', { participant: 'portal-fixture', password: 'synthetic-changed-password' })).status).toBe(200);
   expect(await policy()).toEqual({ bookingCreation: false, activityPublication: true });
   expect((await submit('/portal/aimharder/replace', { username: 'other-account.synthetic@example.invalid', password: 'synthetic-other-password' })).status).toBe(200);
   expect(await policy()).toEqual({ bookingCreation: false, activityPublication: true });

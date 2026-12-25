@@ -76,7 +76,7 @@ async function settingsIndex(request: Request, env: HostedEnvironment, actor: { 
   // for this view; the notice's Reconnect (`/`) draws it over the index again. The celebration, shown
   // once, goes first; its Done comes back here.
   const later = new URL(request.url).searchParams.get('later') === '1';
-  const reconnect = !app && step.signInRejected && step.aimharderEmail && !later ? reconnectLayer(locale, step.aimharderEmail, { later: '/?later=1' }) : undefined;
+  const reconnect = !app && step.signInRejected && step.aimharderEmail && !later ? reconnectLayer(locale, step.aimharderEmail, { participant: actor.userId, later: '/?later=1' }) : undefined;
   const response = page(request, {
     title: app ? s.appConnected(app) : reconnect ? reconnect.title : c.settings, heading: false, layout: 'settings',
     // On wide screens Settings is the AimHarder connection tab; the index opens it before drawing.

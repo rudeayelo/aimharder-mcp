@@ -377,6 +377,8 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 .layer-actions .choice, .layer-actions .choice-field { align-self: center; text-align: left; }
 /* Reconnect carries the AimHarder email and a password field: rows and fields keep their left alignment, as do messages. */
 .layer-actions .field, .layer-actions .group-body, .layer-content > .message { text-align: left; }
+/* With text fields, the form spaces them and its button as the portal's forms do. */
+.layer-actions form:has(> .field) { gap: var(--space-6); }
 /* A checkbox with its error below it (F8 refused without the box ticked). */
 .choice-field { display: flex; flex-direction: column; gap: var(--space-2); }
 .layer-image { width: calc(8 * var(--space-6) + var(--space-2)); height: auto; margin-inline: auto; }

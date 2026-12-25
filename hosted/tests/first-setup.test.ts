@@ -281,9 +281,9 @@ test('the index says AimHarder rejected the stored sign-in, from what the accoun
   expect(html).toMatch(/<script src="\/assets\/settings-wide\.[0-9a-f]{12}\.js"><\/script>/);
 
   // A new password that AimHarder also rejects leaves it; one that it accepts clears it.
-  expect((await submit('/portal/aimharder/password', { password: 'synthetic-wrong-password-canary' })).status).toBe(503);
+  expect((await submit('/portal/aimharder/password', { participant: 'portal-fixture', password: 'synthetic-wrong-password-canary' })).status).toBe(503);
   expect(await notice()).toBe(true);
-  expect((await submit('/portal/aimharder/password', { password: 'synthetic-changed-password-canary' })).status).toBe(200);
+  expect((await submit('/portal/aimharder/password', { participant: 'portal-fixture', password: 'synthetic-changed-password-canary' })).status).toBe(200);
   expect(await notice()).toBe(false);
 
   // Rejected again, then disconnected: the notice is the one for no connection.

@@ -1867,6 +1867,8 @@ The ChatGPT and Hermes guides carry each app's shared client ID (`askharder-chat
   - A rejected password is said on the dialog's field, and AimHarder not responding inside the dialog. A success returns the connection page with «AimHarder password updated» and no dialog.
   - AimHarder not responding (E9b), a refusal (429) and an unreadable answer never open the dialog. `GET /aimharder/password` answers 404. The Spanish texts are checked.
   - Disconnect's line is on the page.
+  - After review, the dialog's form carries the participant, as the connect form does. A password form whose participant belongs to someone else, or that has none, redirects to `/` and sends nothing to AimHarder; the test counts zero AimHarder requests.
+  - After review, saving the settings just after AimHarder rejected the sign-in shows «Settings not saved» on the inert page and the reconnect dialog over it.
 - `hosted/tests/first-setup.test.ts`:
   - The index opens with the dialog and loads no script under it. `/?later=1` shows the notice, whose Reconnect link is `/`, and loads `settings-wide.js`.
   - Saving Settings with one gym during onboarding keeps a two-step setup.
@@ -1875,6 +1877,7 @@ The ChatGPT and Hermes guides carry each app's shared client ID (`askharder-chat
   - `aimharder-connection-browser.test.ts` adds states for one gym, the dialog (plain, rejected password, AimHarder not responding), reconnected and Not now. It checks WCAG AA contrast in Light and Dark, including Disconnect's red container.
   - On the dialog, Tab reaches only the password, Reconnect and Not now. A new test checks that the focus starts in the dialog without a script, and that Tab then Enter on Not now leaves it for the page and its notice.
   - At 200% text on a 320px phone in Spanish, nothing scrolls sideways and no control is clipped.
+  - After review, a state covers the dialog drawn by a rejected settings save. In the dialog, the gap between the password field (or its error) and Reconnect is the portal forms' 24px gap.
   - `first-setup-browser.test.ts` covers the dialog over the index and its keyboard order. A new test checks that `/?later=1` on a wide screen opens `/aimharder?later=1` without the dialog, and that its notice opens `/aimharder/reconnect`.
   - `portal-browser.test.ts` checks contrast on Account, now with the red Delete account container.
 - Contrast measured from the tokens on `--color-status-error-bg`:
