@@ -22,7 +22,7 @@ A United States IT consultancy trades as Aimdeep (`aimdeep.com`), one letter awa
 ## Consequences
 
 - Production, its OAuth client registrations, the sending domain and the support mailbox are set up on `aimdeeper.com`.
-- The rename covers the brand module, the design file and logo wordmark, the email logo images, the Google OAuth application name, the Resend sending domain and the test environment host. The issuer, MCP resource identifier and grant claim change with the host, so existing connections must be authorized again. The two shared client IDs change in the same step, as a [one-time exception](2026-12-25-one-shared-client-per-ai-app.md#amendment-the-ids-change-once-with-the-aimdeeper-host-switch-2026-12-27).
+- The rename covers the brand module, the design file and logo wordmark, the email logo images, the Google OAuth application name, the Resend sending domain and the test environment host. The issuer, MCP resource identifier and grant claim change with the host, so existing connections must be authorized again. The two shared client IDs change in the same switch. That was decided by the project manager while delivering the rename, not by the maintainer, who can still reverse it before the switch; it is a [one-time exception](2026-12-25-one-shared-client-per-ai-app.md#amendment-the-ids-change-once-with-the-aimdeeper-host-switch-2026-12-27).
 
 ## Where it applies
 
@@ -35,7 +35,7 @@ In the repository and the design file:
 
 Pending, with the operator and the maintainer:
 
-- The deployed test environment still shows the previous name, on its previous host, until the [host switch](../hosted-test-environment.md#host-switch-to-aimdeepercom-pending): sending domain, Google application, custom domain, deployment, client registrations and removal of the old hosts.
+- The deployed test environment still shows the previous name, on its previous host, until the [host switch](../hosted-test-environment.md#host-switch-to-aimdeepercom-pending): retirement of the first host, sending domain, Google application, custom domain, deployment, client registrations and removal of the previous host.
 - Production on `aimdeeper.com` and the support mailbox ([#116](https://github.com/rudeayelo/aimharder-mcp/issues/116)).
 
 `aimharder-mcp` also stays as the name of the Worker (`aimharder-mcp-pilot-test`) and its databases, because they identify stored data and are never shown to users.

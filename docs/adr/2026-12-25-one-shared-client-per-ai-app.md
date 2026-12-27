@@ -1,6 +1,6 @@
 # ADR: one shared OAuth client per AI app
 
-Status: accepted on 2026-12-25, amended on 2026-12-27 ([the IDs change once](#amendment-the-ids-change-once-with-the-aimdeeper-host-switch-2026-12-27)), by the maintainer for [#185](https://github.com/rudeayelo/aimharder-mcp/issues/185), under [#103](https://github.com/rudeayelo/aimharder-mcp/issues/103). It replaces the separate registration per installation in the [hosted MCP client authorization decision](2026-10-18-hosted-mcp-client-authorization.md) and settles how the [self-service onboarding decision](2026-10-28-self-service-invited-onboarding.md) supplies the client configuration.
+Status: accepted on 2026-12-25 by the maintainer for [#185](https://github.com/rudeayelo/aimharder-mcp/issues/185), amended on 2026-12-27 by the project manager ([the IDs change once](#amendment-the-ids-change-once-with-the-aimdeeper-host-switch-2026-12-27)), under [#103](https://github.com/rudeayelo/aimharder-mcp/issues/103). It replaces the separate registration per installation in the [hosted MCP client authorization decision](2026-10-18-hosted-mcp-client-authorization.md) and settles how the [self-service onboarding decision](2026-10-28-self-service-invited-onboarding.md) supplies the client configuration.
 
 ## Context
 
@@ -25,7 +25,7 @@ A public PKCE client ID is configuration, not a secret. Who gets in is decided b
 
 ## Amendment: the IDs change once with the AimDeeper host switch (2026-12-27)
 
-Decided by the maintainer with the [product name AimDeeper](2026-12-27-product-name-aimdeeper.md).
+Decided by the project manager while delivering the [product name AimDeeper](2026-12-27-product-name-aimdeeper.md). The maintainer decided the name, not this change of IDs, and can still reverse it before the [host switch](../hosted-test-environment.md#host-switch-to-aimdeepercom-pending).
 
 - The shared client IDs change from `askharder-chatgpt` and `askharder-hermes` to `aimdeeper-chatgpt` and `aimdeeper-hermes`.
 - This is a one-time exception to the rule that a rebrand does not rename them. The rule exists because a new ID disconnects everyone who uses the app. Here the host switch already does that: the issuer, the MCP resource and the grant claim change, so every earlier connection has to be authorized again whatever its client ID is. Only the maintainer uses the service, and participants would otherwise see the previous product's name in the guides.
