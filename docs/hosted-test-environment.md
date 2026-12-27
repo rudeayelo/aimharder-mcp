@@ -34,7 +34,7 @@ The operator runs the steps with their own credentials; no repository agent touc
   curl -sS --proto '=https' -o /dev/null -w '%{http_code} ssl_verify=%{ssl_verify_result}\n' https://pilot-test.aimdeeper.com/sign-in
   ```
 
-- **Smoke run:** always `HOSTED_SMOKE_MAIL_STAGE=configured pnpm --dir hosted smoke:test-environment` ([smoke section](#anonymous-smoke-checks)). The script accepts only the new origin, besides loopback, so between the merge and step 3 it cannot check the deployed host; use the page probe there.
+- **Smoke run:** always `HOSTED_SMOKE_MAIL_STAGE=configured pnpm --dir hosted smoke:test-environment` ([smoke section](#anonymous-smoke-checks)). The script accepts only the new origin, besides loopback, so between the merge and step 3 it cannot check the deployed host. It first passes at the end of step 4, because it also checks both shared clients. Until then use the page probe.
 
 ### Step 0. Merge the repository change (maintainer)
 
@@ -81,8 +81,8 @@ Keep External/Testing and the scopes `openid email profile`. The production entr
 *Deploy* with the [pinned command](#standard-pinned-deployment-setup), and delete the secrets file.
 
 - *Probe (operator, read):* the new version is active with the exact module hash, all three custom domains are attached, the vars read back as set, and binding and secret names and types equal the baseline.
-- *Probe (public):* `dig +short A pilot-test.aimdeeper.com` returns Cloudflare addresses, the page probe passes, and `curl -sS https://pilot-test.aimdeeper.com/.well-known/oauth-protected-resource/mcp` names `https://pilot-test.aimdeeper.com/mcp`. The smoke run waits for step 4, because it checks both shared clients.
-- *Rollback:* `wrangler rollback <baseline version ID>`. Read back `BASE_URL`, `MAIL_FROM`, `LOGNORTH_RELEASE` and the secret names against the baseline, and restore what the rollback did not. Then the page probe passes on `https://pilot-test.askharder.com/sign-in` and the maintainer signs in there with the password. The old Resend domain, key and Google entries are still in place.
+- *Probe (public):* `dig +short A pilot-test.aimdeeper.com` returns Cloudflare addresses, the page probe passes, and `curl -sS https://pilot-test.aimdeeper.com/.well-known/oauth-protected-resource/mcp` names `https://pilot-test.aimdeeper.com/mcp`. The smoke run waits for step 4.
+- *Rollback:* `wrangler rollback <baseline version ID>`. Read back `BASE_URL`, `MAIL_FROM`, `LOGNORTH_RELEASE` and the secret names against the baseline, and restore what the rollback did not. Then the page probe passes on `https://pilot-test.askharder.com/sign-in` and the maintainer signs in there with the password. The old Resend domain, key and Google entries are still in place. A Worker rollback does not detach custom domains: `pilot-test.aimdeeper.com` keeps serving pages whose forms fail the origin check. Leave it attached for the next attempt, or detach it to abandon the switch.
 
 If TLS or the GET on the new host still fails about 15 minutes after the deploy, roll back. Waiting is not safe: once `BASE_URL` changes, the old host still serves pages but every portal form there fails the origin check.
 
@@ -111,32 +111,37 @@ In this order:
 4. Connect Hermes from its guide: the new `url` and the client ID `aimdeeper-hermes`, then `hermes mcp login aimdeeper`. Approve consent and make one read-only `get_account_context` call.
 5. Ask for one password recovery. The email says AimDeeper, comes from `noreply@aimdeeper.com` and shows the logo. Complete the reset; it changes the password and ends the existing sessions.
 6. Sign in with the new password. This must pass before step 6.
-7. In Settings › AI apps, revoke the entries of the earlier connections, if they are listed. They no longer work on the new host.
+
+Do not revoke the earlier AI app connections yet. Revoking deletes their tokens and consent, and step 3's rollback needs them.
 
 - *Probe (operator, read):* a current grant for each new client, the email's provider event `delivered`, telemetry with the new `LOGNORTH_RELEASE` and no new errors, and a passing smoke run. Record the request, the provider's acknowledgement, the mailbox receipt and the completed sign-in as separate facts.
-- *Rollback:* step 3's rollback. A password changed here stays changed, because the database is the same.
+- *Rollback:* step 3's rollback. A password changed here stays changed, because the database is the same, and the sessions the reset ended stay ended.
 
-### Step 6. Remove both old hosts (operator; Google by the maintainer)
+### Step 6. Remove both old hosts (operator; Google and AI apps by the maintainer)
 
 Only after step 5 passes and the maintainer approves it.
 
 - **Cloudflare (operator):** detach the custom domains `pilot-test.askharder.com` and `pilot-test.ahmcp.link` from the Worker, and drop them from the private configuration.
 - **Resend (operator):** delete the domains `askharder.com` and `ahmcp.link`, delete their DNS records from each zone (`resend._domainkey`, `send` MX and TXT, `rsend`), and revoke both old keys. Leave unrelated records alone.
 - **Google (maintainer):** remove the origins, redirects and authorized domains of `askharder.com` and `ahmcp.link`.
+- **AI apps (maintainer):** in Settings › AI apps, revoke the entries of the earlier connections, if they are listed. They no longer work on the new host.
 
 Whether the two registrations lapse is a separate decision of the maintainer.
 
 - *Probe (public):* `dig +short A` is empty for both old hosts, and so are the Resend record names on both old domains. The page probe and the smoke run on the new host still pass.
-- *Probe (operator, read):* the Worker lists only `pilot-test.aimdeeper.com`, and Resend only `aimdeeper.com` for this product. *(Maintainer, read):* Google shows no old entry.
-- *Rollback:* limited, which is why this step is last. A custom domain can be attached again, but serves nothing useful while `BASE_URL` is the new origin. Deleting a Resend domain is effectively one-way, because creating it again issues a new DKIM key.
+- *Probe (operator, read):* the Worker lists only `pilot-test.aimdeeper.com`, and Resend only `aimdeeper.com` for this product. *(Maintainer, read):* Google shows no old entry, and Settings › AI apps lists only the new connections.
+- *Rollback:* limited, which is why this step is last. A custom domain can be attached again, but serves nothing useful while `BASE_URL` is the new origin. Deleting a Resend domain is effectively one-way, because creating it again issues a new DKIM key. A revoked AI app connection needs a new authorization.
 
-### Step 7. Record the result (repository)
+### Step 7. Record the result (maintainer, through a pull request)
 
 Turn this section into a record, clear the pending notes that link here, and add the observed results to [validation](validation.md).
 
+- *Probe:* `hosted/tests/brand.test.ts` passes with this section listed as a record, and no document still calls the switch pending.
+- *Rollback:* revert the pull request. It changes only documents and the test's list of records.
+
 ### What changes for the people who use it
 
-Only the maintainer uses the service today. The switch means a new sign-in, because cookies belong to a host, and a new authorization of every AI app, because the issuer, the resource, the grant claim and the client IDs change. Links in emails sent before the switch stop working in step 6. The stored data stays: the same databases and account namespace keep the accounts, sign-in methods, roles, the earlier session, grant, consent and client rows, and the encrypted AimHarder connection.
+Only the maintainer uses the service today. The switch means a new sign-in, because cookies belong to a host, and a new authorization of every AI app, because the issuer, the resource, the grant claim and the client IDs change. Invitation and password-reset links sent before the switch can no longer be completed from step 3, because their forms fail the origin check on the old host; ask for new ones. In step 6 every old link stops resolving. The stored data stays: the same databases and account namespace keep the accounts, sign-in methods, roles, the earlier session, grant, consent and client rows, and the encrypted AimHarder connection.
 
 ## Complex prescription code-only rollout (2026-10-21)
 

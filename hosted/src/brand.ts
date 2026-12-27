@@ -4,8 +4,8 @@
  * colors; every page, stylesheet, email, consent screen and MCP server
  * description reads from here. The name is decided in
  * docs/adr/2026-12-27-product-name-aimdeeper.md. A rebrand of user-facing text
- * and color is meant to be a change to this file only (plus the email logo
- * images, assets/README.md).
+ * and color is meant to be a change to this file only, plus the email logo
+ * images (assets/README.md), their width in email.ts, and the Figma export.
  *
  * Colors are Figma's «Brand» variables (plus the two brand-derived button-depth
  * stops). The design tokens (src/ui/tokens.ts) take every other color role from

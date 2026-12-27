@@ -31,7 +31,7 @@ In the repository and the design file:
 - `hosted/src/brand.ts` holds the name, slug `aimdeeper`, wordmark, domain and support address. The pages, emails, consent, guides and MCP server description read them from there. The four email logo images are exported from Figma with the new wordmark.
 - The grant claim is `https://aimdeeper.com/mcp-grant`, the shared clients are `aimdeeper-chatgpt` and `aimdeeper-hermes`, and the Worker template and the smoke script name `https://pilot-test.aimdeeper.com`.
 - The Brand variables in Figma, and the texts in its current pages, use the new name. The brand colors, typeface and symbol are unchanged.
-- `hosted/tests/brand.test.ts` treats the previous name and domain as retired. It fails if either appears outside its explicit list of historical records.
+- `hosted/tests/brand.test.ts` treats the previous name and domain as retired. It fails if either appears outside its explicit list of historical records. The list also holds the pending host switch, whose steps have to name the old hosts, until that section becomes a record.
 
 Pending, with the operator and the maintainer:
 
