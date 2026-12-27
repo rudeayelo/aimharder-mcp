@@ -24,12 +24,13 @@ const sharedClientIds = ['aimdeeper-chatgpt', 'aimdeeper-hermes'];
 const deploymentTokens: Record<string, string[]> = {
   'src/oauth-grants.ts': ["'https://aimdeeper.com/mcp-grant'"],
   'src/ai-app-clients.ts': sharedClientIds.map(id => `'${id}'`),
-  'scripts/smoke-test-environment.ts': ["'https://pilot-test.aimdeeper.com'"],
+  'scripts/smoke-test-environment.ts': ["'https://aimdeeper.com'"],
 };
-// The product's previous name and hosts, which the whole repository gave up: the first domain, and
-// the previous name with its domain, slug and client IDs. The other names in `retired` stay in
-// more records, so for them only hosted source and what users see are checked.
-const retiredAnywhere = /ahmcp\.link|ask[h]arder/i;
+// The product's previous name and hosts, which the whole repository gave up: the first domain, the
+// previous name with its domain, slug and client IDs, and a subdomain that was planned but never
+// deployed. The other names in `retired` stay in more records, so for them only hosted source and
+// what users see are checked.
+const retiredAnywhere = /ahmcp\.link|ask[h]arder|pilot-test\.aim[d]eeper/i;
 // The historical records that may name them, listed explicitly. A whole file is allowed only where
 // every part is a record of its time (past ADR bodies, research); otherwise only the named `## `
 // sections ('' is the text before the first one). Every section is checked on its own, and a listed
@@ -62,7 +63,8 @@ const retiredRecords: Record<string, 'whole file' | string[]> = {
   'docs/validation.md': ['', '## Resend delivery replacement (2026-10-18, issue #71)',
     '## Invited password portal (2026-10-18, local portion of issue #71)', '## Hosted brand module (#141, 2026-11-25)',
     `## Host switch to ${previousDomain}, repository part (#142, 2026-11-25)`,
-    '## AI apps in Settings (#109, #110, 2026-12-25)', '## One shared client per AI app (#185, 2026-12-25)'],
+    '## AI apps in Settings (#109, #110, 2026-12-25)', '## One shared client per AI app (#185, 2026-12-25)',
+    '## Rename to AimDeeper, repository and design (2026-12-27)'],
 };
 const origin = 'http://localhost:8787';
 const brandSource = fileURLToPath(new URL('../src/brand.ts', import.meta.url));

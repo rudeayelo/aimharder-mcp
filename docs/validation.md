@@ -1908,3 +1908,22 @@ Verified locally:
 - Read-only public DNS: the `aimdeeper.com` zone is on Cloudflare name servers with no address, mail or text records, and `pilot-test.aimdeeper.com` does not resolve.
 
 Not verified here: the deployed environment, real email clients, Google, ChatGPT and Hermes with the new host and client IDs.
+
+## One hosted environment on the final domain, repository part (2026-12-27)
+
+The Worker template, the smoke script and the current documents now name `https://aimdeeper.com` as the one hosted environment ([decision](adr/2026-12-27-one-hosted-environment-on-the-final-domain.md)). Nothing was deployed and no provider was changed: the [host switch](hosted-test-environment.md#host-switch-to-aimdeepercom-pending) is pending.
+
+Verified locally:
+
+- **Root domain against subdomain.** The real Worker ran in Miniflare twice, with `BASE_URL` on the root domain and on a subdomain of it. The same 26 results were compared: public and signed-in pages, both AI app guides, OAuth and protected-resource metadata, the anonymous `/mcp` challenge, preferences, rejected foreign origins, one asset and the sign-in cookies. Status, headers and bodies were the same apart from the host itself and the asset's `ETag`, which changes on every local run. No behavior in the code depends on the host being a subdomain.
+  - Cookies carry no `Domain`, so they belong to the exact host. The session cookie is `__Secure-`, `HttpOnly`, `Secure` and `SameSite=Lax`.
+  - The Content Security Policy uses `'self'`, and the origin checks compare the exact origin: a form from another subdomain of `aimdeeper.com` gets 403.
+  - `/mcp-grant`, the path in the grant claim's URL, answers 404 on the new host. The claim is only a name.
+- **Smoke script.** It refuses the host deployed today and any address with a path. It passes against the local portal in both mail stages.
+- **Repository check.** `hosted/tests/brand.test.ts` now also rejects the subdomain of `aimdeeper.com` that was planned and never deployed. It failed on the 13 places that named it before they were changed.
+- **Telemetry label.** `hosted/src/telemetry.ts` accepts `production` and only copies the label into each event. Nothing in the repository filters by the earlier `pilot-test`.
+- **Pinned Wrangler 4.151.1.** `wrangler deploy --dry-run` accepts the template with `https://aimdeeper.com`. Its source shows that, outside an interactive terminal, a deploy replaces a conflicting DNS record or custom domain without asking, so the runbook checks the root first.
+- **Public DNS, read-only.** The `aimdeeper.com` root has no address, `CNAME`, mail or text record. The first host and the four mail records of its domain no longer resolve.
+- Root `pnpm typecheck`, `pnpm test` (21 files, 582 tests), `pnpm build` and `pnpm test:package` passed. Hosted `pnpm typecheck` and `pnpm build` passed. @@HOSTED@@
+
+Not verified here: a custom domain on the real root, its coexistence with a root `MX`, Google, Resend, ChatGPT and Hermes on the new host, and any view saved in LogNorth.
