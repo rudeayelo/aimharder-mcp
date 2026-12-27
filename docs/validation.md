@@ -1897,7 +1897,7 @@ The ChatGPT and Hermes guides carry each app's shared client ID (`askharder-chat
 
 ## Rename to AimDeeper, repository and design (2026-12-27)
 
-The product name, wordmark, domain and support address are now AimDeeper's in `hosted/src/brand.ts`, the Figma Brand variables, the four email logo images and the current documents ([decision](adr/2026-12-27-product-name-aimdeeper.md)). The grant claim, the shared client IDs, the Worker template and the smoke script moved with them. Nothing was deployed and no provider was changed: the [host switch](hosted-test-environment.md#host-switch-to-aimdeepercom-pending) is pending.
+The product name, wordmark, domain and support address are now AimDeeper's in `hosted/src/brand.ts`, the Figma Brand variables, the four email logo images and the current documents ([decision](adr/2026-12-27-product-name-aimdeeper.md)). The grant claim, the shared client IDs, the Worker template and the smoke script moved with them. Nothing was deployed and no provider was changed in this part; the [host switch](hosted-test-environment.md#host-switch-to-aimdeepercom-2026-12-27) came later the same day.
 
 Verified locally:
 
@@ -1911,7 +1911,7 @@ Not verified here: the deployed environment, real email clients, Google, ChatGPT
 
 ## One hosted environment on the final domain, repository part (2026-12-27)
 
-The Worker template, the smoke script and the current documents now name `https://aimdeeper.com` as the one hosted environment ([decision](adr/2026-12-27-one-hosted-environment-on-the-final-domain.md)). Nothing was deployed and no provider was changed: the [host switch](hosted-test-environment.md#host-switch-to-aimdeepercom-pending) is pending.
+The Worker template, the smoke script and the current documents now name `https://aimdeeper.com` as the one hosted environment ([decision](adr/2026-12-27-one-hosted-environment-on-the-final-domain.md)). Nothing was deployed and no provider was changed in this part; the [host switch](hosted-test-environment.md#host-switch-to-aimdeepercom-2026-12-27) came later the same day.
 
 Verified locally:
 
@@ -1927,3 +1927,32 @@ Verified locally:
 - Root `pnpm typecheck`, `pnpm test` (21 files, 582 tests), `pnpm build` and `pnpm test:package` passed. Hosted `pnpm typecheck` and `pnpm build` passed. The hosted suite, inside its own network namespace, passed 37 files: 358 tests, and 6 skipped opt-in screenshot tests.
 
 Not verified here: a custom domain on the real root, its coexistence with a root `MX`, Google, Resend, ChatGPT and Hermes on the new host, and any view saved in LogNorth.
+
+## Host switch to aimdeeper.com, deployed (2026-12-27)
+
+The hosted service runs on `https://aimdeeper.com`, from source `9ed4a42651543445980a66c5e01381ea9e22c3e8`. The [switch record](hosted-test-environment.md#host-switch-to-aimdeepercom-2026-12-27) has the exact version, deployment and module hash.
+
+Read back by the operator from the providers:
+
+- The sending domain is verified, with open and click tracking off.
+- After the 17:11 UTC deploy, binding names and types, runtime settings and cron equal the baseline. Only four plain-text settings and the value of the mail key changed.
+- Both shared clients were registered once and read back.
+- The first smoke run failed once: the protected resource metadata did not contain the new host. A direct read seconds later was correct, and then 40 of 40 reads and three full runs passed. The cause is not established.
+- Google accepts the new redirect and rejects those of both earlier hosts.
+- Both earlier hosts are retired and no longer resolve. The Worker lists only `aimdeeper.com`, and the smoke run passes its 15 checks afterwards.
+
+Read from service logs and stored state, after the maintainer's tests:
+
+- Google sign-in, revocation of the earlier connections, one recovery email delivered from `noreply@aimdeeper.com`, the password reset and a sign-in with the new password.
+- One live connection for each shared client, and successful MCP requests from Hermes.
+- No errors in LogNorth since the deploy.
+
+Reported by the maintainer: the tests work.
+
+Not verified:
+
+- No agent saw the email or the Google screen.
+- The result of a ChatGPT tool call was not checked.
+- Google's JavaScript origins and authorized domains cannot be read from outside.
+- A root `MX` next to the custom domain has not been tried.
+- The privacy page, support mailbox, backups, error alerts, operating cost and full walkthrough are still pending.

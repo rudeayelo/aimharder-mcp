@@ -57,8 +57,8 @@ const retiredRecords: Record<string, 'whole file' | string[]> = {
   'docs/hosted-feasibility.md': ['## Initial 20-participant cost envelope'],
   'docs/hosted-google.md': ['## Provider callback update observed (2026-10-18)'],
   'docs/hosted-pilot-cost.md': ['## Actual observations'],
-  // The pending switch is current text, but its steps keep and then remove the old hosts by name.
-  'docs/hosted-test-environment.md': [`## Host switch to ${previousDomain} (2026-11-26)`, '## Host switch to aimdeeper.com (pending)', '## Configured Resend deployment stage'],
+  // Records of the two host switches and of the first mail setup; the rest of the file is checked.
+  'docs/hosted-test-environment.md': [`## Host switch to ${previousDomain} (2026-11-26)`, '## Host switch to aimdeeper.com (2026-12-27)', '## Configured Resend deployment stage'],
   // Ledger entries written before the rename, and the rename itself; a new entry is never on this list.
   'docs/validation.md': ['', '## Resend delivery replacement (2026-10-18, issue #71)',
     '## Invited password portal (2026-10-18, local portion of issue #71)', '## Hosted brand module (#141, 2026-11-25)',
