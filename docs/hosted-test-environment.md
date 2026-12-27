@@ -110,24 +110,36 @@ Keep the `askharder.com` entries until step 6. Keep External/Testing and the sco
 
 - *Probe (operator, read):* the new version is active with the exact module hash, both custom domains are attached, the vars read back as set, and binding and secret names and types equal the baseline.
 - *Probe (public):* `dig +short A pilot-test.aimdeeper.com` returns Cloudflare addresses, the page probe passes, and `curl -sS https://pilot-test.aimdeeper.com/.well-known/oauth-protected-resource/mcp` names `https://pilot-test.aimdeeper.com/mcp`. The smoke run waits for step 4.
-- *Rollback:* `wrangler rollback <baseline version ID>`. Read back `BASE_URL`, `MAIL_FROM`, `LOGNORTH_RELEASE` and the secret names against the baseline, and restore what the rollback did not. Then the page probe passes on `https://pilot-test.askharder.com/sign-in` and the maintainer signs in there with the password. The `askharder.com` Resend domain, sending key and Google entries are still in place. A Worker rollback does not detach custom domains: `pilot-test.aimdeeper.com` keeps serving pages whose forms fail the origin check. Leave it attached for the next attempt, or detach it to abandon the switch.
+- *Rollback:* from `hosted/`, with the same private configuration as the deploy:
+
+  ```sh
+  WRANGLER_SEND_METRICS=false pnpm exec wrangler rollback "$BASELINE_VERSION_ID" --config "$TEST_WORKER_CONFIG" --message "Roll back the aimdeeper.com host switch"
+  ```
+
+  `BASELINE_VERSION_ID` is the version ID kept in the baseline. Read back `BASE_URL`, `MAIL_FROM`, `LOGNORTH_RELEASE` and the secret names against the baseline, and restore what the rollback did not. Then the page probe passes on `https://pilot-test.askharder.com/sign-in` and the maintainer signs in there with the password. The `askharder.com` Resend domain, sending key and Google entries are still in place. A Worker rollback does not detach custom domains: `pilot-test.aimdeeper.com` keeps serving pages whose forms fail the origin check. Leave it attached for the next attempt, or detach it to abandon the switch.
 
 If TLS or the GET on the new host still fails about 15 minutes after the deploy, roll back. Waiting is not safe: once `BASE_URL` changes, the old host still serves pages but every portal form there fails the origin check.
 
 ### Step 4. Register both shared clients (operator)
 
-Each registration names the resource, so the earlier ones cannot reach the new host. Prepare each kind in its own new private directory, review the SQL and apply it once ([provisioning](hosted-mcp-authorization.md#trusted-operator-client-provisioning)):
+Each registration names the resource, so the earlier ones cannot reach the new host. Prepare each kind in its own new private directory, review the SQL and apply it as described below ([provisioning](hosted-mcp-authorization.md#trusted-operator-client-provisioning)):
 
 ```sh
 BASE_URL=https://pilot-test.aimdeeper.com MCP_CLIENT_KIND=chatgpt MCP_CLIENT_OUTPUT_DIR=/absolute/private/new-chatgpt-directory pnpm --dir hosted client:prepare
 BASE_URL=https://pilot-test.aimdeeper.com MCP_CLIENT_KIND=hermes MCP_CLIENT_OUTPUT_DIR=/absolute/private/new-hermes-directory pnpm --dir hosted client:prepare
 ```
 
+The registration IDs are fixed, so applying the same SQL twice fails. Before applying anything, on a first or a later attempt, read `aimdeeper-chatgpt` and `aimdeeper-hermes` in `oauthClient` and their links in `oauthClientResource`, and compare them with the prepared SQL. The random `id` of the `oauthResource` row does not count, and that row may exist on its own.
+
+- **Neither the client nor its link is there:** apply that client's SQL once.
+- **Both are there and match:** do not apply it again.
+- **Anything differs, or only one of the two is there:** stop.
+
 The new IDs give the rows their own keys, so nothing earlier is overwritten. Leave the old client and resource rows as they are.
 
 - *Probe (operator, read):* both clients read back with their callback, PKCE, consent and scopes, and with the resource `https://pilot-test.aimdeeper.com/mcp`.
 - *Probe (public):* the smoke run passes, including its two shared-client checks.
-- *Rollback:* delete only the new `oauthClient` and `oauthClientResource` rows. To go back to the old host, use step 3's rollback; the old rows still serve it.
+- *Rollback:* delete only the new `oauthClient` and `oauthClientResource` rows. To go back to the old host, use step 3's rollback; the old rows still serve it. The new rows can stay for the next attempt.
 
 ### Step 5. Verify the new host (maintainer, with operator read-back)
 
@@ -135,30 +147,31 @@ In this order:
 
 1. Sign in with the password.
 2. Sign in with Google. The consent screen says AimDeeper.
-3. Connect ChatGPT again from its guide: a new connector with `https://pilot-test.aimdeeper.com/mcp` and the client ID `aimdeeper-chatgpt`. Approve consent and make one read-only call.
-4. Connect Hermes from its guide: the new `url` and the client ID `aimdeeper-hermes`, then `hermes mcp login aimdeeper`. Approve consent and make one read-only `get_account_context` call.
-5. Ask for one password recovery. The email says AimDeeper, comes from `noreply@aimdeeper.com` and shows the logo. Complete the reset; it changes the password and ends the existing sessions.
-6. Sign in with the new password. This must pass before step 6.
+3. In Settings › AI apps, revoke every connection listed, before connecting anything. They are all from the old host and do not work here. The list shows only the app's name, so after connecting again the old and the new ChatGPT would look the same.
+4. Connect ChatGPT again from its guide: a new connector with `https://pilot-test.aimdeeper.com/mcp` and the client ID `aimdeeper-chatgpt`. Approve consent and make one read-only call.
+5. Connect Hermes from its guide: the new `url` and the client ID `aimdeeper-hermes`, then `hermes mcp login aimdeeper`. Approve consent and make one read-only `get_account_context` call.
+6. Ask for one password recovery. The email says AimDeeper, comes from `noreply@aimdeeper.com` and shows the logo. Complete the reset; it changes the password and ends the existing sessions.
+7. Sign in with the new password. This must pass before step 6.
 
-Do not revoke the earlier AI app connections yet. Revoking deletes their tokens and consent, and step 3's rollback needs them.
+The revocation has a cost: it deletes the tokens and consent of the earlier connections. A rollback after that point needs ChatGPT, and any other app that was listed, connected again on the old host.
 
-- *Probe (operator, read):* a current grant for each new client, the email's provider event `delivered`, telemetry with the new `LOGNORTH_RELEASE` and no new errors, and a passing smoke run. Record the request, the provider's acknowledgement, the mailbox receipt and the completed sign-in as separate facts.
-- *Rollback:* step 3's rollback. A password changed here stays changed, because the database is the same, and the sessions the reset ended stay ended.
+- *Probe (maintainer, read):* Settings › AI apps is empty after the revocation, and lists one ChatGPT and one Hermes at the end.
+- *Probe (operator, read):* a current grant for each new client and none for the earlier ones, the email's provider event `delivered`, telemetry with the new `LOGNORTH_RELEASE` and no new errors, and a passing smoke run. Record the request, the provider's acknowledgement, the mailbox receipt and the completed sign-in as separate facts.
+- *Rollback:* step 3's rollback, and then, if the revocation was done, connect ChatGPT again on `https://pilot-test.askharder.com` with its earlier client ID. A password changed here stays changed, because the database is the same, and the sessions the reset ended stay ended.
 
-### Step 6. Remove `askharder.com` (operator; Google and AI apps by the maintainer)
+### Step 6. Remove `askharder.com` (operator; Google by the maintainer)
 
 Only after step 5 passes and the maintainer approves it.
 
 - **Cloudflare (operator):** detach the custom domain `pilot-test.askharder.com` from the Worker, and drop it from the private configuration.
 - **Resend (operator):** delete the domain `askharder.com` and its four DNS records from its zone (`resend._domainkey`, `send` MX and TXT, `rsend`). Leave unrelated records alone. Then revoke **only** the sending key restricted to `askharder.com`, as the [key rule](#host-switch-to-aimdeepercom-pending) says.
 - **Google (maintainer):** remove the origins and redirects of `askharder.com`, and then its authorized domain.
-- **AI apps (maintainer):** in Settings › AI apps, revoke the entries of the earlier connections, if they are listed. They no longer work on the new host.
 
 Whether the registrations of `ahmcp.link` and `askharder.com` lapse is a separate decision of the maintainer.
 
 - *Probe (public):* `dig +short A pilot-test.askharder.com` is empty, and so are the Resend record names on `askharder.com`. The page probe and the smoke run on the new host still pass.
-- *Probe (operator, read):* the Worker lists only `pilot-test.aimdeeper.com`. Resend no longer lists `askharder.com` or its sending key, and still lists `aimdeeper.com`, its sending key, the management key and everything of other projects. *(Maintainer, read):* Google shows only `aimdeeper.com` entries, and Settings › AI apps lists only the new connections.
-- *Rollback:* limited, which is why nothing is removed from `askharder.com` earlier. The custom domain can be attached again, but serves nothing useful while `BASE_URL` is the new origin. Deleting a Resend domain is effectively one-way, because creating it again issues a new DKIM key, and a revoked key cannot be restored. A revoked AI app connection needs a new authorization.
+- *Probe (operator, read):* the Worker lists only `pilot-test.aimdeeper.com`. Resend no longer lists `askharder.com` or its sending key, and still lists `aimdeeper.com`, its sending key, the management key and everything of other projects. *(Maintainer, read):* Google shows only `aimdeeper.com` entries.
+- *Rollback:* limited, which is why nothing is removed from `askharder.com` earlier. The custom domain can be attached again, but serves nothing useful while `BASE_URL` is the new origin. Deleting a Resend domain is effectively one-way, because creating it again issues a new DKIM key, and a revoked key cannot be restored.
 
 ### Step 7. Record the result (maintainer, through a pull request)
 
