@@ -2,7 +2,7 @@
 
 Status: accepted on 2026-11-24 by the maintainer as decision 4 of the [#95 spec](https://github.com/rudeayelo/aimharder-mcp/issues/95). Replaces the pen.dev `.pen` file as the design source, which earlier product records (the [#103 brief](https://github.com/rudeayelo/aimharder-mcp/issues/103) and the original #95 text) named as the deliverable.
 
-Superseded in part, 2026-11-25: the product name AIHarder used below is superseded by AskHarder in the [provisional product name and domain decision](2026-11-24-provisional-product-name-and-domain.md#amendment-askharder-and-askhardercom). The Figma file titles «AIHarder» and «AIHarder — Design» are the files' names and stay as written. The Figma decision itself is unchanged.
+Superseded in part, 2026-11-25: the product name AIHarder used below is superseded by AskHarder in the [provisional product name and domain decision](2026-11-24-provisional-product-name-and-domain.md#amendment-askharder-and-askhardercom). The Figma file titles «AIHarder» and «AIHarder — Design» are the files' names and stay as written. The Figma decision itself is unchanged. Since 2026-12-27 the product name is [AimDeeper](2026-12-27-product-name-aimdeeper.md).
 
 Amended in part, 2026-12-25: the hosted portal keeps one generated export of the Figma variables as the source of its CSS tokens, as decided in [portal shell, static files, page CSP, language and theme](2026-12-25-portal-shell-assets-csp-and-preferences.md). Figma stays the source of truth; the export is regenerated from it, never edited by hand.
 

@@ -3,118 +3,118 @@
  "collections": {
   "Brand": {
    "modes": [
-    "AskHarder"
+    "AimDeeper"
    ],
    "variables": {
     "brand/name": {
      "type": "STRING",
      "values": {
-      "AskHarder": "AskHarder"
+      "AimDeeper": "AimDeeper"
      },
      "web": "var(--brand-name)"
     },
     "brand/wordmark-lead": {
      "type": "STRING",
      "values": {
-      "AskHarder": "ASK"
+      "AimDeeper": "AIM"
      },
      "web": "var(--brand-wordmark-lead)"
     },
     "brand/wordmark-rest": {
      "type": "STRING",
      "values": {
-      "AskHarder": "HARDER"
+      "AimDeeper": "DEEPER"
      },
      "web": "var(--brand-wordmark-rest)"
     },
     "brand/domain": {
      "type": "STRING",
      "values": {
-      "AskHarder": "askharder.com"
+      "AimDeeper": "aimdeeper.com"
      },
      "web": "var(--brand-domain)"
     },
     "brand/support-email": {
      "type": "STRING",
      "values": {
-      "AskHarder": "support@askharder.com"
+      "AimDeeper": "support@aimdeeper.com"
      },
      "web": "var(--brand-support-email)"
     },
     "brand/primary": {
      "type": "COLOR",
      "values": {
-      "AskHarder": "#2490f4"
+      "AimDeeper": "#2490f4"
      },
      "web": "var(--brand-primary)"
     },
     "brand/primary-50": {
      "type": "COLOR",
      "values": {
-      "AskHarder": "#eaf4fe"
+      "AimDeeper": "#eaf4fe"
      },
      "web": "var(--brand-primary-50)"
     },
     "brand/primary-300": {
      "type": "COLOR",
      "values": {
-      "AskHarder": "#8cc4f9"
+      "AimDeeper": "#8cc4f9"
      },
      "web": "var(--brand-primary-300)"
     },
     "brand/primary-400": {
      "type": "COLOR",
      "values": {
-      "AskHarder": "#5aacf7"
+      "AimDeeper": "#5aacf7"
      },
      "web": "var(--brand-primary-400)"
     },
     "brand/primary-700": {
      "type": "COLOR",
      "values": {
-      "AskHarder": "#1765b0"
+      "AimDeeper": "#1765b0"
      },
      "web": "var(--brand-primary-700)"
     },
     "brand/primary-800": {
      "type": "COLOR",
      "values": {
-      "AskHarder": "#12528f"
+      "AimDeeper": "#12528f"
      },
      "web": "var(--brand-primary-800)"
     },
     "brand/primary-900": {
      "type": "COLOR",
      "values": {
-      "AskHarder": "#0e4274"
+      "AimDeeper": "#0e4274"
      },
      "web": "var(--brand-primary-900)"
     },
     "brand/primary-950": {
      "type": "COLOR",
      "values": {
-      "AskHarder": "#0b2540"
+      "AimDeeper": "#0b2540"
      },
      "web": "var(--brand-primary-950)"
     },
     "brand/accent": {
      "type": "COLOR",
      "values": {
-      "AskHarder": "#ffab62"
+      "AimDeeper": "#ffab62"
      },
      "web": "var(--brand-accent)"
     },
     "brand/accent-100": {
      "type": "COLOR",
      "values": {
-      "AskHarder": "#fff0e2"
+      "AimDeeper": "#fff0e2"
      },
      "web": "var(--brand-accent-100)"
     },
     "brand/accent-900": {
      "type": "COLOR",
      "values": {
-      "AskHarder": "#3a2410"
+      "AimDeeper": "#3a2410"
      },
      "web": "var(--brand-accent-900)"
     }

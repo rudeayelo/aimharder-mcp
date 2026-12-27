@@ -6,6 +6,7 @@
 import { get as httpGet } from 'node:http';
 import { afterAll, afterEach, beforeAll, expect, test } from 'vitest';
 import { auth as authorizeSdk, Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { brand } from '../src/brand.js';
 import { SyntheticAimHarder, origin, portalPassword, startPortal, type Portal } from './aimharder-portal-fixture.js';
 import { App, allowApp, consentPage, pressInConsent, chatgpt, hermes, registerApps, scope, startAuthorization as startAuthorizationFor, workerFetch } from './ai-apps-fixture.js';
 
@@ -171,7 +172,7 @@ test('an app that is not set up, an expired request, Deny and a callback no long
   expect(unavailable.status).toBe(200);
   const unavailableHtml = decode(await unavailable.text());
   expect(unavailableHtml).toContain('This app can’t connect yet');
-  expect(unavailableHtml).toContain('<a href="mailto:support@askharder.com">support@askharder.com</a>');
+  expect(unavailableHtml).toContain(`<a href="mailto:${brand.supportEmail}">${brand.supportEmail}</a>`);
 
   // A consent address that names a callback this client has not registered is never shown.
   const consent = await startAuthorization(app, who);

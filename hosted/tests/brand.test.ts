@@ -14,39 +14,55 @@ import { brand as fixtureBrand } from './brand-fixture.js';
 import { initializeTestRecovery } from './recovery-fixture.js';
 
 // Names and hosts that earlier iterations showed to users. None may reach a user again.
-const retired = /\bAimHarder MCP\b|\bAimHarder Connect\b|AIHarder|aiharder\.link|ahmcp\.link|aimharder-mcp-hosted/i;
+// (`[h]` keeps this file itself out of the repository check below.)
+const retired = /\bAimHarder MCP\b|\bAimHarder Connect\b|AIHarder|aiharder\.link|ahmcp\.link|ask[h]arder|aimharder-mcp-hosted/i;
 // Deployment identifiers that contain the domain or name but are not brand text: a rebrand must not
 // move them silently (renaming the grant claim invalidates every grant, renaming a shared client ID
 // disconnects everyone who uses that app, and the smoke target is a real host). Only these exact
 // tokens are exempt; anything else on the same line is still checked.
-const sharedClientIds = ['askharder-chatgpt', 'askharder-hermes'];
+const sharedClientIds = ['aimdeeper-chatgpt', 'aimdeeper-hermes'];
 const deploymentTokens: Record<string, string[]> = {
-  'src/oauth-grants.ts': ["'https://askharder.com/mcp-grant'"],
+  'src/oauth-grants.ts': ["'https://aimdeeper.com/mcp-grant'"],
   'src/ai-app-clients.ts': sharedClientIds.map(id => `'${id}'`),
-  'scripts/smoke-test-environment.ts': ["'https://pilot-test.askharder.com'"],
+  'scripts/smoke-test-environment.ts': ["'https://pilot-test.aimdeeper.com'"],
 };
-// The historical records that may name the retired host, listed explicitly. A whole file is
-// allowed only where every part is a record of its time (past ADR bodies, research); otherwise
-// only the named `## ` sections ('' is the text before the first one). Every section is checked
-// on its own, and a listed heading must occur exactly once in its file. Anything else in the
-// repository fails, whatever notes it carries. Each entry must still exist and still name the
-// host, so the list cannot silently go stale.
-const retiredHostAnywhere = /ahmcp\.link/i;
-const retiredHostRecords: Record<string, 'whole file' | string[]> = {
+// The product's previous name and hosts, which the whole repository gave up: the first domain, and
+// the previous name with its domain, slug and client IDs. The other names in `retired` stay in
+// more records, so for them only hosted source and what users see are checked.
+const retiredAnywhere = /ahmcp\.link|ask[h]arder/i;
+// The historical records that may name them, listed explicitly. A whole file is allowed only where
+// every part is a record of its time (past ADR bodies, research); otherwise only the named `## `
+// sections ('' is the text before the first one). Every section is checked on its own, and a listed
+// heading must occur exactly once in its file. Anything else in the repository fails, whatever
+// notes it carries. Each entry must still exist and still name one of them, so the list cannot
+// silently go stale.
+const previousDomain = ['ask', 'harder.com'].join(''); // split for the same reason as above
+const retiredRecords: Record<string, 'whole file' | string[]> = {
+  'CHANGELOG.md': ['## 0.5.7'],
   'docs/adr/2026-10-16-proposed-cloudflare-hosted-runtime.md': 'whole file',
   'docs/adr/2026-10-18-isolated-cloudflare-test-environment.md': 'whole file',
   'docs/adr/2026-10-18-resend-transactional-delivery.md': 'whole file',
-  // Still current (amended for #142): only its original status, context and consequences.
-  'docs/adr/2026-11-24-provisional-product-name-and-domain.md': ['', '## Context', '## Consequences'],
+  // Dated notes about the earlier renames; the decisions below them are current.
+  'docs/adr/2026-10-28-hosted-observability-scope-and-privacy.md': [''],
+  'docs/adr/2026-11-24-figma-design-source-of-truth.md': [''],
+  // Superseded: the decision that chose the previous name.
+  'docs/adr/2026-11-24-provisional-product-name-and-domain.md': 'whole file',
+  'docs/adr/2026-12-25-first-gym-default-and-settings-connection-pages.md': ['## Decision'],
+  'docs/adr/2026-12-25-one-shared-client-per-ai-app.md': ['## Amendment: the IDs change once with the AimDeeper host switch (2026-12-27)'],
+  // Why the previous name was given up.
+  'docs/adr/2026-12-27-product-name-aimdeeper.md': ['## Context'],
   'docs/research/2026-10-28-product-experience-references.md': 'whole file',
   'docs/hosted-admission.md': ['## Configured Resend stage (2026-10-18)', '## Read-only provider readiness (2026-10-18)'],
   'docs/hosted-feasibility.md': ['## Initial 20-participant cost envelope'],
   'docs/hosted-google.md': ['## Provider callback update observed (2026-10-18)'],
   'docs/hosted-pilot-cost.md': ['## Actual observations'],
-  'docs/hosted-test-environment.md': ['## Configured Resend deployment stage'],
-  // Ledger entries written before the switch; a new entry is never on this list.
+  // The pending switch is current text, but its steps keep and then remove the old hosts by name.
+  'docs/hosted-test-environment.md': [`## Host switch to ${previousDomain} (2026-11-26)`, '## Host switch to aimdeeper.com (pending)', '## Configured Resend deployment stage'],
+  // Ledger entries written before the rename; a new entry is never on this list.
   'docs/validation.md': ['', '## Resend delivery replacement (2026-10-18, issue #71)',
-    '## Invited password portal (2026-10-18, local portion of issue #71)', '## Hosted brand module (#141, 2026-11-25)'],
+    '## Invited password portal (2026-10-18, local portion of issue #71)', '## Hosted brand module (#141, 2026-11-25)',
+    `## Host switch to ${previousDomain}, repository part (#142, 2026-11-25)`,
+    '## AI apps in Settings (#109, #110, 2026-12-25)', '## One shared client per AI app (#185, 2026-12-25)'],
 };
 const origin = 'http://localhost:8787';
 const brandSource = fileURLToPath(new URL('../src/brand.ts', import.meta.url));
@@ -272,30 +288,30 @@ test('no hosted source outside the brand module names the product, its domain, s
   expect(offenders).toEqual([]);
 });
 
-test('the retired host appears only in the listed historical records', async () => {
+test('retired product names and hosts appear only in the listed historical records', async () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
   const { stdout } = await promisify(execFile)('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd: root, maxBuffer: 64 * 1024 * 1024 });
   const offenders: string[] = [];
-  const unused = new Set(Object.keys(retiredHostRecords));
+  const unused = new Set(Object.keys(retiredRecords));
   for (const file of stdout.split('\0').filter(Boolean)) {
     let text: string;
     try { text = await readFile(join(root, file), 'utf8'); }
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue; throw error; } // deleted but still tracked
-    const allowed = retiredHostRecords[file];
-    if (!retiredHostAnywhere.test(text)) continue;
+    const allowed = retiredRecords[file];
+    if (!retiredAnywhere.test(text)) continue;
     if (allowed === 'whole file') { unused.delete(file); continue; }
     // One entry per heading occurrence, so a repeated title cannot hide an earlier section.
     const sections = text.split(/^(?=## )/m).map(part => ({ heading: part.startsWith('## ') ? part.split('\n')[0]! : '', part }));
     for (const { heading, part } of sections)
-      if (retiredHostAnywhere.test(part) && !allowed?.includes(heading)) offenders.push(`${file}: ${heading || 'before the first section'}`);
+      if (retiredAnywhere.test(part) && !allowed?.includes(heading)) offenders.push(`${file}: ${heading || 'before the first section'}`);
     for (const heading of allowed ?? []) {
       const matches = sections.filter(section => section.heading === heading);
       const label = heading || '(before the first section)';
       if (matches.length !== 1) offenders.push(`${file}: listed section ${label} occurs ${matches.length} times`);
-      else if (!retiredHostAnywhere.test(matches[0]!.part)) offenders.push(`${file}: listed section ${label} no longer names the host`);
+      else if (!retiredAnywhere.test(matches[0]!.part)) offenders.push(`${file}: listed section ${label} names none of them any more`);
     }
     unused.delete(file);
   }
-  for (const file of unused) offenders.push(`${file}: listed but no longer names the host`);
+  for (const file of unused) offenders.push(`${file}: listed but names none of them any more`);
   expect(offenders).toEqual([]);
 });

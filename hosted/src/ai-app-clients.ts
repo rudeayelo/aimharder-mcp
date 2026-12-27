@@ -16,6 +16,6 @@ export const clientScopes = ['openid', 'profile', 'offline_access', 'mcp:access'
 const hermesPort = 8765;
 export const aiAppClients: Record<AiApp, { clientId: string; name: string; callback: string; applicationType: 'web' | 'native' }> = {
   // ChatGPT's stable callback: it uses it because this authorization server identifies itself (RFC 9207).
-  chatgpt: { clientId: 'askharder-chatgpt', name: 'ChatGPT', callback: 'https://chatgpt.com/connector_platform_oauth_redirect', applicationType: 'web' },
-  hermes: { clientId: 'askharder-hermes', name: 'Hermes', callback: `http://127.0.0.1:${hermesPort}/callback`, applicationType: 'native' },
+  chatgpt: { clientId: 'aimdeeper-chatgpt', name: 'ChatGPT', callback: 'https://chatgpt.com/connector_platform_oauth_redirect', applicationType: 'web' },
+  hermes: { clientId: 'aimdeeper-hermes', name: 'Hermes', callback: `http://127.0.0.1:${hermesPort}/callback`, applicationType: 'native' },
 };

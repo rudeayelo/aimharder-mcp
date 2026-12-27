@@ -1,6 +1,6 @@
 # Design
 
-Figma is the design source of truth for AskHarder ([decision](../docs/adr/2026-11-24-figma-design-source-of-truth.md)). This directory holds only what implementation needs from design; it does not mirror Figma.
+Figma is the design source of truth for AimDeeper ([decision](../docs/adr/2026-11-24-figma-design-source-of-truth.md)). This directory holds only what implementation needs from design; it does not mirror Figma.
 
 ## Figma file
 
@@ -33,7 +33,7 @@ The iteration-1 file [AIHarder — Design](https://www.figma.com/design/9jDoWpeU
 
 ## What is decided
 
-[Product experience](../docs/product-experience.md) is the decision record: the approved design's decisions, the [navigation map](../docs/product-experience.md#navigation-map), the requirements, the landing content and the [screen inventory](../docs/product-experience.md#screen-inventory) that maps each area to its Figma page and ticket. Name and domain: [provisional product name and domain](../docs/adr/2026-11-24-provisional-product-name-and-domain.md).
+[Product experience](../docs/product-experience.md) is the decision record: the approved design's decisions, the [navigation map](../docs/product-experience.md#navigation-map), the requirements, the landing content and the [screen inventory](../docs/product-experience.md#screen-inventory) that maps each area to its Figma page and ticket. Name and domain: [the product name is AimDeeper](../docs/adr/2026-12-27-product-name-aimdeeper.md).
 
 ## Assets
 

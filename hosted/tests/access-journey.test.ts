@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import type { Miniflare } from 'miniflare';
 import { createEmailVerificationToken } from 'better-auth/api';
+import { brand } from '../src/brand.js';
 import { accessRuntime, authSecret, buildAccessWorker, googleProfiles, invite as issue, lastLink, mail, mailProvider, openBindings, origin, resetLink, seedInvitation, until, verificationLink } from './access-runtime.js';
 
 const password = 'synthetic-access-password';
@@ -239,7 +240,7 @@ test('an invitation that cannot be used says why on arrival; used, withdrawn and
   const expiredHtml = await expiredPage.text();
   expect(heading(expiredHtml)).toBe('This invitation has expired');
   expect(expiredHtml).toContain('Invitations work for 7 days. Ask for a new one.');
-  expect(expiredHtml).toContain('href="mailto:support@askharder.com"');
+  expect(expiredHtml).toContain(`href="mailto:${brand.supportEmail}"`);
   // The form fails the same way if it was opened before the invitation expired.
   expect(heading(await (await form('/portal/sign-up', { invitation: expired.token, email: 'expired@example.invalid', password })).text())).toBe('This invitation has expired');
 
@@ -363,7 +364,7 @@ test('recovery answers every address the same way, then sets a new password with
     answers.push({ status: response.status, html: (await response.text()).replaceAll(address, 'EMAIL') });
   }
   expect(answers[0]!.html).toContain('If an account with a portal password uses EMAIL, we sent a reset link.');
-  expect(answers[0]!.html).toContain('Nothing arrived? Write to <a href="mailto:support@askharder.com">');
+  expect(answers[0]!.html).toContain(`Nothing arrived? Write to <a href="mailto:${brand.supportEmail}">`);
   for (const answer of answers) expect(answer).toEqual(answers[0]);
 
   // The email shows the portal's own page with the token; it is sent after the answer.

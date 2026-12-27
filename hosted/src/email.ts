@@ -43,7 +43,7 @@ function colors(): Record<Mode, Record<Role, string>> {
 const ui = `Geist,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif`;
 const mono = `'Geist Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono','Courier New',monospace`;
 /** Logo plate size at 1x (Figma 305:2206): the lockup plus space/2 on every side. */
-const logo = { width: 181, height: 48 };
+const logo = { width: 168, height: 48 };
 
 function logoSources(variant: 'light' | 'dark', baseURL: string) {
   const url = (scale: number) => {

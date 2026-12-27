@@ -7,7 +7,7 @@ Files here are published by Workers Static Assets under `/assets/`. The build (`
 | `fonts/geist-latin-wght-normal.woff2` | Geist, variable weight, Latin subset | `@fontsource-variable/geist` 5.3.1, [SIL OFL 1.1](fonts/OFL-Geist.txt) |
 | `fonts/geist-mono-latin-wght-normal.woff2` | Geist Mono, variable weight, Latin subset | `@fontsource-variable/geist-mono` 5.3.1, [SIL OFL 1.1](fonts/OFL-Geist-Mono.txt) |
 | `fonts/krona-one-latin-400-normal.woff2` | Krona One, the wordmark face, Latin subset | `@fontsource/krona-one` 5.3.1, [SIL OFL 1.1](fonts/OFL-Krona-One.txt) |
-| `email/logo-light-2x.png`, `email/logo-light-3x.png` | Email header logo: the lockup on its light plate (181 × 48 at 1x), the default image | Figma «Logo plate» 305:2206 exported at 2x and 3x; the plate's radius/md (10 px) corners cut transparent, as the Round 9 header draws them |
+| `email/logo-light-2x.png`, `email/logo-light-3x.png` | Email header logo: the lockup on its light plate (168 × 48 at 1x), the default image | Figma «Logo plate» 305:2206 exported at 2x and 3x; the plate's radius/md (10 px) corners cut transparent, as the Round 9 header draws them |
 | `email/logo-dark-2x.png`, `email/logo-dark-3x.png` | Email header logo in our Dark, transparent, same box | Figma «R9 · Email header · 390 · Dark · Dark logo» 311:800 exported at 2x and 3x, cropped to the plate box, and the `surface/raised` Dark background removed against the two logo colors |
 
 Page scripts are listed by the pages that load them (`scripts` in `src/ui/shell.ts`) and need `script-src 'self'` in that page's CSP:
