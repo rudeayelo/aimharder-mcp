@@ -9,7 +9,7 @@ AskHarder was chosen as a provisional name. Production is set up directly on the
 ## Decision
 
 - The product name is **AimDeeper** in everything a user sees.
-- The product domain is `aimdeeper.com` and the support address `support@aimdeeper.com`. On 2026-12-27 the domain was unregistered; it is not secured until the maintainer registers it.
+- The product domain is `aimdeeper.com` and the support address `support@aimdeeper.com`. The maintainer registered the domain with Cloudflare on 2026-12-27 (confirmed in the registry's RDAP record). No DNS, mail or runtime configuration exists for the product on it yet.
 - `aimharder-mcp` stays as the npm package name and the repository name.
 - The rest of the earlier decision stands: the brand is defined once (design variables and `hosted/src/brand.ts`), the independent-project disclosure stays visible, and the name is reopened by AimHarder's answer to the proposed agreement or by any request from them.
 
