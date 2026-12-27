@@ -1,6 +1,6 @@
 # Validation record
 
-Retired host note (2026-11-25): `ahmcp.link` in entries dated before this note is the retired host, kept as it was observed or decided at the time. The service moves to `askharder.com`, with the isolated test environment at `pilot-test.askharder.com`, in [#142](https://github.com/rudeayelo/aimharder-mcp/issues/142). There is no redirect, and the old hosts are removed once the switch is verified.
+Retired host note (2026-11-25): `ahmcp.link` in entries dated before this note is the retired host, kept as it was observed or decided at the time. The service moves to `askharder.com`, with the isolated test environment at `pilot-test.askharder.com`, in [#142](https://github.com/rudeayelo/aimharder-mcp/issues/142). There is no redirect, and the old hosts are removed once the switch is verified. Superseded, 2026-12-27: that switch was deployed, and the product is now AimDeeper on `aimdeeper.com` ([decision](adr/2026-12-27-product-name-aimdeeper.md)).
 
 ## Hosted chat texts (#115, 2026-12-25)
 
@@ -1894,3 +1894,17 @@ The ChatGPT and Hermes guides carry each app's shared client ID (`askharder-chat
 
 - No real AimHarder account or deployed environment was used.
 - The index shows the dialog only after something used the stored sign-in, as before.
+
+## Rename to AimDeeper, repository and design (2026-12-27)
+
+The product name, wordmark, domain and support address are now AimDeeper's in `hosted/src/brand.ts`, the Figma Brand variables, the four email logo images and the current documents ([decision](adr/2026-12-27-product-name-aimdeeper.md)). The grant claim, the shared client IDs, the Worker template and the smoke script moved with them. Nothing was deployed and no provider was changed: the [host switch](hosted-test-environment.md#host-switch-to-aimdeepercom-pending) is pending.
+
+Verified locally:
+
+- `hosted/tests/brand.test.ts` reads the pages, consent, guides, emails and MCP server description from the real Worker under the real and a substitute brand. Its repository check now also rejects the previous name, in any case, outside the listed records. Nine deliberate breaks, one at a time in separate clones, each failed it: the previous name in a current runbook section, in upper case in the product document, in the current part of the shared-client ADR, in the README, in a page title, in the email footer, in the smoke script, in a client ID and in the brand module. The unbroken control passed.
+- `figma-tokens.json` was compared with Figma's variables and styles: by value, except color, typography and text styles, which were compared by name and count. Only the brand strings and the mode name changed. Figma also holds five colors, three type variables and two text styles for the landing (#139), which is not approved yet; they are not in the export.
+- The email logos are 168 × 48 at 1x, against 181 × 48 before, because the wordmark is shorter. The box in `email.ts` follows, so the images are not stretched.
+- Root `pnpm typecheck`, `pnpm test` (21 files, 582 tests), `pnpm build` and `pnpm test:package` passed. Hosted `pnpm typecheck` and `pnpm build` passed. The hosted suite, in four shards each inside its own network namespace, passed 37 files: 358 tests, and 6 skipped opt-in screenshot tests.
+- Read-only public DNS: the `aimdeeper.com` zone is on Cloudflare name servers with no address, mail or text records, and `pilot-test.aimdeeper.com` does not resolve.
+
+Not verified here: the deployed environment, real email clients, Google, ChatGPT and Hermes with the new host and client IDs.

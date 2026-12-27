@@ -3,6 +3,7 @@
 // person can reach, what each form answers, and that the AimHarder password
 // never comes back in a page.
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
+import { brand } from '../src/brand.js';
 import { SyntheticAimHarder, origin, startPortal, type Portal } from './aimharder-portal-fixture.js';
 
 const upstream = new SyntheticAimHarder();
@@ -92,7 +93,7 @@ test('connecting from Settings tells each failure apart, keeps only the email, a
   expect(switchOf(html, 'requireBookingConfirmation') && switchOf(html, 'requirePublicationConfirmation')).toBe(true);
   for (const href of ['/aimharder/replace', '/aimharder/disconnect']) expect(html).toContain(`href="${href}"`);
   expect(html).not.toContain('Update AimHarder password');
-  expect(html).toContain('Your AimHarder account will be unlinked from your AskHarder account.');
+  expect(html).toContain(`Your AimHarder account will be unlinked from your ${brand.name} account.`);
   expect(html).not.toContain(password);
   // The settings form shows Saving while it posts; it is the only page here with a script.
   expect(html).toMatch(/<script src="\/assets\/pending\.[0-9a-f]{12}\.js" defer><\/script>/);

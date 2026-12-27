@@ -2,9 +2,9 @@
 
 Operator setup for the local [invited password portal](hosted-admission.md), [ticket #71](https://github.com/rudeayelo/aimharder-mcp/issues/71). On 2026-10-18 the user authorized creating this test environment without purchases or plan changes. This is not authorization for a production launch, billing activation, broader token permissions, a new mail provider or real AimHarder actions. The user subsequently supplied an existing Resend token for this mail gate; the [Resend decision](adr/2026-10-18-resend-transactional-delivery.md) records that additional authorization. The [test-environment decision](adr/2026-10-18-isolated-cloudflare-test-environment.md) records the boundary.
 
-Host switch, 2026-11-25: the move to `pilot-test.askharder.com` is [pending operator steps](#host-switch-to-askhardercom-pending).
+Current deployment, 2026-12-27: `main` at `62648049`, deployment `1d644b19`, on the environment's previous host ([record](https://github.com/rudeayelo/aimharder-mcp/issues/142), last comments). The move to `pilot-test.aimdeeper.com` is [pending](#host-switch-to-aimdeepercom-pending).
 
-Current status, 2026-11-10: [the RFT publication rollout](hosted-rft-publication-deployment.md) is verified for integrated source `47446f44701a77cabd654f0524cdf6718ef48406`, exact module hash `236e70c4d33a747b2b7fc21f0c0c1fcbf57d319ae37991a9987264e1d6ab5c30`, preserved provider configuration and fresh native read-only RFT draft/ready behavior. No sporting write was performed. npm `0.5.5` is published; exact registry verification is recorded separately in that receipt.
+Previous status, 2026-11-10: [the RFT publication rollout](hosted-rft-publication-deployment.md) is verified for integrated source `47446f44701a77cabd654f0524cdf6718ef48406`, exact module hash `236e70c4d33a747b2b7fc21f0c0c1fcbf57d319ae37991a9987264e1d6ab5c30`, preserved provider configuration and fresh native read-only RFT draft/ready behavior. No sporting write was performed. npm `0.5.5` is published; exact registry verification is recorded separately in that receipt.
 
 Previous status, 2026-11-02: [the workout interpretation rollout and 0.5.4 release](hosted-workout-interpretation-deployment.md) are verified. Integrated source `65fc4ce0f7309de04b884677551c176383564fda` is active with exact module SHA-256 `6867f75235842e460eddfc3f0c1f5dffa2dac85cacc205e147bcc0a1a2c5af8a`. All seventeen bindings/seven secrets and effective resources are preserved; only the telemetry source-release label changed. Eleven public smoke checks, unchanged authenticated context and fresh native cycling/consecutive EMOM reads pass. Application telemetry contains the new source revision. The separately published `0.5.4` registry artifact passed clean-install authenticated read-only checks. No sporting write occurred; broader client, source-format and coverage limits remain explicit in the linked receipt.
 
@@ -14,23 +14,175 @@ Previous telemetry checkpoint, 2026-10-30: reviewed source `803c27e9bcd8123694a7
 
 Historical status, 2026-10-21: the full reviewed production executable **ee424cac9e946273c59d8a765fa272d743920eab**, adding bounded preparation residency to the earlier calendar/offline-refresh corrections, is active at the same isolated origin. The [code-only activation below](#bounded-residency-code-only-activation-2026-10-21) has exact module/configuration read-back and successful separate native context. Initial activation used 76686e4 and the prior refresh correction used 98da176; their historical checkpoints remain preserved. The offline-access resource policy is now deployed and independently read back; fresh Hermes consent/context and actual one-hour default-policy rotation with the original grant now pass after portal sign-out. Later participant revocation passes cached-access and maintained-refresh denial with different-subject administrator continuity, as recorded below. ChatGPT semantic renewal remains pending despite observed same-grant provider rotation. The completed cutover below supersedes the historical #71–#74 deployment stages, while preserving their separate owner mail/Google/key acceptance. Actual ChatGPT/Hermes journeys and sustainable cost remain [#84 gates](hosted-pilot-acceptance.md). The original anonymous setup table/commands describe that earlier stage; a new current installation must follow all committed application migrations plus the independent authority/bootstrap requirements in [deletion and recovery](hosted-account-deletion.md#bindings-and-activation), rather than deploy the original two-migration bundle.
 
-## Host switch to askharder.com (pending)
+## Host switch to askharder.com (2026-11-26)
 
-Target state, from [#142](https://github.com/rudeayelo/aimharder-mcp/issues/142): the isolated environment is served at **`https://pilot-test.askharder.com`**, with `BASE_URL` set to that origin, mail from `noreply@askharder.com` through a Resend domain verified on `askharder.com`, Google sign-in registered for that origin, and the Hermes client registered against `https://pilot-test.askharder.com/mcp`. ChatGPT is not re-registered in this switch; its full flow is checked later ([maintainer decision](https://github.com/rudeayelo/aimharder-mcp/issues/142#issuecomment-7167447797)). The repository already describes this state: [`hosted/wrangler.test.example.jsonc`](../hosted/wrangler.test.example.jsonc) routes the new host, the smoke script defaults to and only accepts it, and the OAuth grant claim is `https://askharder.com/mcp-grant`.
+Record of [#142](https://github.com/rudeayelo/aimharder-mcp/issues/142). The isolated environment moved from `pilot-test.ahmcp.link` to `pilot-test.askharder.com`, with mail from `noreply@askharder.com`. The operator deployed it on 2026-11-26 from `main` at `42e28774`, read back the exact module, bindings and both custom domains, and the public probes and smoke checks passed ([progress record](https://github.com/rudeayelo/aimharder-mcp/issues/142), comments of 2026-11-26). The portal redesign and later changes were deployed there on 2026-12-25 and 2026-12-27, and the shared clients `askharder-chatgpt` and `askharder-hermes` were registered; the maintainer connected ChatGPT and reported the walkthrough as good.
 
-**Status, 2026-11-25: pending operator steps.** No provider has been changed yet. The deployed Worker still runs an earlier bundle on its previous host. The [plan on #142](https://github.com/rudeayelo/aimharder-mcp/issues/142#issuecomment-7167397367) gives each step's owner, read-only probe and rollback. In order:
+Two things were left: a real Hermes connection with the shared client is not recorded, and the removal of `pilot-test.ahmcp.link`, its Resend domain and its Google entries was never done. The switch below takes over both.
 
-1. Merge the repository change; the deploy builds from `main`.
-2. Resend domain, records and a restricted key on `askharder.com`.
-3. Google, done by the operator if the available credentials allow it, otherwise by the maintainer following exact guided steps the operator prepares: authorized domain `askharder.com` and the AskHarder name in Branding first, then the new origin and callback on the existing client. Read back the authorized domains, both callback sets and the effective name.
-4. Deploy, in one change. First capture the live version, bindings, vars, secret names and custom domains, and diff the dry-run's effective configuration against that baseline. Then deploy, adding the new custom domain while the old custom domain stays attached. `BASE_URL` and `MAIL_FROM` (`noreply@askharder.com`) are set as plain-text vars in the private config's `vars`, as in the baseline. The secrets file holds only the replacement `RESEND_API_KEY`, which stays a secret. The diff confirms both binding types. If the new host's TLS or GET fails after `BASE_URL` flips, read back the version and domain state, roll back to the captured version and verify password sign-in on the old host. Waiting is not safe: once `BASE_URL` changes, every portal form POST on the old host fails the origin check.
-5. Re-register the Hermes client only against `https://pilot-test.askharder.com/mcp`; ChatGPT is left for later.
-6. Owner verification on the new host: password sign-in, Google sign-in, Hermes authorization and one read-only call, then one password recovery for email delivery. The recovery changes the password and revokes sessions, so sign-in with the new password is verified again before the next step.
-7. Remove the old custom domain, Resend domain, key and Google entries.
+## Host switch to aimdeeper.com (pending)
 
-Page probes use a TLS-verified GET with the body discarded, for example `curl -sS --proto '=https' -o /dev/null -w '%{http_code} ssl_verify=%{ssl_verify_result}\n' https://pilot-test.askharder.com/sign-in`, expecting `200 ssl_verify=0`. The portal renders only GET, so a `HEAD` (`curl -I`) returns 404 even on a healthy host. Every smoke run against the deployed origin uses `HOSTED_SMOKE_MAIL_STAGE=configured`, as in [the smoke section](#anonymous-smoke-checks). Until step 4, the smoke script's default target does not resolve yet.
+Target state: the isolated environment is served at **`https://pilot-test.aimdeeper.com`**, with `BASE_URL` set to that origin, mail from `noreply@aimdeeper.com` through a Resend domain verified on `aimdeeper.com`, Google sign-in registered for that origin and named AimDeeper, and both shared clients, `aimdeeper-chatgpt` and `aimdeeper-hermes`, registered against `https://pilot-test.aimdeeper.com/mcp`. The repository already describes this state ([decision](adr/2026-12-27-product-name-aimdeeper.md)): [`hosted/wrangler.test.example.jsonc`](../hosted/wrangler.test.example.jsonc) routes the new host and the OAuth grant claim is `https://aimdeeper.com/mcp-grant`. There is no redirect from the old hosts.
 
-For the owner, the switch means a new portal session on the new host, because cookies are host-scoped. It also means a new MCP authorization through the re-registered Hermes client (ChatGPT later), because the issuer, the resource (audience) and the grant claim change and earlier tokens no longer validate. The underlying rows are kept: the same databases and account namespace hold the accounts, sign-in methods, earlier session, grant, consent and client rows, and the encrypted AimHarder connection. Observed results will be recorded here and in [validation](validation.md) when the operator reports them.
+**Status, 2026-12-27: pending.** No provider has been changed. Read-only provider reads of that day show:
+
+- Resend holds three domains: `askharder.com`, `ahmcp.link` and one of another project. The Free plan listed three, so `aimdeeper.com` may not fit until `ahmcp.link` is retired (step 1).
+- Resend holds three keys: the sending key restricted to `askharder.com`, one named «AimHarder MCP» from 2026-10-18, and one of another project.
+- The project's Cloudflare token sees the `aimdeeper.com` zone but gets 403 on its DNS records.
+
+Public DNS shows the `aimdeeper.com` zone on Cloudflare name servers with no `A`, `MX` or `TXT` record, and `pilot-test.aimdeeper.com` and the Resend record names do not resolve. The deployed Worker still answers on `pilot-test.askharder.com`. `pilot-test.ahmcp.link` is still attached and its pages answer, but nothing has used it since 2026-11-26 and every form there fails the origin check.
+
+The operator runs the steps with their own credentials; no repository agent touches Cloudflare, Resend, Google or `wrangler deploy`. Three rules hold in every step:
+
+- **Page probe:** a TLS-verified GET with the body discarded, expecting `200 ssl_verify=0`. The portal renders only GET, so a `HEAD` (`curl -I`) answers 404 on a healthy host.
+
+  ```sh
+  curl -sS --proto '=https' -o /dev/null -w '%{http_code} ssl_verify=%{ssl_verify_result}\n' https://pilot-test.aimdeeper.com/sign-in
+  ```
+
+- **Smoke run:** always `HOSTED_SMOKE_MAIL_STAGE=configured pnpm --dir hosted smoke:test-environment` ([smoke section](#anonymous-smoke-checks)). The script accepts only the new origin, besides loopback, so between the merge and step 3 it cannot check the deployed host. It first passes at the end of step 4, because it also checks both shared clients. Until then use the page probe.
+- **Resend keys:** the switch revokes one existing key, the sending key restricted to `askharder.com`, and only in step 6. Never revoke the operator's management key, which runs these steps and is probably «AimHarder MCP», or a key of another project. Before revoking, confirm in the Resend dashboard that the key is a sending key restricted to `askharder.com`. If that is not certain, revoke nothing and ask the maintainer.
+
+### Prerequisite. Cloudflare token (maintainer)
+
+The maintainer adds DNS edit for the `aimdeeper.com` zone to the project's Cloudflare token. Step 1 needs it to add the Resend records.
+
+- *Probe (operator, read):* listing the zone's DNS records (`GET /zones/<zone ID>/dns_records`) with that token answers 200 instead of 403. The same read passes on the `ahmcp.link` and `askharder.com` zones, where steps 1 and 6 delete records. A read does not prove the edit permission, so the maintainer also confirms it in the token's settings.
+- *Rollback:* remove the added permission.
+
+### Step 0. Merge the repository change (maintainer)
+
+The deploy builds from `main`. Merging changes nothing deployed.
+
+- *Probe:* CI is green on `main`.
+- *Rollback:* revert the merge.
+
+### Step 1. Retire `ahmcp.link`, then create the new sending domain (operator)
+
+**First, retire `ahmcp.link`, with the maintainer's approval.** Ask for it before starting: deleting the Resend domain is effectively one-way. Nothing has used this domain since 2026-11-26, and no rollback in this switch needs it. Retiring it also makes room in Resend.
+
+1. Read back that the deployed `MAIL_FROM` is on `askharder.com`. If it is not, stop.
+2. Detach the custom domain `pilot-test.ahmcp.link` from the Worker in the Cloudflare dashboard or API, not with a deploy, and drop it from the private configuration.
+3. Delete the domain `ahmcp.link` in Resend. Revoke no key.
+4. Delete its four DNS records from the `ahmcp.link` zone: the DKIM TXT at `resend._domainkey`, the MX and the TXT at `send`, and the CNAME at `rsend`. Leave unrelated records alone.
+
+- *Probe (public):* `dig +short A pilot-test.ahmcp.link` and the lookups of those four records are empty. The page probe passes on `https://pilot-test.askharder.com/sign-in`.
+- *Probe (operator, read):* the Worker lists only `pilot-test.askharder.com`, with the same active version as before. Resend no longer lists `ahmcp.link`, and `askharder.com` is still `verified`.
+- *Rollback:* the custom domain can be attached again. The Resend domain cannot be restored: creating it again issues a new DKIM key and needs new DNS records.
+
+**Then create `aimdeeper.com`.**
+
+1. Check that the Resend account now has room for one more domain. The Free plan listed three when it was last checked (2026-10-18). Do not buy capacity: if there is no room, stop and ask the maintainer.
+2. Create `aimdeeper.com` in `eu-west-1`. In its Cloudflare zone, add exactly the records Resend returns, not proxied, and nothing at the root. For the previous domains they were the same four kinds as above.
+3. Turn off open and click tracking, and request enforced TLS.
+4. Create a sending-only key restricted to `aimdeeper.com`. Keep the `askharder.com` domain and its sending key until step 6.
+
+- *Probe (public):* `dig +short TXT resend._domainkey.aimdeeper.com` and `dig +short MX send.aimdeeper.com` match the returned values.
+- *Probe (operator, read):* the domain and every record read back `verified`, and tracking reads back off.
+- *Rollback:* delete the new domain, its DNS records and the new sending key. Nothing uses them yet.
+
+### Step 2. Google application (maintainer)
+
+The console has no public API for these changes. The operator prepares the exact values; the maintainer applies them in one visit, in this order:
+
+1. **Branding first:** add `aimdeeper.com` to the authorized domains and name the application **AimDeeper**.
+2. **Then the existing web client:** add the JavaScript origin `https://pilot-test.aimdeeper.com` and the exact redirect `https://pilot-test.aimdeeper.com/api/auth/callback/google`, with no trailing slash.
+3. **Then remove `ahmcp.link`:** first every origin and redirect on it, including those of its root domain, and then its authorized domain.
+
+Keep the `askharder.com` entries until step 6. Keep External/Testing and the scopes `openid email profile`. The production entries for `https://aimdeeper.com` belong to the production activation.
+
+- *Probe (maintainer, read):* fresh console views show the authorized domains, origins and redirects of `askharder.com` and `aimdeeper.com`, none of `ahmcp.link`, and the name AimDeeper. A downloaded JSON is not proof. Step 5 confirms the name on the real consent screen.
+- *Rollback:* remove the added origin, redirect and authorized domain, and restore the name AskHarder. The `ahmcp.link` entries do not need to come back.
+
+### Step 3. Custom domain, settings and deploy, in one change (operator)
+
+*Baseline.* From read-only calls, keep privately: the active deployment and version ID (the rollback target), its bindings, vars, and secret names and types, the custom domains, the cron trigger and the compatibility settings.
+
+*Private configuration:*
+
+- `routes` lists `pilot-test.aimdeeper.com` and `pilot-test.askharder.com`, each with `custom_domain: true`. The template names only the new host: without `pilot-test.askharder.com` in the private copy, the deploy could detach it, and it has to stay attached until the maintainer has verified the new host.
+- `vars` sets `BASE_URL` to `https://pilot-test.aimdeeper.com`, `MAIL_FROM` to `AimDeeper <noreply@aimdeeper.com>` and `LOGNORTH_RELEASE` to the full commit of the deployed source. Keep every other var of the baseline, because `vars` replaces the deployed plain-text set.
+- The secrets file holds only the replacement `RESEND_API_KEY` from step 1. It applies additively, so the other secrets stay.
+
+*Dry run.* Build from merged `main`, record the SHA-256 of `hosted/dist/worker.js`, run `wrangler deploy --dry-run` and compare its effective configuration with the baseline. The only differences allowed are the added route, those three vars (still plain text), the value of `RESEND_API_KEY` (still a secret), the module hash and the Static Assets of the same build. Anything else stops the step. Confirm also that no migration was added since the deployed source; this rename adds none.
+
+*Deploy* with the [pinned command](#standard-pinned-deployment-setup), and delete the secrets file.
+
+- *Probe (operator, read):* the new version is active with the exact module hash, both custom domains are attached, the vars read back as set, and binding and secret names and types equal the baseline.
+- *Probe (public):* `dig +short A pilot-test.aimdeeper.com` returns Cloudflare addresses, the page probe passes, and `curl -sS https://pilot-test.aimdeeper.com/.well-known/oauth-protected-resource/mcp` names `https://pilot-test.aimdeeper.com/mcp`. The smoke run waits for step 4.
+- *Rollback:* from `hosted/`, with the same private configuration as the deploy:
+
+  ```sh
+  WRANGLER_SEND_METRICS=false pnpm exec wrangler rollback "$BASELINE_VERSION_ID" --config "$TEST_WORKER_CONFIG" --message "Roll back the aimdeeper.com host switch"
+  ```
+
+  `BASELINE_VERSION_ID` is the version ID kept in the baseline. Read back `BASE_URL`, `MAIL_FROM`, `LOGNORTH_RELEASE` and the secret names against the baseline, and restore what the rollback did not. Then the page probe passes on `https://pilot-test.askharder.com/sign-in` and the maintainer signs in there with the password. The `askharder.com` Resend domain, sending key and Google entries are still in place. A Worker rollback does not detach custom domains: `pilot-test.aimdeeper.com` keeps serving pages whose forms fail the origin check. Leave it attached for the next attempt, or detach it to abandon the switch.
+
+If TLS or the GET on the new host still fails about 15 minutes after the deploy, roll back. Waiting is not safe: once `BASE_URL` changes, the old host still serves pages but every portal form there fails the origin check.
+
+### Step 4. Register both shared clients (operator)
+
+Each registration names the resource, so the earlier ones cannot reach the new host. Prepare each kind in its own new private directory, review the SQL and apply it as described below ([provisioning](hosted-mcp-authorization.md#trusted-operator-client-provisioning)):
+
+```sh
+BASE_URL=https://pilot-test.aimdeeper.com MCP_CLIENT_KIND=chatgpt MCP_CLIENT_OUTPUT_DIR=/absolute/private/new-chatgpt-directory pnpm --dir hosted client:prepare
+BASE_URL=https://pilot-test.aimdeeper.com MCP_CLIENT_KIND=hermes MCP_CLIENT_OUTPUT_DIR=/absolute/private/new-hermes-directory pnpm --dir hosted client:prepare
+```
+
+The registration IDs are fixed, so applying the same SQL twice fails. Before applying anything, on a first or a later attempt, read `aimdeeper-chatgpt` and `aimdeeper-hermes` in `oauthClient` and their links in `oauthClientResource`, and compare them with the prepared SQL. The random `id` of the `oauthResource` row does not count, and that row may exist on its own.
+
+- **Neither the client nor its link is there:** apply that client's SQL once.
+- **Both are there and match:** do not apply it again.
+- **Anything differs, or only one of the two is there:** stop.
+
+The new IDs give the rows their own keys, so nothing earlier is overwritten. Leave the old client and resource rows as they are.
+
+- *Probe (operator, read):* both clients read back with their callback, PKCE, consent and scopes, and with the resource `https://pilot-test.aimdeeper.com/mcp`.
+- *Probe (public):* the smoke run passes, including its two shared-client checks.
+- *Rollback:* delete only the new `oauthClient` and `oauthClientResource` rows. To go back to the old host, use step 3's rollback; the old rows still serve it. The new rows can stay for the next attempt.
+
+### Step 5. Verify the new host (maintainer, with operator read-back)
+
+In this order:
+
+1. Sign in with the password.
+2. Sign in with Google. The consent screen says AimDeeper.
+3. In Settings › AI apps, revoke every connection listed, before connecting anything. They are all from the old host and do not work here. The list shows only the app's name, so after connecting again the old and the new ChatGPT would look the same.
+4. Connect ChatGPT again from its guide: a new connector with `https://pilot-test.aimdeeper.com/mcp` and the client ID `aimdeeper-chatgpt`. Approve consent and make one read-only call.
+5. Connect Hermes from its guide: the new `url` and the client ID `aimdeeper-hermes`, then `hermes mcp login aimdeeper`. Approve consent and make one read-only `get_account_context` call.
+6. Ask for one password recovery. The email says AimDeeper, comes from `noreply@aimdeeper.com` and shows the logo. Complete the reset; it changes the password and ends the existing sessions.
+7. Sign in with the new password. This must pass before step 6.
+
+The revocation has a cost: it deletes the tokens and consent of the earlier connections. A rollback after that point needs ChatGPT, and any other app that was listed, connected again on the old host.
+
+- *Probe (maintainer, read):* Settings › AI apps is empty after the revocation, and lists one ChatGPT and one Hermes at the end.
+- *Probe (operator, read):* a current grant for each new client and none for the earlier ones, the email's provider event `delivered`, telemetry with the new `LOGNORTH_RELEASE` and no new errors, and a passing smoke run. Record the request, the provider's acknowledgement, the mailbox receipt and the completed sign-in as separate facts.
+- *Rollback:* step 3's rollback, and then, if the revocation was done, connect ChatGPT again on `https://pilot-test.askharder.com` with its earlier client ID. A password changed here stays changed, because the database is the same, and the sessions the reset ended stay ended.
+
+### Step 6. Remove `askharder.com` (operator; Google by the maintainer)
+
+Only after step 5 passes and the maintainer approves it.
+
+- **Cloudflare (operator):** detach the custom domain `pilot-test.askharder.com` from the Worker, and drop it from the private configuration.
+- **Resend (operator):** delete the domain `askharder.com` and its four DNS records from its zone (`resend._domainkey`, `send` MX and TXT, `rsend`). Leave unrelated records alone. Then revoke **only** the sending key restricted to `askharder.com`, as the [key rule](#host-switch-to-aimdeepercom-pending) says.
+- **Google (maintainer):** remove the origins and redirects of `askharder.com`, and then its authorized domain.
+
+Whether the registrations of `ahmcp.link` and `askharder.com` lapse is a separate decision of the maintainer.
+
+- *Probe (public):* `dig +short A pilot-test.askharder.com` is empty, and so are the Resend record names on `askharder.com`. The page probe and the smoke run on the new host still pass.
+- *Probe (operator, read):* the Worker lists only `pilot-test.aimdeeper.com`. Resend no longer lists `askharder.com` or its sending key, and still lists `aimdeeper.com`, its sending key, the management key and everything of other projects. *(Maintainer, read):* Google shows only `aimdeeper.com` entries.
+- *Rollback:* limited, which is why nothing is removed from `askharder.com` earlier. The custom domain can be attached again, but serves nothing useful while `BASE_URL` is the new origin. Deleting a Resend domain is effectively one-way, because creating it again issues a new DKIM key, and a revoked key cannot be restored.
+
+### Step 7. Record the result (maintainer, through a pull request)
+
+Turn this section into a record, clear the pending notes that link here, and add the observed results to [validation](validation.md).
+
+- *Probe:* `hosted/tests/brand.test.ts` passes with this section listed as a record, and no document still calls the switch pending.
+- *Rollback:* revert the pull request. It changes only documents and the test's list of records.
+
+### What changes for the people who use it
+
+Only the maintainer uses the service today. The switch means a new sign-in, because cookies belong to a host, and a new authorization of every AI app, because the issuer, the resource, the grant claim and the client IDs change. Invitation and password-reset links sent before the switch can no longer be completed from step 3, because their forms fail the origin check on the old host; ask for new ones. Links on `askharder.com` stop resolving in step 6, and those on `ahmcp.link` in step 1. The stored data stays: the same databases and account namespace keep the accounts, sign-in methods, roles, the earlier session, grant, consent and client rows, and the encrypted AimHarder connection.
 
 ## Complex prescription code-only rollout (2026-10-21)
 
@@ -96,7 +248,7 @@ Future upgrades must preserve the independent authority/history, keys, exact app
 | --- | --- |
 | Worker | `aimharder-mcp-pilot-test` |
 | Database | `aimharder-mcp-pilot-test-auth`, bound as `AUTH_DB` |
-| HTTPS origin | `https://pilot-test.askharder.com` (switch pending, see [above](#host-switch-to-askhardercom-pending)) |
+| HTTPS origin | `https://pilot-test.aimdeeper.com` (switch pending, see [above](#host-switch-to-aimdeepercom-pending)) |
 | Entry | The production `hosted/dist/worker.js`, never a fixture entry |
 | Runtime | Compatibility date `2026-10-12`, `nodejs_compat` |
 | Secret | Fresh `AUTH_SECRET`, injected securely by the operator; never a repository value |
@@ -194,7 +346,7 @@ Fresh post-deployment provider/D1 read-back confirmed the same seven binding nam
 
 ## Configured Resend deployment stage
 
-Retired host note (2026-11-25): this dated record names the retired host `ahmcp.link`, kept as it was observed. The service moves to `askharder.com` in [#142](https://github.com/rudeayelo/aimharder-mcp/issues/142), with no redirect.
+Retired host note (2026-11-25): this dated record names the retired host `ahmcp.link`, kept as it was observed. The service moves to `askharder.com` in [#142](https://github.com/rudeayelo/aimharder-mcp/issues/142), with no redirect. Superseded, 2026-12-27: that switch was deployed, and the product is now AimDeeper on `aimdeeper.com` ([decision](adr/2026-12-27-product-name-aimdeeper.md)).
 
 The operator subsequently configured the owner-supplied existing Resend service without changing Workers Free, purchasing capacity or expanding permissions. The `ahmcp.link` sending domain was created in `eu-west-1`. Exactly four provider-returned DNS records were added and matched public DNS: DKIM TXT at `resend._domainkey`, MX and TXT at `send`, and CNAME at `rsend`. The domain and every record were subsequently read back as verified. Open/click tracking read back as disabled. An enforced-TLS update returned success; domain reads omit that setting, so persistent read-back is not established. Root receiving MX and unrelated DNS were preserved.
 

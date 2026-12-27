@@ -7,7 +7,7 @@ import { AimHarderError } from '../../src/errors.js';
 export class ClientAccessInactive extends AimHarderError {
   constructor() { super('ACCESS_RESTRICTED'); }
 }
-export const grantClaim = 'https://askharder.com/mcp-grant';
+export const grantClaim = 'https://aimdeeper.com/mcp-grant';
 interface Grant { id: string; userId: string; clientId: string; revocationGeneration: number; }
 function invalidGrant(): never {
   throw new APIError('BAD_REQUEST', { error: 'invalid_grant', error_description: 'Authorization is unavailable. Authorize this client again.' });
