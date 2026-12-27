@@ -1924,6 +1924,6 @@ Verified locally:
 - **Telemetry label.** `hosted/src/telemetry.ts` accepts `production` and only copies the label into each event. Nothing in the repository filters by the earlier `pilot-test`.
 - **Pinned Wrangler 4.151.1.** `wrangler deploy --dry-run` accepts the template with `https://aimdeeper.com`. Its source shows that, outside an interactive terminal, a deploy replaces a conflicting DNS record or custom domain without asking, so the runbook checks the root first.
 - **Public DNS, read-only.** The `aimdeeper.com` root has no address, `CNAME`, mail or text record. The first host and the four mail records of its domain no longer resolve.
-- Root `pnpm typecheck`, `pnpm test` (21 files, 582 tests), `pnpm build` and `pnpm test:package` passed. Hosted `pnpm typecheck` and `pnpm build` passed. @@HOSTED@@
+- Root `pnpm typecheck`, `pnpm test` (21 files, 582 tests), `pnpm build` and `pnpm test:package` passed. Hosted `pnpm typecheck` and `pnpm build` passed. The hosted suite, inside its own network namespace, passed 37 files: 358 tests, and 6 skipped opt-in screenshot tests.
 
 Not verified here: a custom domain on the real root, its coexistence with a root `MX`, Google, Resend, ChatGPT and Hermes on the new host, and any view saved in LogNorth.

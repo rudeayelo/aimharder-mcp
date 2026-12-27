@@ -98,6 +98,8 @@ Keep the `askharder.com` entries until step 6. Keep External/Testing and the sco
 
 *Dry run.* Build from merged `main`, record the SHA-256 of `hosted/dist/worker.js`, run `wrangler deploy --dry-run` and compare its effective configuration with the baseline. The only differences allowed are the added route, those four vars (still plain text), the value of `RESEND_API_KEY` (still a secret), the module hash and the Static Assets of the same build. Anything else stops the step. Confirm also that no migration was added since the deployed source; the rename and the move add none.
 
+*Notice (maintainer).* Before the deploy, tell every other active user that the service is moving: from the deploy their connected apps stop working and forms on the old host fail, until they are told to reconnect.
+
 *Deploy* with the [pinned command](#standard-pinned-deployment-setup), and delete the secrets file.
 
 - *Probe (operator, read):* the new version is active with the exact module hash, both custom domains are attached, the vars read back as set, and binding and secret names and types equal the baseline.
@@ -148,12 +150,12 @@ In this order:
 The revocation has a cost: it deletes the tokens and consent of the earlier connections. A rollback after that point needs ChatGPT, and any other app that was listed, connected again on the old host.
 
 - *Probe (maintainer, read):* Settings › AI apps is empty after the revocation, and lists one ChatGPT and one Hermes at the end.
-- *Probe (operator, read):* for the maintainer's account, a current grant for each new client and none for the earlier ones (the other active user keeps earlier grants until they revoke them), the email's provider event `delivered`, telemetry with the new `LOGNORTH_RELEASE`, the environment `production` and no new errors, and a passing smoke run. Record the request, the provider's acknowledgement, the mailbox receipt and the completed sign-in as separate facts.
+- *Probe (operator, read):* for the maintainer's account, a current grant for each new client and none for the earlier ones (other active users keep earlier grants until they revoke them), the email's provider event `delivered`, telemetry with the new `LOGNORTH_RELEASE`, the environment `production` and no new errors, and a passing smoke run. Record the request, the provider's acknowledgement, the mailbox receipt and the completed sign-in as separate facts.
 - *Rollback:* step 3's rollback, and then, if the revocation was done, connect ChatGPT again on `https://pilot-test.askharder.com` with its earlier client ID. A password changed here stays changed, because the database is the same, and the sessions the reset ended stay ended.
 
 ### Step 6. Remove `askharder.com` (operator; Google by the maintainer)
 
-Only after step 5 passes and the maintainer approves it.
+Only after step 5 passes, the maintainer has sent the other active users the new address with the instructions [below](#what-changes-for-the-people-who-use-it), and the maintainer approves it.
 
 - **Cloudflare (operator):** detach the custom domain `pilot-test.askharder.com` from the Worker, and drop it from the private configuration.
 - **Resend (operator):** delete the domain `askharder.com` and its four DNS records from its zone (`resend._domainkey`, `send` MX and TXT, `rsend`). Leave unrelated records alone. Then revoke **only** the sending key restricted to `askharder.com`, as the [key rule](#host-switch-to-aimdeepercom-pending) says.
@@ -174,7 +176,7 @@ Turn this section into a record, clear the pending notes that link here, and add
 
 ### What changes for the people who use it
 
-The database has one active administrator, one active user and one suspended user. For both active people the switch means a new sign-in, because cookies belong to a host, and a new authorization of every AI app, because the issuer, the resource, the grant claim and the client IDs change. From step 3 their connected apps stop working. The maintainer tells the active user when step 5 passes: they sign in on `https://aimdeeper.com`, revoke the apps listed in Settings › AI apps and connect them again from the guide. The suspended account stays suspended. The final launch changes nothing for any of them, because the host does not change again. Invitation and password-reset links sent before the switch can no longer be completed from step 3, because their forms fail the origin check on the old host; ask for new ones. Links on `askharder.com` stop resolving in step 6; those on `ahmcp.link` already do not. The stored data stays: the same databases and account namespace keep the accounts, sign-in methods, roles, the earlier session, grant, consent and client rows, and the encrypted AimHarder connection.
+The maintainer is not the only active user. For every active person the switch means a new sign-in, because cookies belong to a host, and a new authorization of every AI app, because the issuer, the resource, the grant claim and the client IDs change. Connected apps stop working in step 3. When step 5 passes, the maintainer tells the other active users to sign in on `https://aimdeeper.com`, revoke the apps listed in Settings › AI apps and connect them again from the guide. Suspended accounts stay suspended. The final launch changes nothing for any of them, because the host does not change again. Invitation and password-reset links sent before the switch can no longer be completed from step 3, because their forms fail the origin check on the old host; ask for new ones. Links on `askharder.com` stop resolving in step 6; those on `ahmcp.link` already do not. The stored data stays: the same databases and account namespace keep the accounts, sign-in methods, roles, the earlier session, grant, consent and client rows, and the encrypted AimHarder connection.
 
 ## Complex prescription code-only rollout (2026-10-21)
 

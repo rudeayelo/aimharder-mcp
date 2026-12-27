@@ -4,7 +4,7 @@ Status: accepted on 2026-12-27 by the maintainer (Zirkular AIMH-11). Supersedes 
 
 ## Context
 
-AskHarder was chosen as a provisional name. The service had to be on its final domain before anybody is invited, because a later domain change makes every participant reconnect their AI apps. So the maintainer settled the name before that work, after consulting the people he plans to invite. The options were AimDeeper, AimSmarts, AimSavvy and keeping AskHarder.
+AskHarder was chosen as a provisional name. Production is set up directly on the final domain, and a later domain change makes every participant reconnect their AI apps, so the maintainer settled the name before that work, after consulting the people he plans to invite. The options were AimDeeper, AimSmarts, AimSavvy and keeping AskHarder. (Later the same day the separate production was dropped; see the status.)
 
 ## Decision
 
