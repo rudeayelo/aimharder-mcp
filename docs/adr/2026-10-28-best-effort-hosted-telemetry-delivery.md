@@ -95,7 +95,7 @@ Status: accepted and executed after the owner explicitly requested repeating the
 
 ## Owner-authorized sustained test activation (2026-10-30)
 
-Status: accepted and executed after the owner explicitly confirmed leaving telemetry enabled for ordinary use in the existing isolated test environment, following completion of bounded native validation.
+Status: accepted and executed after the owner explicitly confirmed leaving telemetry enabled for ordinary use in the existing isolated test environment, following completion of bounded native validation. Superseded in part, 2026-12-27: that Worker becomes the [one hosted environment, on the final domain](2026-12-27-one-hosted-environment-on-the-final-domain.md), and its label changes from `pilot-test` to `production` in the [host switch](../hosted-test-environment.md#host-switch-to-aimdeepercom-pending). Telemetry stays enabled there.
 
 Decision: enable the already-reviewed exporter on `aimharder-mcp-pilot-test`, using the existing destination/protected app-ingestion key and the nonpersonal environment label `pilot-test`. Preserve the reviewed module, actual source release label, other bindings/secrets, resources, cron and disabled persistent platform logging. Leave it enabled until an operator disables it; no automatic shutdown or recurring monitoring is scheduled.
 

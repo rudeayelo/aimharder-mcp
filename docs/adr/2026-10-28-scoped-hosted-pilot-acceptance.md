@@ -2,6 +2,8 @@
 
 Status: accepted by the owner on 2026-10-28 for the closeout scope of [#84](https://github.com/rudeayelo/aimharder-mcp/issues/84) and [#69](https://github.com/rudeayelo/aimharder-mcp/issues/69); whole-branch review passed at `5983bdfa0ad31a6f9efc91ae2b5517ca666c2092`; tracker closure is recorded separately at integration closeout.
 
+Superseded in part, 2026-12-27: «The service remains an isolated invited test environment» below no longer describes the environment, which becomes the [one hosted environment, on the final domain](2026-12-27-one-hosted-environment-on-the-final-domain.md). The acceptance limits stand, and that move authorizes no launch or invitation either.
+
 ## Context
 
 The [invited-pilot decision](2026-10-15-invited-hosted-mcp-pilot.md) and [runtime candidate](2026-10-16-proposed-cloudflare-hosted-runtime.md) originally kept full acceptance open for actual client, lifecycle, provider and cost evidence. The [ledger](../hosted-pilot-acceptance.md) now records extensive bounded observations and retains earlier failed attempts and unobserved stages. The owner deferred cost/capacity validation, has only one AimHarder account available, explicitly excluded live different-upstream replacement, and instructed closure of both issues after validating real activity publication/deletion.

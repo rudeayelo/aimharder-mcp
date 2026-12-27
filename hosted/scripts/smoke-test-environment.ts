@@ -2,12 +2,12 @@
 import { aiAppClients, clientScopes } from '../src/ai-app-clients.ts';
 
 let target: URL;
-try { target = new URL(process.env.HOSTED_SMOKE_BASE_URL ?? 'https://pilot-test.aimdeeper.com'); }
+try { target = new URL(process.env.HOSTED_SMOKE_BASE_URL ?? 'https://aimdeeper.com'); }
 catch { throw new Error('Smoke target must be a valid origin.'); }
 const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(target.hostname);
 if (target.username || target.password || target.pathname !== '/' || target.search || target.hash ||
-    (target.origin !== 'https://pilot-test.aimdeeper.com' && !(loopback && target.protocol === 'http:')))
-  throw new Error('Smoke target must be the isolated test HTTPS origin or a local HTTP loopback origin.');
+    (target.origin !== 'https://aimdeeper.com' && !(loopback && target.protocol === 'http:')))
+  throw new Error('Smoke target must be the hosted HTTPS origin or a local HTTP loopback origin.');
 
 const results: { check: string; status: number; result: 'passed' | 'skipped' }[] = [];
 const mailStage = process.env.HOSTED_SMOKE_MAIL_STAGE ?? 'disabled';
@@ -92,4 +92,4 @@ await check('/portal/recovery', 403, 'Your request was not completed.', {
   method: 'POST', headers: { origin: 'https://untrusted.example.invalid', 'content-type': 'application/x-www-form-urlencoded' },
   body: 'email=smoke%40example.invalid',
 });
-console.info(JSON.stringify({ target: loopback ? 'local-loopback' : 'isolated-test', mailStage, checks: results }));
+console.info(JSON.stringify({ target: loopback ? 'local-loopback' : 'hosted-service', mailStage, checks: results }));

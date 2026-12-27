@@ -1,5 +1,7 @@
 # Sustained telemetry activation on the isolated test Worker
 
+Note, 2026-12-27: this is the record of 2026-10-30. The same Worker is now the [one hosted environment](adr/2026-12-27-one-hosted-environment-on-the-final-domain.md), and its [host switch](hosted-test-environment.md#host-switch-to-aimdeepercom-pending) sets `LOGNORTH_ENVIRONMENT=production`.
+
 ## Authorization and scope (2026-10-30)
 
 After bounded native validation completed, the owner explicitly confirmed leaving telemetry enabled for ordinary use on the existing isolated test Worker. The [delivery decision](adr/2026-10-28-best-effort-hosted-telemetry-delivery.md#owner-authorized-sustained-test-activation-2026-10-30) records this operational amendment. This is not production launch, main-branch integration or acceptance of sustainable monthly cost/capacity.

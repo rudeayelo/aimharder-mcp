@@ -1,10 +1,10 @@
 # ADR: the product name is AimDeeper
 
-Status: accepted on 2026-12-27 by the maintainer (Zirkular AIMH-11). Supersedes the product name, domain and support address in [the provisional name and domain decision](2026-11-24-provisional-product-name-and-domain.md). The repository and the design file use the name; the deployed test environment does not yet (see [Where it applies](#where-it-applies)).
+Status: accepted on 2026-12-27 by the maintainer (Zirkular AIMH-11). Supersedes the product name, domain and support address in [the provisional name and domain decision](2026-11-24-provisional-product-name-and-domain.md). The repository and the design file use the name; the deployed service does not yet (see [Where it applies](#where-it-applies)). Amended the same day: [one hosted environment, on the final domain](2026-12-27-one-hosted-environment-on-the-final-domain.md) replaces the separate production environment this record assumed.
 
 ## Context
 
-AskHarder was chosen as a provisional name. Production is set up directly on the final domain, and a later domain change makes every participant reconnect their AI apps, so the maintainer settled the name before that work, after consulting the people he plans to invite. The options were AimDeeper, AimSmarts, AimSavvy and keeping AskHarder.
+AskHarder was chosen as a provisional name. Production is set up directly on the final domain, and a later domain change makes every participant reconnect their AI apps, so the maintainer settled the name before that work, after consulting the people he plans to invite. The options were AimDeeper, AimSmarts, AimSavvy and keeping AskHarder. (Later the same day the separate production was dropped; see the status.)
 
 ## Decision
 
@@ -21,21 +21,21 @@ A United States IT consultancy trades as Aimdeep (`aimdeep.com`), one letter awa
 
 ## Consequences
 
-- Production, its OAuth client registrations, the sending domain and the support mailbox are set up on `aimdeeper.com`.
-- The rename covers the brand module, the design file and logo wordmark, the email logo images, the Google OAuth application name, the Resend sending domain and the test environment host. The issuer, MCP resource identifier and grant claim change with the host, so existing connections must be authorized again. The two shared client IDs change in the same switch. That was decided by the project manager while delivering the rename, not by the maintainer, who can still reverse it before the switch; it is a [one-time exception](2026-12-25-one-shared-client-per-ai-app.md#amendment-the-ids-change-once-with-the-aimdeeper-host-switch-2026-12-27).
+- The hosted environment, its OAuth client registrations, the sending domain and the support mailbox are set up on `aimdeeper.com`.
+- The rename covers the brand module, the design file and logo wordmark, the email logo images, the Google OAuth application name, the Resend sending domain and the host. The issuer, MCP resource identifier and grant claim change with the host, so existing connections must be authorized again. The two shared client IDs change in the same switch. That was decided by the project manager while delivering the rename, not by the maintainer, who can still reverse it before the switch; it is a [one-time exception](2026-12-25-one-shared-client-per-ai-app.md#amendment-the-ids-change-once-with-the-aimdeeper-host-switch-2026-12-27).
 
 ## Where it applies
 
 In the repository and the design file:
 
 - `hosted/src/brand.ts` holds the name, slug `aimdeeper`, wordmark, domain and support address. The pages, emails, consent, guides and MCP server description read them from there. The four email logo images are exported from Figma with the new wordmark.
-- The grant claim is `https://aimdeeper.com/mcp-grant`, the shared clients are `aimdeeper-chatgpt` and `aimdeeper-hermes`, and the Worker template and the smoke script name `https://pilot-test.aimdeeper.com`.
+- The grant claim is `https://aimdeeper.com/mcp-grant`, the shared clients are `aimdeeper-chatgpt` and `aimdeeper-hermes`, and the Worker template and the smoke script name `https://aimdeeper.com`.
 - The Brand variables in Figma, and the texts in its current pages, use the new name. The brand colors, typeface and symbol are unchanged.
 - `hosted/tests/brand.test.ts` treats the previous name and domain as retired. It fails if either appears outside its explicit list of historical records. The list also holds the pending host switch, whose steps have to name the old hosts, until that section becomes a record.
 
 Pending, with the operator and the maintainer:
 
-- The deployed test environment still shows the previous name, on its previous host, until the [host switch](../hosted-test-environment.md#host-switch-to-aimdeepercom-pending): retirement of the first host, sending domain, Google application, custom domain, deployment, client registrations and removal of the previous host.
-- Production on `aimdeeper.com` and the support mailbox ([#116](https://github.com/rudeayelo/aimharder-mcp/issues/116)).
+- The deployed service still shows the previous name, on its previous host, until the [host switch](../hosted-test-environment.md#host-switch-to-aimdeepercom-pending): sending domain, Google application, custom domain, deployment, client registrations and removal of the previous host.
+- The support mailbox ([#116](https://github.com/rudeayelo/aimharder-mcp/issues/116)).
 
 `aimharder-mcp` also stays as the name of the Worker (`aimharder-mcp-pilot-test`) and its databases, because they identify stored data and are never shown to users.

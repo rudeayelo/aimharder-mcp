@@ -2,7 +2,7 @@
 
 Ticket [#73](https://github.com/rudeayelo/aimharder-mcp/issues/73) implements the public HTTP authorization boundary and participant client controls. The maintained Better Auth 1.7.10 provider owns discovery, signed authorization continuation, consent validation, PKCE, token exchange and refresh. MCP SDK v2 2.3.1 owns the stateless HTTP transport. The [authorization decision](adr/2026-10-18-hosted-mcp-client-authorization.md) records client provisioning and current-grant enforcement.
 
-The canonical production endpoint is `https://aimdeeper.com/mcp`, once that origin is independently activated and verified. The isolated environment uses `https://pilot-test.aimdeeper.com/mcp`; that [host switch](hosted-test-environment.md#host-switch-to-aimdeepercom-pending) is pending operator steps, and clients registered against an earlier host must be registered again with the commands below. Client registration, issuer, callbacks and resource identifiers belong to exactly one environment; never mix them. Local harness success does not establish production routing or actual ChatGPT/Hermes compatibility. The [test environment](hosted-test-environment.md) records what is deployed separately.
+The endpoint is `https://aimdeeper.com/mcp`, in the [one hosted environment](adr/2026-12-27-one-hosted-environment-on-the-final-domain.md). The [host switch](hosted-test-environment.md#host-switch-to-aimdeepercom-pending) to it is pending operator steps, and clients registered against an earlier host must be registered again with the commands below. Client registration, issuer, callbacks and resource identifiers belong to exactly one environment; never mix them. Local harness success does not establish production routing or actual ChatGPT/Hermes compatibility. The [environment runbook](hosted-test-environment.md) records what is deployed separately.
 
 Current implementation status (2026-10-21): tickets #70–#83 now supply all 18 tools, encrypted connection custody, confirmed actions, role policy and lifecycle/restoration enforcement. Reviewed executable source ee424ca adds bounded preparation residency to the calendar/offline-refresh corrections and has [qualified code-only activation](hosted-test-environment.md#bounded-residency-code-only-activation-2026-10-21), with current issuer/resource/S256 and no DCR/CIMD read back. Historical #73-only results below remain evidence for that slice. Both distinct public registrations have exact policy/callback/resource read-back. Actual ChatGPT and installed Hermes OAuth, 18-tool discovery and authenticated account context now pass independently; remaining query/refresh/revocation/action/lifecycle/cost journeys remain in the [whole-pilot ledger](hosted-pilot-acceptance.md). Discovery and account context do not complete client acceptance. The separate native Codex Apps calendar error was reproduced, corrected and verified through actual installed-Hermes October/September reads. The first ChatGPT default-expiry refresh failed before the deployed offline-access correction; fresh Hermes and ChatGPT authorizations subsequently established separate offline-family/current-grant evidence. Hermes passes its actual one-hour default-policy trial. The later [ChatGPT trial](#actual-chatgpt-default-policy-rotation-with-unobserved-context-success-2026-10-20) observes same-grant provider rotation, but the browser response fails to load and semantic context success remains unobserved; combined ChatGPT renewal acceptance stays open.
 
@@ -276,7 +276,7 @@ Use a pre-registered **public** PKCE client with no client secret. Current [Open
 Each environment has **one shared client per AI app** ([decision](adr/2026-12-25-one-shared-client-per-ai-app.md), [#185](https://github.com/rudeayelo/aimharder-mcp/issues/185)): `aimdeeper-chatgpt` with ChatGPT's stable callback `https://chatgpt.com/connector_platform_oauth_redirect`, and `aimdeeper-hermes` with `http://127.0.0.1:8765/callback`. The IDs and callbacks are fixed in `hosted/src/ai-app-clients.ts`, and the portal's guides show the same IDs, so nobody asks the operator for one. Register each once per environment, in a new private directory outside the checkout:
 
 ```sh
-BASE_URL=https://pilot-test.aimdeeper.com \
+BASE_URL=https://aimdeeper.com \
 MCP_CLIENT_KIND=hermes \
 MCP_CLIENT_OUTPUT_DIR=/absolute/private/new-client-directory \
 pnpm --dir hosted client:prepare
@@ -290,7 +290,7 @@ ChatGPT uses its stable callback only because this authorization server identifi
 
 Registrations made earlier with an opaque `aimharder-<kind>-<uuid>` ID or a per-connector `https://chatgpt.com/connector/oauth/{callback_id}` callback keep working until the operator disables them with `UPDATE oauthClient SET disabled=1 WHERE clientId=?`. While that flag is set, every access token and refresh of the client is refused, but its grants are not ended: clearing the flag makes them usable again. To end a person's grants, they revoke the app in Settings. The people who used them connect again with the shared ID from the guide.
 
-Apply all committed migrations in filename order on a fresh database. For the already initialized isolated D1, follow its explicit migration-adoption/read-back procedure; do not replay initial migrations. `0004-mcp-grants.sql` adds only the grant ledger/generations and is separate from the maintained auth schema. Existing client registrations from the older feasibility slice allow only `mcp:read` and must be reprovisioned with the reviewed setup above. Older tokens lack the new scope/ledger claim and require fresh authorization. Portal identities, passwords, invitations and verification are preserved.
+Apply all committed migrations in filename order on a fresh database. For the already initialized D1 of the hosted environment, follow its explicit migration-adoption/read-back procedure; do not replay initial migrations. `0004-mcp-grants.sql` adds only the grant ledger/generations and is separate from the maintained auth schema. Existing client registrations from the older feasibility slice allow only `mcp:read` and must be reprovisioned with the reviewed setup above. Older tokens lack the new scope/ledger claim and require fresh authorization. Portal identities, passwords, invitations and verification are preserved.
 
 ## ChatGPT connection
 
@@ -308,7 +308,7 @@ Use a current Hermes release with the documented OAuth/pre-registered-client sup
 ```yaml
 mcp_servers:
   aimdeeper:
-    url: "https://pilot-test.aimdeeper.com/mcp"
+    url: "https://aimdeeper.com/mcp"
     auth: oauth
     oauth:
       client_id: "aimdeeper-hermes"

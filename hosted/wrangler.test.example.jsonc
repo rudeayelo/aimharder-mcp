@@ -1,6 +1,8 @@
 {
   // Copy outside the checkout. Resolve the operational IDs there, and make
   // main/assets.directory/migrations_dir absolute before using the external config file.
+  // This is the one hosted environment, on the final domain. The Worker and its database keep
+  // their first names (pilot-test) because they identify stored data; nobody sees them.
   "name": "aimharder-mcp-pilot-test",
   "account_id": "REPLACE_WITH_ACCOUNT_ID",
   "main": "./dist/worker.js",
@@ -16,8 +18,8 @@
   "send_metrics": false,
   "triggers": { "crons": ["*/5 * * * *"] },
   "observability": { "enabled": false },
-  "routes": [{ "pattern": "pilot-test.aimdeeper.com", "custom_domain": true }],
-  "vars": { "LOGNORTH_ENABLED": "false", "BASE_URL": "https://pilot-test.aimdeeper.com", "RECOVERY_AUTHORITY_ID": "REPLACE_WITH_PINNED_AUTHORITY_ID" },
+  "routes": [{ "pattern": "aimdeeper.com", "custom_domain": true }],
+  "vars": { "LOGNORTH_ENABLED": "false", "BASE_URL": "https://aimdeeper.com", "RECOVERY_AUTHORITY_ID": "REPLACE_WITH_PINNED_AUTHORITY_ID" },
   "d1_databases": [
     {
       "binding": "AUTH_DB",
