@@ -2,6 +2,22 @@
 
 Retired host note (2026-11-25): `ahmcp.link` in entries dated before this note is the retired host, kept as it was observed or decided at the time. The service moves to `askharder.com`, with the isolated test environment at `pilot-test.askharder.com`, in [#142](https://github.com/rudeayelo/aimharder-mcp/issues/142). There is no redirect, and the old hosts are removed once the switch is verified. Superseded, 2026-12-27: that switch was deployed, and the product is now AimDeeper on `aimdeeper.com` ([decision](adr/2026-12-27-product-name-aimdeeper.md)).
 
+## Privacy page and form addresses opened directly (AIMH-26, 2026-12-29)
+
+Checked locally with synthetic accounts. No production or AimHarder request was made, and nothing was deployed.
+
+### Local evidence
+
+- Every address a portal form posts to, opened with GET, leads to the page the form lives on, signed in or not (`hosted/tests/portal-ui.test.ts`). The test failed on the code before the change: `/portal/sign-in` answered an empty 404. The `/api/portal/…` addresses still answer 405.
+- Privacy opens signed out and signed in, in English and Spanish, from the footer; its Back returns to the page the reader came from, each entry of its contents has its section, and it loads no script.
+- In Chromium, Privacy passes the text contrast check in Light and Dark and the 200% text check at 320 px. The rendered Spanish page was compared by script with the maintainer's text: every line is present as written.
+- Root `pnpm typecheck`, `pnpm test` (582 tests), `pnpm build` and `pnpm test:package` passed. Hosted `pnpm typecheck`, `pnpm build` and the whole suite (343 passed, 5 skipped) passed; the suite ran as five parallel shards.
+
+### Not verified here
+
+- The controller's name and the publication date are placeholders, and the maintainer has not approved the text yet. The page must not be published before both.
+- The legal bases, the transfer safeguards of Cloudflare and Resend, and the 90-day retention of the technical logs are statements the code cannot prove.
+
 ## AI apps register themselves (part of #151, 2026-12-28)
 
 [Part of #151](https://github.com/rudeayelo/aimharder-mcp/issues/151), implementing [AI apps register themselves](adr/2026-12-28-ai-apps-register-themselves.md). Everything here was checked locally, with a synthetic AimHarder, a synthetic participant and the real Worker, Better Auth, D1, workerd and MCP SDK. No production or AimHarder request was made for it. It was deployed later that day ([record](hosted-test-environment.md#result-of-the-self-registered-apps-rollout-2026-12-28)); the real apps are still untested.

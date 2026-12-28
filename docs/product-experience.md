@@ -4,7 +4,7 @@ The decision record for the AimDeeper user experience: the approved design of th
 
 - Design source: the Figma file [«AIHarder»](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder), per the [Figma decision](adr/2026-11-24-figma-design-source-of-truth.md). Its pages and the round rule: [design/README.md](../design/README.md).
 - Map: [#103 — Deliver the remote MCP UX/UI and GitHub documentation](https://github.com/rudeayelo/aimharder-mcp/issues/103). Each implementation ticket links the frames it builds and wins over this record on behavior.
-- Landing: [#95](https://github.com/rudeayelo/aimharder-mcp/issues/95) stays open for it; the landing and Privacy design is [#139](https://github.com/rudeayelo/aimharder-mcp/issues/139).
+- Landing: [#95](https://github.com/rudeayelo/aimharder-mcp/issues/95) stays open for it; its design is [#139](https://github.com/rudeayelo/aimharder-mcp/issues/139).
 - Name and domain: [the product name is AimDeeper](adr/2026-12-27-product-name-aimdeeper.md).
 
 Nothing here is implemented or deployed by being written down. The [implementation baseline](#implementation-baseline) says what runs today.
@@ -66,7 +66,7 @@ A screen, email or document that types the name, domain, support address or a br
 | AimHarder password recovery | AimHarder's own page, linked from the form | Today | #203 |
 | FAQ page | Set by #170 | Target | #170 |
 | Something went wrong | Any page on failure | Target | #170 |
-| Privacy | Set by #139 | Target, not designed yet; not linked until it exists | #139 |
+| Privacy | `/privacy`, linked from the footer of every page | Today | AIMH-26 |
 
 ### Participant (signed in)
 
@@ -158,7 +158,7 @@ Content constraints:
 - Credential handling copy says the service stores AimHarder credentials encrypted and can decrypt them to authenticate; never claim zero storage or end-to-end encryption, and credentials never enter the AI conversation.
 - App marks show ecosystem relevance, not verified partnership or full compatibility.
 - Confirmation preferences are explained in settings, not in the landing pitch; the landing promises neither universal confirmation nor universal one-step execution.
-- Privacy is a separate page with a readable document column and anchored contents. Its iteration-1 copy was a draft grounded in the custody, authorization and deletion ADRs; it is not a published policy, and legal controller and retention details are still to be written.
+- Privacy is a separate page with a readable document column and anchored contents, open to anyone at `/privacy` in both languages. The Spanish text is the maintainer's and the English one says the same; both are in [`hosted/src/messages/privacy.ts`](../hosted/src/messages/privacy.ts). A change to what the service stores, for how long or who receives it updates that text and its date in the same delivery. The controller's name and the publication date are two constants at the top of that file, and the page is not published while either is a placeholder.
 
 ### 3D Kettle
 
@@ -231,7 +231,8 @@ Each area maps to its Figma page and the ticket that implements it. Frame links 
 | Account deletion (F8–F10) | Portal · Round 10 (Lifecycle and errors) | [#172](https://github.com/rudeayelo/aimharder-mcp/issues/172) |
 | Administration: way in, index, invitations, participants, permissions, no access | Administration · Round 8 | [#114](https://github.com/rudeayelo/aimharder-mcp/issues/114) |
 | Settings index, desktop tabs, celebration (D15) | Portal · Round 6 and 7 (D); Portal · Round 3 · Settings | [#112](https://github.com/rudeayelo/aimharder-mcp/issues/112) |
-| Landing and Privacy | Not designed yet | [#139](https://github.com/rudeayelo/aimharder-mcp/issues/139), then [#106](https://github.com/rudeayelo/aimharder-mcp/issues/106) |
+| Privacy | [Privacy · Round 12](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=400-5) | AIMH-26 |
+| Landing | Not designed yet | [#139](https://github.com/rudeayelo/aimharder-mcp/issues/139), then [#106](https://github.com/rudeayelo/aimharder-mcp/issues/106) |
 
 Work without screens of its own: the Madrid policy ([#108](https://github.com/rudeayelo/aimharder-mcp/issues/108)), service-authored MCP wording ([#115](https://github.com/rudeayelo/aimharder-mcp/issues/115)), support activation ([#116](https://github.com/rudeayelo/aimharder-mcp/issues/116)) and integrated acceptance ([#117](https://github.com/rudeayelo/aimharder-mcp/issues/117)). Other clients ([#111](https://github.com/rudeayelo/aimharder-mcp/issues/111)) is not offered in the pilot and waits for [#151](https://github.com/rudeayelo/aimharder-mcp/issues/151).
 
@@ -263,6 +264,6 @@ Use the terms in [CONTEXT.md](../CONTEXT.md), especially portal account, AimHard
 
 - The landing's Kettle surface defaults, including the footer's `double-blink` and whether the landing uses `curiosity`, `look-around` or `rock` ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)).
 - Final landing copy, including the hero headline and supporting line, and which apps the **Works with** row shows while the pilot offers ChatGPT and Hermes only ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)).
-- Privacy policy content beyond the design draft.
+- The controller's name and the publication date on the Privacy page, and the maintainer's approval of its text.
 - Before a commercial version, regenerating the Kettle body with an Apache-2.0 autoencoder; the free pilot can publish it as it is (see the [asset notes](../design/assets/kettle/README.md#licenses)).
 - Support inbox activation, coordinated with the maintainer ([#116](https://github.com/rudeayelo/aimharder-mcp/issues/116)).

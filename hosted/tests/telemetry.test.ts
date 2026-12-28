@@ -96,7 +96,7 @@ test('network and acknowledgement-body deadlines do not delay the response and c
 });
 test('hostile paths use static templates, and a closed recovery gate is a technical failure',async()=>{
   for(const [path,template] of [['/api/portal/connections/SECRET/revoke?token=SECRET','/api/portal/connections/:id/revoke'],['/portal/participants/SECRET/suspend','/portal/participants/:id/suspend'],['/SECRET?token=SECRET','unmatched']]){
-    await worker.dispatchFetch('http://localhost:8787'+path,{headers:{authorization:'Bearer SECRET',cookie:'SECRET'}});await settle();
+    await worker.dispatchFetch('http://localhost:8787'+path,{redirect:'manual',headers:{authorization:'Bearer SECRET',cookie:'SECRET'}});await settle();
     const event=batches.at(-1)!.events[0]!;expect(event.context.path).toBe(template);expect(JSON.stringify(event)).not.toContain('SECRET');
   }
   const recovery=await worker.getD1Database('RECOVERY_DB');await recovery.exec("UPDATE recovery_head SET gate='closed'");
