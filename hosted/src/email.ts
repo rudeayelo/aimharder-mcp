@@ -1,7 +1,6 @@
 /**
- * The invitation, verification and recovery emails (Figma «Emails · Round 9»):
- * subject, preheader, HTML and plain text in English or Spanish, one layout
- * for the three.
+ * The invitation email (Figma «Emails · Round 9», its sign-in line from Round
+ * 11): subject, preheader, HTML and plain text in English or Spanish.
  *
  * Email clients run no script, load no web font reliably and drop most CSS, so
  * the HTML is tables with inline styles (no flexbox, no remote font, no CSS
@@ -23,7 +22,6 @@ import type { Locale } from './ui/i18n.js';
 import { assets } from './ui/shell.js';
 import { figmaTokens, resolveToken, type Mode } from './ui/tokens.js';
 
-export type EmailKind = 'invitation' | 'verification' | 'recovery';
 export type RenderedEmail = { subject: string; html: string; text: string };
 
 const roles = {
@@ -72,26 +70,24 @@ function styles(dark: Record<Role, string>): string {
 }
 
 /**
- * Renders one email. `url` is the button's link exactly as it is sent;
- * `shownUrl` (default `url`) is the link shown whole in the fallback and the
- * plain text, breaking anywhere so a long token wraps inside the email's width.
+ * Renders the email. `url` is the link exactly as it is sent, on the button and
+ * shown whole in the fallback and the plain text, where it breaks anywhere so a
+ * long token wraps inside the email's width.
  */
-export function renderEmail(kind: EmailKind, locale: Locale, url: string, baseURL: string, shownUrl = url): RenderedEmail {
+export function renderEmail(locale: Locale, url: string, baseURL: string): RenderedEmail {
   const t = email(locale);
-  const m = t[kind];
   const { Light: light, Dark: dark } = colors();
-  const subject = m.subject(brand.name);
+  const subject = t.subject(brand.name);
   const font = (size: number, line: number) => `font-family:${ui};font-size:${size}px;line-height:${line}px`;
   const paragraph = (className: string, color: string, content: string, margin = '0') =>
     `<p class="${className}" style="margin:${margin};${font(14, 20)};color:${color}">${content}</p>`;
   const href = escape(url);
-  const shown = escape(shownUrl);
   const html = `<!DOCTYPE html><html lang="${locale}"><head><meta charset="utf-8">`
     + `<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">`
     + `<meta name="supported-color-schemes" content="light dark"><title>${escape(subject)}</title><style>${styles(dark)}</style></head>`
     + `<body class="page" style="margin:0;padding:0;background-color:${light.page}">`
     // The preheader, then blank characters so the inbox preview stops there.
-    + `<div style="display:none;max-height:0;overflow:hidden;mso-hide:all">${escape(m.preheader)}${'&nbsp;&zwnj;'.repeat(40)}</div>`
+    + `<div style="display:none;max-height:0;overflow:hidden;mso-hide:all">${escape(t.preheader)}${'&nbsp;&zwnj;'.repeat(40)}</div>`
     + `<table role="presentation" class="page" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${light.page}"><tr><td align="center">`
     + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px">`
     // Header: the logo plate starts on the content edge (32 at 600, 24 below).
@@ -101,22 +97,22 @@ export function renderEmail(kind: EmailKind, locale: Locale, url: string, baseUR
     + `</td></tr>`
     // Content: title, one paragraph, one button and the fallback link, 20 apart.
     + `<tr><td class="content" style="padding:32px;background-color:${light.page}">`
-    + `<h1 class="text" style="margin:0 0 20px;font-family:${ui};font-size:24px;line-height:32px;font-weight:600;letter-spacing:-0.2px;color:${light.text}">${escape(m.title)}</h1>`
-    + `<p class="text" style="margin:0 0 20px;${font(16, 24)};color:${light.text}">${escape(m.body)}</p>`
+    + `<h1 class="text" style="margin:0 0 20px;font-family:${ui};font-size:24px;line-height:32px;font-weight:600;letter-spacing:-0.2px;color:${light.text}">${escape(t.title)}</h1>`
+    + `<p class="text" style="margin:0 0 20px;${font(16, 24)};color:${light.text}">${escape(t.body)}</p>`
     + `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td class="button" style="border-radius:10px;background-color:${light.button}">`
-    + `<a class="button-label" href="${href}" style="display:inline-block;padding:12px 24px;${font(16, 24)};font-weight:500;color:${light.buttonText};text-decoration:none;border-radius:10px">${escape(m.button)}</a>`
+    + `<a class="button-label" href="${href}" style="display:inline-block;padding:12px 24px;${font(16, 24)};font-weight:500;color:${light.buttonText};text-decoration:none;border-radius:10px">${escape(t.button)}</a>`
     + `</td></tr></table>`
     + paragraph('muted', light.muted, escape(t.hint), '20px 0 4px')
     + `<p style="margin:0;font-family:${mono};font-size:14px;line-height:20px;word-break:break-all;overflow-wrap:anywhere">`
-    + `<a class="link" href="${shown}" style="color:${light.link};text-decoration:none;word-break:break-all;overflow-wrap:anywhere">${shown}</a></p>`
+    + `<a class="link" href="${href}" style="color:${light.link};text-decoration:none;word-break:break-all;overflow-wrap:anywhere">${href}</a></p>`
     + `</td></tr>`
     // Footer: sender, support, why this person got it, disclosure; 8 apart.
     + `<tr><td class="footer" style="padding:24px 32px;background-color:${light.footer};border-top:1px solid ${light.border}">`
     + paragraph('muted', light.muted, `<span class="text" style="font-weight:500;color:${light.text}">${escape(brand.name)}</span> · ${escape(brand.domain)}`)
     + paragraph('muted', light.muted, `${escape(t.support)} <a class="link" href="mailto:${escape(brand.supportEmail)}" style="color:${light.link};text-decoration:none">${escape(brand.supportEmail)}</a>`, '8px 0 0')
-    + paragraph('muted', light.muted, escape(m.reason), '8px 0 0')
+    + paragraph('muted', light.muted, escape(t.reason), '8px 0 0')
     + paragraph('muted', light.muted, escape(common(locale).disclosure), '8px 0 0')
     + `</td></tr></table></td></tr></table></body></html>`;
-  const plain = [subject, m.textIntro, shownUrl, m.textLifetime, m.textReason, t.textFooter(brand)].join('\n\n');
+  const plain = [subject, t.textIntro, url, t.textLifetime, t.textReason, t.textFooter(brand)].join('\n\n');
   return { subject, html, text: `${plain}\n` };
 }

@@ -28,14 +28,12 @@ export type PageOptions = {
   layout?: Layout | undefined;
   /**
    * Settings pages show the tab bar from the desktop breakpoint up, first and
-   * full width, with this tab current. A section's own page (no `back`, not
-   * `inside`) shows, below the breakpoint, Back to Settings and its title in
+   * full width, with this tab current. A section's own page (no `back`)
+   * shows, below the breakpoint, Back to Settings and its title in
    * place of the tab bar; from the breakpoint up its title is read by
    * assistive technology only. One h1 serves both sizes.
    */
   tab?: SettingsTab | undefined;
-  /** A page inside a section (Change password, Sign in again): its own title, visible in both sizes, and no Back to Settings. `back` implies it. */
-  inside?: boolean | undefined;
   heading?: boolean | undefined;
   /**
    * A confirmation layer over this page (E4, F8). The page beneath is rendered
@@ -48,8 +46,6 @@ export type PageOptions = {
   /** Markup above the page title, such as the message that explains why the page is shown again. */
   before?: string | undefined;
   back?: { href: string; place?: string | undefined };
-  /** The page posts a form to Google's sign-in (CSP form-action). */
-  google?: boolean | undefined;
   /** MCP consent: the client's registered callback, without its query (CSP form-action). */
   mcpCallback?: string | undefined;
   /** Scripts the page needs; pages where a password is typed or an app is authorized take none. */
@@ -68,11 +64,10 @@ export type PageOptions = {
  * scripts. `kettle`: the page shows the celebration, whose script fetches the
  * Kettle's body from this origin (kettle/README.md › Content-Security-Policy).
  */
-export function contentSecurityPolicy(options: { google?: boolean | undefined; mcpCallback?: string | undefined; scripts?: boolean | undefined; kettle?: boolean | undefined }): string {
+export function contentSecurityPolicy(options: { mcpCallback?: string | undefined; scripts?: boolean | undefined; kettle?: boolean | undefined }): string {
   // Chrome applies form-action to the entire submission redirect chain.
-  // Google forms opt into its fixed origin; MCP consent separately allows
-  // only the exact registered callback of the client asking.
-  const formAction = `'self'${options.google ? ' https://accounts.google.com' : ''}${options.mcpCallback ? ` ${options.mcpCallback}` : ''}`;
+  // MCP consent allows only the exact registered callback of the client asking.
+  const formAction = `'self'${options.mcpCallback ? ` ${options.mcpCallback}` : ''}`;
   return `default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self';${options.scripts || options.kettle ? " script-src 'self';" : ''}${options.kettle ? " connect-src 'self';" : ''} form-action ${formAction}; frame-ancestors 'none'; base-uri 'none'`;
 }
 
@@ -121,7 +116,7 @@ export function page(request: Request, options: PageOptions): Response {
   const layout = options.layout ?? 'access';
   const title = options.title === brand.name ? escape(brand.name) : `${escape(options.title)} · ${escape(brand.name)}`;
   const scripts = (options.scripts ?? []).map(name => `<script src="${escape(assets[name] ?? '')}"${blockingScripts.has(name) ? '' : ' defer'}></script>`).join('');
-  const sectionTop = Boolean(options.tab) && !options.back && !options.inside;
+  const sectionTop = Boolean(options.tab) && !options.back ;
   const intro = [
     options.tab ? tabBar(options.tab, preferences.locale, { administration: administrators.has(request) }) : '',
     // The Settings index is `/` (#112); the tab bar replaces this Back on wide screens.
@@ -140,7 +135,7 @@ export function page(request: Request, options: PageOptions): Response {
       // Origin-only referrers keep capabilities private without causing browser
       // form POSTs to serialize their Origin as null under no-referrer.
       'referrer-policy': 'strict-origin', 'x-content-type-options': 'nosniff',
-      'content-security-policy': contentSecurityPolicy({ google: options.google, mcpCallback: options.mcpCallback, scripts: Boolean(options.scripts?.length), kettle: options.scripts?.includes('celebration.js') }),
+      'content-security-policy': contentSecurityPolicy({ mcpCallback: options.mcpCallback, scripts: Boolean(options.scripts?.length), kettle: options.scripts?.includes('celebration.js') }),
       // The page depends on the language and theme cookies and on Accept-Language.
       vary: 'Cookie, Accept-Language',
     },
@@ -156,6 +151,6 @@ export function somethingWentWrong(request: Request, area: PageArea, status: num
   const settings = area === 'settings';
   return page(request, {
     title: settings ? t.settings : t.signIn, status, layout: settings ? 'settings' : 'access', returnTo: settings ? settingsReturnPath(request) : '/sign-in',
-    body: message({ tone: 'error', title: t.somethingWentWrong, bodyHtml: `<p>${escape(settings ? t.notCompletedSettings : t.notCompletedAccess)}</p>${link(settings ? t.backToSettings : t.backToSignIn, settings ? '/aimharder' : '/sign-in')}` }),
+    body: message({ tone: 'error', title: t.somethingWentWrong, bodyHtml: `<p>${escape(settings ? t.notCompletedSettings : t.notCompletedAccess)}</p>${link(settings ? t.backToSettings : t.backToSignIn, settings ? '/account' : '/sign-in')}` }),
   });
 }

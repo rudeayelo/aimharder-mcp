@@ -142,8 +142,6 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
   color: var(--color-action-primary-text); background: var(--color-text-success); border-color: transparent; box-shadow: none;
 }
 .button-label { display: inline-flex; align-items: center; gap: var(--space-2); }
-/* Google's button keeps the light secondary look in every theme (.theme-light pins the Light color roles). */
-.button--google { color-scheme: light; }
 .back { padding-left: var(--space-2); padding-right: var(--space-4); gap: var(--space-0-5); align-self: flex-start; }
 .spinner { width: var(--size-icon); height: var(--size-icon); animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -185,8 +183,6 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
 /* An invalid field keeps its error border and still shows where focus is. */
 .field-input[aria-invalid=true]:focus-visible { box-shadow: var(--shadow-focus-ring), inset 0 0 0 var(--border-width-default) var(--color-border-error); }
 .field-input[readonly] { background: var(--color-disabled-bg); }
-/* D1 success keeps the fields as they were filled: read-only, but not drawn as disabled. */
-.form--settled .field-input[readonly] { background: var(--color-surface-raised); }
 .field-helper { font: var(--text-body-s); letter-spacing: var(--text-body-s-tracking); color: var(--color-text-secondary); }
 .field-error { display: flex; gap: var(--space-1); font: var(--text-body-s); color: var(--color-text-error); }
 .select { position: relative; display: flex; }
@@ -327,7 +323,7 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 .tabs .tabs-area { display: none; margin-left: auto; color: var(--color-text-link); }
 @media (min-width: 48rem) { .tabs .tabs-area { display: inline-flex; } }
 
-/* Steps, guide steps, copy block, divider */
+/* Steps, guide steps, copy block */
 .steps { display: flex; flex-direction: column; gap: var(--space-2); }
 .steps-bars { display: flex; gap: var(--space-1); }
 .steps-bars span { flex: 1; height: var(--space-1); border-radius: var(--radius-full); background: var(--color-border-default); }
@@ -356,8 +352,6 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 /* A block of several lines keeps its copy button by the first line, as the Hermes config frame shows. */
 .copy-block--code .copy-block-box { align-items: flex-start; }
 .copy-block--code .copy-block-box code { overflow-x: auto; white-space: pre; overflow-wrap: normal; padding-block: var(--space-3); }
-.divider { display: flex; align-items: center; gap: var(--space-3); font: var(--text-caption); color: var(--color-text-secondary); }
-.divider::before, .divider::after { content: ""; flex: 1; border-top: var(--border-width-default) solid var(--color-border-subtle); }
 
 /* Full-screen layer: confirmation, destructive, celebration. Each is its own page. */
 .layer {

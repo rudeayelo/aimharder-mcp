@@ -159,6 +159,18 @@ export class AimHarderClient {
     return result;
   }
 
+  /** Whose credentials these are, for a sign-in: an account without a gym this service can use is an answer, with no gyms. */
+  async identifyAccount(): Promise<{ identity: number; gyms: Gym[] }> {
+    try { return await this.verifyConnection(); }
+    catch (error) {
+      if (this.#accountId !== undefined && error instanceof AimHarderError && (error.code === 'NO_ACCESSIBLE_GYMS' || error.code === 'UNSUPPORTED_MEMBERSHIP')) return { identity: this.#accountId, gyms: [] };
+      throw error;
+    }
+  }
+
+  /** AimHarder accepted these same credentials outside this client: an earlier rejection no longer stops it, and what it prepared stays. */
+  credentialsAccepted() { this.#authenticationFailure = undefined; }
+
   getAccountContext(gymId?: string): Promise<AccountContext> {
     return this.#query(gymId, async (gyms, selected) => ({
       writeConfirmationPolicy: { bookingCreation: this.configuration.requireBookingConfirmation !== false, activityPublication: this.configuration.requirePublicationConfirmation !== false },

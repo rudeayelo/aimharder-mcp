@@ -5,12 +5,16 @@ import { readFile, readdir } from 'node:fs/promises';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { buildWorker } from '../build.mjs';
 import { initializeTestRecovery } from './recovery-fixture.js';
+import { linkIdentity, signIn } from './sign-in-fixture.js';
 
 export const origin = 'http://localhost:8813';
-export const portalPassword = 'synthetic-portal-password';
+const secret = 'synthetic-connection-pages-secret-long-enough';
 
 export type Membership = { role: string; gym: string; centre_url: string; boid: number };
 export type SyntheticAccount = { id: number; password: string; gyms: Membership[] };
+
+/** AimHarder's answer to a wrong password, as observed (docs/api-research.md). */
+export const rejectedSignIn = () => Response.json({ error: { code: '401', message: 'LOGIN_ERROR_LOGIN' } }, { status: 401 });
 
 /** A synthetic AimHarder: accounts by email, and switches for «not responding». */
 export class SyntheticAimHarder {
@@ -47,7 +51,7 @@ export class SyntheticAimHarder {
     if (url.pathname === '/api/login' && request.method === 'POST') {
       const body = await request.json() as { username: string; password: string };
       const account = this.accounts.get(body.username);
-      if (!account || account.password !== body.password) return Response.json({ data: { auth: { authOK: false } } });
+      if (!account || account.password !== body.password) return rejectedSignIn();
       const cookie = `synthetic-${account.id}-${crypto.randomUUID()}`;
       this.#sessions.set(cookie, body.username);
       return Response.json({ data: { userData: { id: account.id }, auth: { authOK: true } } }, { headers: { 'set-cookie': `amhrdrauth=${cookie}; Domain=.aimharder.es; Path=/; HttpOnly` } });
@@ -65,16 +69,16 @@ export class SyntheticAimHarder {
   }
 }
 
-export type Portal = { worker: Miniflare; assetsDirectory: string; /** The origin the Worker serves (its BASE_URL). */ origin: string; signIn(email: string): Promise<string>; dispose(): Promise<void> };
+export type Portal = { worker: Miniflare; assetsDirectory: string; /** The origin the Worker serves (its BASE_URL). */ origin: string; /** Links a provisioned participant to a synthetic AimHarder account. */ link(userId: string, email: string): Promise<void>; /** Signs in with a synthetic account's current password and answers the cookie. */ signIn(email: string): Promise<string>; dispose(): Promise<void> };
 
 /** Starts the Worker (with its Static Assets) and provisions the synthetic participants. */
-export async function startPortal(upstream: SyntheticAimHarder, name: string, base = origin): Promise<Portal> {
+export async function startPortal(upstream: SyntheticAimHarder, name: string, base = origin, bindings: Record<string, string> = {}): Promise<Portal> {
   const { assetsDirectory } = await buildWorker('tests/account-connection-fixture-worker.ts', `dist/${name}.js`);
   const worker = new Miniflare(convertV4MiniflareOptions({
     modules: true, scriptPath: `dist/${name}.js`, compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'],
     assets: { directory: assetsDirectory, routerConfig: { has_user_worker: true } }, d1Databases: ['AUTH_DB', 'RECOVERY_DB'],
     durableObjects: { ACCOUNT_CONNECTIONS: { className: 'AccountConnection', useSQLite: true } },
-    bindings: { RECOVERY_AUTHORITY_ID: 'synthetic-authority', BASE_URL: base, AUTH_SECRET: 'synthetic-connection-pages-secret-long-enough',
+    bindings: { RECOVERY_AUTHORITY_ID: 'synthetic-authority', BASE_URL: base, AUTH_SECRET: secret, ...bindings,
       VAULT_KEYS: JSON.stringify({ first: Buffer.alloc(32, 23).toString('base64') }), VAULT_ACTIVE_KEY_ID: 'first' },
     outboundService: async request => new URL(request.url).origin === base ? worker.dispatchFetch(request) : upstream.answer(request as unknown as Request),
   }));
@@ -86,11 +90,8 @@ export async function startPortal(upstream: SyntheticAimHarder, name: string, ba
   if ((await worker.dispatchFetch(`${base}/__fixture`)).status !== 200) throw new Error('Fixture not provisioned');
   return {
     worker, assetsDirectory, origin: base,
-    async signIn(email) {
-      const response = await worker.dispatchFetch(`${base}/api/auth/sign-in/email`, { method: 'POST', headers: { origin: base, 'content-type': 'application/json' }, body: JSON.stringify({ email, password: portalPassword }) });
-      if (response.status !== 200) throw new Error(`Sign-in failed for ${email}`);
-      return response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
-    },
+    link: (userId, email) => linkIdentity(worker, secret, { userId, email, id: upstream.accounts.get(email)!.id }),
+    signIn: email => signIn(worker, base, email, upstream.accounts.get(email)!.password),
     dispose: () => worker.dispose(),
   };
 }

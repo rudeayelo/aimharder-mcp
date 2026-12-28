@@ -11,18 +11,17 @@ import { uncertainDeletionNotice } from '../../src/client.js';
  */
 type SafeError = { code: string; message: string; accessibleGymIds?: string[] };
 
-/** Where the person fixes it. Every place is the AimHarder connection page today. */
-function connection(env: HostedEnvironment) {
-  return `Settings › AimHarder connection: ${new URL('/aimharder', env.BASE_URL).href}`;
-}
+/** Where the person fixes it: signing in again saves the current password, and Settings › Account has the default gym. */
+const signIn = (env: HostedEnvironment) => new URL('/sign-in', env.BASE_URL).href;
+const account = (env: HostedEnvironment) => `Settings › Account: ${new URL('/account', env.BASE_URL).href}`;
 
 const messages: Record<string, (env: HostedEnvironment) => string> = {
   // Also raised for an unrecognized login answer, so the cause is not asserted.
-  AUTHENTICATION_FAILED: env => `The sign-in to AimHarder could not be completed. If the AimHarder password changed, reconnect with the new one in ${connection(env)}`,
-  DEFAULT_GYM_REQUIRED: env => `This AimHarder account reaches several gyms and none is the default. Choose the default gym in ${connection(env)}`,
+  AUTHENTICATION_FAILED: env => `The sign-in to AimHarder could not be completed. If the AimHarder password changed, sign in to this service with the new one: ${signIn(env)}`,
+  DEFAULT_GYM_REQUIRED: env => `This AimHarder account reaches several gyms and none is the default. Choose the default gym in ${account(env)}`,
   // Also raised when the same gym reappears under another membership.
-  GYM_NOT_ACCESSIBLE: env => `Access to the gym could not be verified. If the default gym is no longer available, choose it again in ${connection(env)}`,
-  INVALID_CONFIGURATION: env => `The saved AimHarder connection settings could not be used. Check them in ${connection(env)}`,
+  GYM_NOT_ACCESSIBLE: env => `Access to the gym could not be verified. If the default gym is no longer available, choose it again in ${account(env)}`,
+  INVALID_CONFIGURATION: env => `The saved AimHarder settings could not be used. Check them in ${account(env)}`,
   // Zone overrides are an operator setting, not a portal one: there is no page to send the person to.
   INVALID_TIME_ZONE_CONFIGURATION: () => 'The saved settings for this account’s gyms could not be used. Nothing was sent for this request.',
   GYM_TIME_ZONE_REQUIRED: () => 'The gym’s local dates could not be established. No date query was made.',
@@ -44,7 +43,7 @@ export function chatFailure(env: HostedEnvironment, envelope: Record<string, unk
   if (error && typeof error === 'object' && typeof (error as SafeError).code === 'string')
     return { ...envelope, error: chatError(env, error as SafeError) };
   if (envelope.status === 'not-connected')
-    return { ...envelope, message: `AimHarder is not connected to this account. Connect it in ${connection(env)}` };
+    return { ...envelope, message: `No AimHarder sign-in is saved for this account. Sign in with AimHarder: ${signIn(env)}` };
   // Reached before any AimHarder request of this call; an earlier action is not covered.
   if (envelope.status === 'unavailable')
     return { ...envelope, message: 'The service could not use this account’s AimHarder connection for this request. Nothing was sent for this request.' };

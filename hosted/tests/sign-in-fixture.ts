@@ -1,0 +1,37 @@
+// Signing in the way a person does: the AimHarder email and password posted to
+// the real Worker. People provisioned by a fixture get their identity link from
+// the same digests production writes.
+import { createHash } from 'node:crypto';
+import type { Miniflare } from 'miniflare';
+import { emailDigest, identityDigest } from '../src/identity-digest.js';
+
+export const upstreamPassword = 'synthetic-upstream-password';
+
+/** Links a provisioned person to the AimHarder account they sign in with. */
+export async function linkIdentity(worker: Miniflare, secret: string, person: { userId: string; email: string; id: number }) {
+  await (await worker.getD1Database('AUTH_DB')).prepare('INSERT OR REPLACE INTO portal_aimharder_identity (userId,identityDigest,emailDigest) VALUES (?,?,?)')
+    .bind(person.userId, await identityDigest(secret, person.id), await emailDigest(secret, person.email)).run();
+}
+
+/** An invitation as an administrator's email carries it; answers its token. */
+export async function invite(worker: Miniflare, email: string, options: { role?: 'user' | 'admin'; expiresAt?: number } = {}): Promise<string> {
+  const token = `synthetic-invitation-${crypto.randomUUID()}`;
+  await (await worker.getD1Database('AUTH_DB')).prepare('INSERT INTO portal_invitation (id,email,tokenDigest,expiresAt,role,createdAt) VALUES (?,?,?,?,?,?)')
+    .bind(crypto.randomUUID(), email, createHash('sha256').update(token).digest('hex'), options.expiresAt ?? Date.now() + 86_400_000, options.role ?? 'user', Date.now()).run();
+  return token;
+}
+
+/** The sign-in form as a browser posts it. */
+export function postSignIn(worker: Miniflare, origin: string, fields: Record<string, string>, headers: Record<string, string> = {}) {
+  return worker.dispatchFetch(`${origin}/portal/sign-in`, { method: 'POST', redirect: 'manual',
+    headers: { origin, 'content-type': 'application/x-www-form-urlencoded', ...headers }, body: new URLSearchParams(fields).toString() });
+}
+
+export const cookieOf = (response: { headers: { getSetCookie(): string[] } }) => response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+
+/** Signs in and answers the session cookie. */
+export async function signIn(worker: Miniflare, origin: string, email: string, password = upstreamPassword): Promise<string> {
+  const response = await postSignIn(worker, origin, { email, password });
+  if (response.status !== 303) throw new Error(`Sign-in answered ${response.status}`);
+  return cookieOf(response);
+}

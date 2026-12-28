@@ -1,22 +1,14 @@
 import { messages } from '../ui/i18n.js';
 
 /**
- * First setup and the Settings index: the onboarding steps that are not the
- * connect form or the AI app guides (D1 success, D3), the index entries and
- * its notice, and the celebration (D15).
+ * First setup and the Settings index: the default gym step, the index entries
+ * and the celebration (D15).
  */
 export const firstSetup = messages({
   en: {
     // Settings index
-    aimharderEntry: 'Credentials, gym and confirmations',
     aiAppsEntry: 'Add or revoke access to AI apps',
-    accountEntry: 'Name, sign-in methods and account deletion',
-    attentionTitle: 'AimHarder needs attention',
-    notConnectedBody: 'Your AI apps can’t reach your gym until you connect your AimHarder account.',
-    // E9 on the index: AimHarder rejected the stored sign-in.
-    signInRejectedBody: 'We could not verify your AimHarder sign-in, so your AI apps cannot reach your gym right now.',
-    // D1 success: the next step repeats it for screen readers.
-    aimharderConnected: 'AimHarder connected.',
+    accountEntry: 'AimHarder, confirmations and account deletion',
     continue: 'Continue',
     // D3
     gymTitle: 'Choose your default gym',
@@ -27,13 +19,8 @@ export const firstSetup = messages({
     done: 'Done',
   },
   es: {
-    aimharderEntry: 'Credenciales, gimnasio y confirmaciones',
     aiAppsEntry: 'Añade o revoca el acceso de apps de IA',
-    accountEntry: 'Nombre, métodos de acceso y eliminación de la cuenta',
-    attentionTitle: 'AimHarder necesita tu atención',
-    notConnectedBody: 'Tus apps de IA no pueden llegar a tu gimnasio hasta que conectes tu cuenta de AimHarder.',
-    signInRejectedBody: 'No pudimos verificar tu acceso a AimHarder, así que tus apps de IA no pueden llegar a tu gimnasio ahora mismo.',
-    aimharderConnected: 'AimHarder conectado.',
+    accountEntry: 'AimHarder, confirmaciones y eliminación de la cuenta',
     continue: 'Continuar',
     gymTitle: 'Elige tu gimnasio predeterminado',
     gymLater: 'Puedes cambiarlo más tarde en Ajustes.',

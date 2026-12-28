@@ -18,7 +18,8 @@ import { safeError } from '../../src/errors.js';
 import type { HostedEnvironment } from './auth.js';
 import { ClientAccessInactive, currentGrant } from './oauth-grants.js';
 import { participant } from './admission.js';
-import { decryptConnection, encryptConnection, type ConnectionRow } from './vault.js';
+import { decryptConnection, encryptConnection, type ConnectionPayload, type ConnectionRow } from './vault.js';
+import { aimharderEmail } from './identity-digest.js';
 
 export async function accountOperation(env: HostedEnvironment, subject: string, operation: object) {
   if (!env.ACCOUNT_CONNECTIONS) return Response.json({ status: 'unavailable' }, { status: 503 });
@@ -42,9 +43,14 @@ export async function eraseDeletedAccountMemory(env:HostedEnvironment,subject:st
   const response=await env.ACCOUNT_CONNECTIONS.get(env.ACCOUNT_CONNECTIONS.idFromName(subject)).fetch('https://account.internal/',{method:'POST',headers:{'x-portal-subject':subject},body:JSON.stringify({kind:'erase-deleted'})});
   if(response.status!==403)throw new Error('Deleted account memory cleanup unavailable');
 }
-const input = z.object({ username: z.string().min(1).max(512), password: z.string().min(1).max(4096),
-  defaultGym: z.string().optional(), gymTimeZones: z.record(z.string(), z.string()).optional(), requireBookingConfirmation: z.boolean().optional(), requirePublicationConfirmation: z.boolean().optional() }).strict();
-function configuration(value: z.infer<typeof input>): Configuration {
+const settingsInput = z.object({ defaultGym: z.string().optional(), gymTimeZones: z.record(z.string(), z.string()).optional(), requireBookingConfirmation: z.boolean().optional(), requirePublicationConfirmation: z.boolean().optional() }).strict();
+/** A sign-in AimHarder has just accepted: `gyms` are the gyms it answered, in its order. */
+const signInInput = z.object({ username: z.string().min(1).max(512), password: z.string().min(1).max(4096), identity: z.number().int().positive().safe(), gyms: z.array(gymIdSchema) }).strict();
+export type AcceptedSignIn = z.infer<typeof signInInput>;
+/** Whether a stored connection already holds these credentials of this account. */
+export const sameCredentials = (stored: ConnectionPayload, accepted: Pick<AcceptedSignIn, 'username' | 'password' | 'identity'>) =>
+  stored.identity === accepted.identity && stored.configuration.password === accepted.password && aimharderEmail(stored.configuration.username) === aimharderEmail(accepted.username);
+function configuration(value: z.infer<typeof settingsInput> & { username: string; password: string }): Configuration {
   return readConfiguration({ AIMHARDER_USERNAME: value.username, AIMHARDER_PASSWORD: value.password,
     AIMHARDER_REQUIRE_BOOKING_CONFIRMATION: value.requireBookingConfirmation === undefined ? undefined : String(value.requireBookingConfirmation),
     AIMHARDER_REQUIRE_PUBLICATION_CONFIRMATION: value.requirePublicationConfirmation === undefined ? undefined : String(value.requirePublicationConfirmation),
@@ -71,11 +77,10 @@ export class AccountConnection {
     return result;
   }
   /**
-   * Remembers whether AimHarder rejected the stored sign-in, so the Settings index can say so
-   * without asking AimHarder (`stored`). Only a rejection (`AUTHENTICATION_FAILED`) of the stored
-   * credentials sets it: never a timeout, a failed request, a refusal or an unreadable answer, and
-   * never credentials being tried (connect, replace, a new password). Any other answer that went
-   * through (an accepted sign-in, a saved password or account, a disconnection) clears it.
+   * Remembers whether AimHarder rejected the stored sign-in, so the portal can say so without asking
+   * AimHarder (`stored`). Only a rejection (`AUTHENTICATION_FAILED`) sets it: never a timeout, a failed
+   * request, a refusal or an unreadable answer. Any other answer that went through clears it, a portal
+   * sign-in AimHarder accepted among them.
    */
   async #remembering(request: Request): Promise<Response> {
     const body = await request.clone().json().catch(() => null) as { kind?: unknown } | null;
@@ -83,7 +88,7 @@ export class AccountConnection {
     const response = await this.#handle(request);
     if (response.ok && kind !== 'stored') {
       if (await this.state.storage.get(signInRejected)) await this.state.storage.delete(signInRejected);
-    } else if (response.status === 503 && !['connect', 'replace', 'password', 'disconnect', 'stored'].includes(kind)) {
+    } else if (response.status === 503) {
       const answer = await response.clone().json().catch(() => null) as { error?: { code?: string } } | null;
       if (answer?.error?.code === 'AUTHENTICATION_FAILED') await this.state.storage.put(signInRejected, true);
     }
@@ -108,45 +113,29 @@ export class AccountConnection {
     try {
       const operation = await request.json() as { kind: string; input?: unknown; gymId?: string; authorization?: {grantId: string; clientId: string} };
       const row = await this.env.AUTH_DB.prepare('SELECT userId,revision,envelope FROM portal_aimharder_connection WHERE userId=?').bind(subject).first<ConnectionRow>();
-      if (operation.kind === 'disconnect') {
-        if (!z.object({}).strict().safeParse(operation.input).success) return Response.json({status:'invalid-settings'},{status:400});
-        if (row) {
-          const removed=await this.env.AUTH_DB.prepare('DELETE FROM portal_aimharder_connection WHERE userId=? AND revision=? AND envelope=?').bind(subject,row.revision,row.envelope).run();
-          if (!removed.meta.changes) return Response.json({status:'connection-changed'},{status:409});
-        }
-        this.#client = undefined;
-        this.#actions.discardPreparations();
-        return Response.json({ status: 'not-connected' });
-      }
-      if (operation.kind === 'connect' || operation.kind === 'replace') {
-        if (row && operation.kind === 'connect') return Response.json({ status: 'already-connected', message: 'Use the explicit replacement form to change the connected AimHarder account.' }, { status: 409 });
-        if (!row && operation.kind === 'replace') return Response.json({status:'not-connected'},{status:409});
-        const parsed = input.safeParse(operation.input);
+      if (operation.kind === 'sign-in') {
+        const parsed = signInInput.safeParse(operation.input);
         if (!parsed.success) return Response.json({ status: 'invalid-settings' }, { status: 400 });
-        const config = configuration(parsed.data);
-        if (row) {
-          const previous = (await decryptConnection(this.env, row)).configuration;
-          config.requireBookingConfirmation = parsed.data.requireBookingConfirmation ?? previous.requireBookingConfirmation ?? true;
-          config.requirePublicationConfirmation = parsed.data.requirePublicationConfirmation ?? previous.requirePublicationConfirmation ?? true;
+        const { username, password, identity, gyms } = parsed.data;
+        // A connection this service can no longer read is replaced, not a reason to lock the person out.
+        const stored = row ? await decryptConnection(this.env, row).catch(() => undefined) : undefined;
+        if (stored && sameCredentials(stored, parsed.data)) {
+          // Nothing to save, so what an AI app has prepared stays.
+          this.#client?.client.credentialsAccepted();
+          return Response.json({ status: 'signed-in' });
         }
-        const verifier = hostedClient(config);
-        const verified = await verifier.verifyConnection();
-        const ids = new Set(verified.gyms.map(gym => gym.id));
-        if (Object.keys(config.gymTimeZones).some(id => !ids.has(id)) || config.defaultGym && !ids.has(config.defaultGym)) return Response.json({ status: 'invalid-settings', gyms: verified.gyms }, { status: 400 });
-        // Several gyms: the first one AimHarder returns becomes the default; Settings changes it later.
-        // The client is rebuilt with that default, pinned to the identity just verified.
-        const candidate = verified.gyms.length > 1 && !config.defaultGym ? hostedClient({ ...config, defaultGym: verified.gyms[0]!.id }, verified.identity) : verifier;
-        if (candidate !== verifier) config.defaultGym = verified.gyms[0]!.id;
-        const context = await candidate.getAccountContext();
+        // Several gyms and none chosen yet: the first one AimHarder returned. Settings changes it later.
+        const config: Configuration = stored?.identity === identity ? { ...stored.configuration, username, password }
+          : configuration({ username, password, ...(gyms.length > 1 ? { defaultGym: gyms[0] } : {}) });
         const revision = crypto.randomUUID();
-        const envelope = await encryptConnection(this.env, subject, revision, { configuration: config, identity: verified.identity });
+        const envelope = await encryptConnection(this.env, subject, revision, { configuration: config, identity });
         const saved = row
           ? await this.env.AUTH_DB.prepare('UPDATE portal_aimharder_connection SET revision=?,envelope=?,updatedAt=? WHERE userId=? AND revision=? AND envelope=?').bind(revision,envelope,Date.now(),subject,row.revision,row.envelope).run()
           : await this.env.AUTH_DB.prepare('INSERT OR IGNORE INTO portal_aimharder_connection (userId,revision,envelope,updatedAt) VALUES (?,?,?,?)').bind(subject, revision, envelope, Date.now()).run();
-        if (!saved.meta.changes) return Response.json({ status: 'already-connected' }, { status: 409 });
+        if (!saved.meta.changes) return Response.json({ status: 'connection-changed' }, { status: 409 });
         this.#actions.discardPreparations();
-        this.#client = { revision, envelope, client: candidate };
-        return Response.json({ status: 'connected', ...context, aimharderEmail: config.username });
+        this.#client = { revision, envelope, client: hostedClient(config, identity) };
+        return Response.json({ status: 'signed-in' });
       }
       if (!row) {
         this.#client = undefined;
@@ -157,36 +146,15 @@ export class AccountConnection {
       // Authenticate the current durable envelope even when memory is warm.
       const payload = await decryptConnection(this.env, row);
       // The stored AimHarder email for the portal pages, without contacting AimHarder, and whether a
-      // default gym is saved: connecting saves one only when AimHarder returned several gyms.
+      // default gym is saved: the first sign-in saves one only when AimHarder returned several gyms.
       if (operation.kind === 'stored') return Response.json({ status: 'stored', aimharderEmail: payload.configuration.username, defaultGymSaved: Boolean(payload.configuration.defaultGym), signInRejected: Boolean(await this.state.storage.get(signInRejected)) });
       if (!this.#client || this.#client.revision !== row.revision || this.#client.envelope !== row.envelope) {
         this.#actions.discardPreparations();
         // A rejection remembered across restarts: the stored credentials are not sent again.
         this.#client = { revision: row.revision, envelope: row.envelope, client: hostedClient(payload.configuration, payload.identity, Boolean(await this.state.storage.get(signInRejected))) };
       }
-      if (operation.kind === 'password') {
-        const parsed = z.object({password:z.string().min(1).max(4096)}).strict().safeParse(operation.input);
-        if (!parsed.success) return Response.json({status:'invalid-settings'},{status:400});
-        const config = {...payload.configuration,password:parsed.data.password};
-        const candidate = hostedClient(config,payload.identity);
-        const { gyms } = await candidate.verifyConnection();
-        // A saved default that memberships removed does not undo a verified password: it is saved,
-        // and the answer asks for the gym again, as status does.
-        const context = await candidate.getAccountContext().catch((error: unknown) => {
-          if (error instanceof AimHarderError && (error.code === 'DEFAULT_GYM_REQUIRED' || error.code === 'GYM_NOT_ACCESSIBLE')) return undefined;
-          throw error;
-        });
-        const revision = crypto.randomUUID();
-        const envelope = await encryptConnection(this.env,subject,revision,{configuration:config,identity:payload.identity});
-        const saved = await this.env.AUTH_DB.prepare('UPDATE portal_aimharder_connection SET revision=?,envelope=?,updatedAt=? WHERE userId=? AND revision=? AND envelope=?').bind(revision,envelope,Date.now(),subject,row.revision,row.envelope).run();
-        if (!saved.meta.changes) return Response.json({status:'connection-changed'},{status:409});
-        this.#actions.discardPreparations();
-        this.#client = {revision,envelope,client:candidate};
-        if (!context) return Response.json({ status: 'selection-required', writeConfirmationPolicy: { bookingCreation: config.requireBookingConfirmation !== false, activityPublication: config.requirePublicationConfirmation !== false }, gyms, aimharderEmail: config.username });
-        return Response.json({status:'connected',...context,aimharderEmail:config.username});
-      }
       if (operation.kind === 'settings') {
-        const settings = z.object({ defaultGym: z.string().optional(), gymTimeZones: z.record(z.string(), z.string()).optional(), requireBookingConfirmation: z.boolean().optional(), requirePublicationConfirmation: z.boolean().optional() }).strict().safeParse(operation.input);
+        const settings = settingsInput.safeParse(operation.input);
         if (!settings.success) return Response.json({ status: 'invalid-settings' }, { status: 400 });
         // Absent zones keep the stored ones; only an explicit object, possibly empty, replaces them.
         const submittedZones = settings.data.gymTimeZones;

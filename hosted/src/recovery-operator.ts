@@ -31,9 +31,8 @@ export async function sealRecovery(env:HostedEnvironment,checkpoint:string){
   await drained(env,checkpoint);
   const users=(await env.AUTH_DB.prepare(`SELECT p.userId,p.role,p.status,p.accessGeneration,c.revision FROM portal_participant p LEFT JOIN portal_aimharder_connection c ON c.userId=p.userId`).all<SecuritySnapshot['users'][number]>()).results;
   const policies=(await env.AUTH_DB.prepare('SELECT role,publication,deletion FROM portal_activity_policy').all<SecuritySnapshot['policies'][number]>()).results;
-  const methods=(await env.AUTH_DB.prepare('SELECT id,userId,providerId,accountId FROM account').all<SecuritySnapshot['methods'][number]>()).results;
   const clients=(await env.AUTH_DB.prepare('SELECT clientId,disabled FROM oauthClient').all<SecuritySnapshot['clients'][number]>()).results;
-  await env.RECOVERY_DB!.prepare('INSERT INTO recovery_snapshot(checkpoint,value) VALUES (?,?)').bind(checkpoint,JSON.stringify({users,policies,clients,methods})).run();
+  await env.RECOVERY_DB!.prepare('INSERT INTO recovery_snapshot(checkpoint,value) VALUES (?,?)').bind(checkpoint,JSON.stringify({users,policies,clients})).run();
   return {checkpoint,participants:users.length};
 }
 export async function authorizeRestorePoint(env:HostedEnvironment,checkpoint:string,bookmark:string,targetAt:number){

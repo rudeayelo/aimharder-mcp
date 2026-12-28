@@ -90,10 +90,6 @@ async function authorizedApps(env: HostedEnvironment, userId: string): Promise<A
   return rows.results;
 }
 
-/** Whether this participant has an AI app authorized now. */
-export async function hasAuthorizedApps(env: HostedEnvironment, userId: string): Promise<boolean> {
-  return (await authorizedApps(env, userId)).length > 0;
-}
 
 /** The name of `clientId` when it is among this participant's current authorizations: the celebration names it. */
 export async function authorizedAppName(env: HostedEnvironment, userId: string, clientId: string): Promise<string | null> {
