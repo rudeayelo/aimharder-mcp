@@ -13,12 +13,12 @@
  */
 import { AimHarderClient } from '../../src/client.js';
 import { AimHarderError } from '../../src/errors.js';
-import { getIP } from 'better-auth/api';
 import { accountOperation, type AcceptedSignIn } from './account-connection.js';
 import { openInvitation, participant, type Invitation } from './admission.js';
 import type { createAuth, HostedEnvironment } from './auth.js';
 import { emailDigest, identityDigest, keyedDigest, aimharderEmail, usableIdentityKey } from './identity-digest.js';
 import { classifyError } from './telemetry.js';
+import { callerAddress } from './caller-address.js';
 
 /**
  * Why nobody was signed in. `refused` says no more than that: AimHarder
@@ -39,8 +39,7 @@ const attemptsPerAddress = 20;
  * Every attempt counts, eligible or not: the limit does not tell who takes part.
  */
 async function reserveAttempt(env: HostedEnvironment, identityKey: string, request: Request, email: string) {
-  // Cloudflare's address of the caller (an IPv6 one by its /64); requests without one share a count.
-  const address = getIP(request, { advanced: { ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] } } }) ?? 'unknown';
+  const address = callerAddress(request);
   const id = crypto.randomUUID();
   const byEmail = await keyedDigest(identityKey, 'attempt-email', aimharderEmail(email));
   const byAddress = await keyedDigest(identityKey, 'attempt-address', address);

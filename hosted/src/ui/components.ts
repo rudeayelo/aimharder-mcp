@@ -14,10 +14,15 @@ export function icon(name: IconName, size: 'sm' | 'md' | 'lg' = 'md'): string {
   return `<svg class="icon${size === 'md' ? '' : ` icon--${size}`}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${lucide[name]}</svg>`;
 }
 
-/** A client mark (ChatGPT, Hermes). Decorative: the client's name is always next to it. `large` is the consent page's mark above its title. */
+/** A client mark (ChatGPT, Hermes, Claude). Decorative: the client's name is always next to it. `large` is the consent page's mark above its title. */
 export function mark(name: MarkName, options: { large?: boolean | undefined } = {}): string {
   const { viewBox, body } = marks[name];
   return `<svg class="mark${options.large ? ' mark--large' : ''}" viewBox="${viewBox}" aria-hidden="true" focusable="false">${body}</svg>`;
+}
+
+/** A Lucide icon in a mark's place: the consent page's large one, or a list row's. Decorative, like a mark. */
+export function iconMark(name: IconName, options: { large?: boolean | undefined } = {}): string {
+  return `<svg class="mark${options.large ? ' mark--large' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${lucide[name]}</svg>`;
 }
 
 export function spinner(): string {

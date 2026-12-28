@@ -2,6 +2,7 @@ import type {HostedEnvironment} from './auth.js';
 import {recoveryAvailable,recordDeletionPurged} from './recovery-authority.js';
 import {eraseDeletedProjection} from './account-deletion.js';
 import {removeOldAttempts} from './aimharder-sign-in.js';
+import {removeUnusedRegistrations} from './client-registration.js';
 interface Deletion {userId:string;cleanupDeadline:number;purgePending:number;purgedAt:number|null;memoryClearedAt:number|null;status:string;}
 /** Current residual inventory, including non-FK state, before a full projection can erase it. */
 export async function deletedPayloadPresent(env:HostedEnvironment,subject:string,invitations:string[]):Promise<boolean>{
@@ -41,6 +42,7 @@ export async function maintainDeletedAccounts(env:HostedEnvironment):Promise<{me
   // If an evidence write failed, retain that row for the next trusted attempt.
   if(!failed)await env.AUTH_DB.prepare('DELETE FROM verification WHERE expiresAt<=?').bind(now).run();
   await removeOldAttempts(env,now);
+  await removeUnusedRegistrations(env,now);
   const overdue=await env.RECOVERY_DB!.prepare("SELECT userId FROM recovery_deleted WHERE status='overdue' LIMIT 1").first();
   const status=overdue?'overdue':failed?'failed':'ok';
   await env.RECOVERY_DB!.prepare("UPDATE recovery_watchdog SET lastSuccessAt=CASE WHEN ?='ok' THEN ? ELSE lastSuccessAt END,lastPurgedCount=?,status=? WHERE id=1").bind(status,Date.now(),purged,status).run();

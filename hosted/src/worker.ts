@@ -58,6 +58,12 @@ async function dispatchHostedRequest(
   // Signed-in pages and consent send a signed-out reader to Sign in and back.
   const signIn = await signInFirst(request, env, auth);
   if (signIn) return signIn;
+  // Apps register themselves through the one check in `auth.register`; no session or page is involved.
+  if (/^\/api\/auth\/oauth2\/register\/*$/i.test(url.pathname)) return auth.register(request);
+  // Browsers and apps ask for an authorization with GET, and the checks before the provider (fresh consent, the client's snapshot) read
+  // its query; the provider would take a POST's parameters from the body instead.
+  if (/^\/api\/auth\/+oauth2\/+authorize\/*$/i.test(url.pathname) && request.method !== 'GET')
+    return Response.json({ error: 'invalid_request', error_description: 'This service accepts authorization requests with GET only.' }, { status: 405, headers: { allow: 'GET', 'cache-control': 'no-store' } });
   if (new URL(request.url).pathname !== '/mcp') return await handleAccountDeletion(request, env, auth) ?? await handleParticipants(request, env, auth) ?? await handleAdministration(request, env, auth) ?? await handleAccount(request, env, auth) ?? await handleConnections(request, env, auth) ?? await handleInvitations(request, env, auth) ?? await handleFirstSetup(request, env, auth) ?? await handlePortal(request, env, auth) ?? auth.handler(request);
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
   return requireMcpAuth(
@@ -126,7 +132,8 @@ async function dispatchHostedRequest(
           }
           return server;
         },
-        { legacy: 'reject' }
+        // Apps that still speak 2025-11-25 get the same tools, statelessly.
+        { legacy: 'stateless' }
       );
       return handler.fetch(authenticatedRequest);
     },

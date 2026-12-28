@@ -39,3 +39,7 @@ The owner-authorized [scheduled CPU capture](../hosted-telemetry-cpu-capture.md)
 ## Unavailable-only repetition review (2026-10-30)
 
 The separately owner-authorized [repetition](../hosted-telemetry-cpu-capture.md) retains the exact closed scheduled projection and adds only numeric/static local connection-close metadata. Five fresh native samples, unchanged actual responses, destination allowlist/retention checks and independently verified owned observer/tail deletion complete bounded validation. Participant identity/data, readers, shared global settings and sporting/recovery authority remain unchanged; no permanent capture or sustained activation is accepted.
+
+## Self-registered apps review (2026-12-28)
+
+[AI apps register themselves](2026-12-28-ai-apps-register-themselves.md) lets strangers write an app name and callbacks. Neither is an accepted field: they are stored in D1 and shown on the consent page and in Settings, and never written to the Worker's log, an error message or telemetry. Registration is recorded only as the static route `/api/auth/oauth2/register` with its status, like every other route; the registration limit keeps a keyed digest of the address in D1, as the sign-in attempts do, never the address. `hosted/tests/self-registration.test.ts` registers a synthetic name and callbacks and checks that the Worker's log does not contain them. The accepted scope and privacy decision is otherwise unchanged.

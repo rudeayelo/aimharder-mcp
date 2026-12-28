@@ -45,12 +45,16 @@ The AimHarder email, password, identity and settings the service keeps encrypted
 _Avoid_: A step or page of its own for the participant; a separate AimHarder account for each gym.
 
 **MCP client connection**:
-A participant's authorization for an AI app, such as ChatGPT or Hermes, to use the hosted service on their behalf. Participants see it as an authorized app in Settings › AI apps. Revoking it is distinct from deleting the portal account. It belongs to one participant and one app: two installations of the same app for one participant are one connection.
+A participant's authorization for an AI app, such as ChatGPT or Hermes, to use the hosted service on their behalf. Participants see it as an authorized app in Settings › AI apps. Revoking it is distinct from deleting the portal account. It belongs to one participant and one client: two installations that share a client (such as ChatGPT's or Hermes's shared client) are one connection for one participant; two installations of an app that registered itself are two, each listed and revoked on its own.
 _Avoid_: AimHarder connection when referring to a client's access to the service; «MCP client» or «AI client» in text participants read.
 
 **Shared client**:
 The one public OAuth client an AI app uses in an environment (`aimdeeper-chatgpt`, `aimdeeper-hermes`), registered once by the operator and shown in the app's guide. Everyone who connects that app authorizes it; each participant's MCP client connection stays their own.
 _Avoid_: A client per participant or per installation; calling the client ID a secret.
+
+**Self-registered app**:
+An OAuth client an AI app registers for itself on its first connection, with only the service's address (client IDs start with `app.`). Its name is the app's own and unverified; the consent page names it by the address it returns to. It is removed when nobody authorized it within 7 days of its registration; once authorized it stays while any of its grants does, revoked or not, because the app keeps its client ID.
+_Avoid_: Calling it a shared client, or trusting the name it gives.
 
 **AimHarder password**:
 The password of a participant's AimHarder account, which they also type to sign in to the hosted service. Only AimHarder says whether it is right, and only AimHarder can change or recover it.

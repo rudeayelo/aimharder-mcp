@@ -192,17 +192,24 @@ test('unapproved client IDs and registration cannot fetch attacker-controlled me
     'http://localhost:8787/.well-known/oauth-authorization-server/api/auth'
   );
   const metadata = (await discovery.json()) as Record<string, unknown>;
-  expect(metadata.registration_endpoint).toBeUndefined();
+  // Apps register themselves (ADR 2026-12-28), but nothing they send is fetched.
+  expect(metadata.registration_endpoint).toBe('http://localhost:8787/api/auth/oauth2/register');
   expect(metadata.client_id_metadata_document_supported).not.toBe(true);
-  const registration = await worker.dispatchFetch('http://localhost:8787/api/auth/oauth2/register', {
+  const register = (body: unknown) => worker.dispatchFetch('http://localhost:8787/api/auth/oauth2/register', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      redirect_uris: ['http://169.254.169.254/callback'],
-      client_uri: 'http://169.254.169.254/metadata',
-    }),
+    body: JSON.stringify(body),
   });
-  expect(registration.status).toBeGreaterThanOrEqual(400);
+  expect((await register({ redirect_uris: ['http://169.254.169.254/callback'], client_uri: 'http://169.254.169.254/metadata' })).status).toBe(400);
+  const metadataUrls = {
+    client_uri: 'http://169.254.169.254/metadata',
+    logo_uri: 'http://169.254.169.254/logo.png',
+    jwks_uri: 'http://169.254.169.254/jwks.json',
+    sector_identifier_uri: 'http://169.254.169.254/sector.json',
+  };
+  const registered = await register({ redirect_uris: ['https://attacker.invalid/callback'], client_name: 'Synthetic app', ...metadataUrls });
+  expect(registered.status).toBe(201);
+  expect(JSON.stringify(await registered.json())).not.toContain('169.254.169.254');
   const query = new URLSearchParams({
     client_id: 'https://attacker.invalid/client.json',
     response_type: 'code',

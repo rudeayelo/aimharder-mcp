@@ -343,14 +343,20 @@ test('a concurrent refresh cannot revive a revoked client, and a fresh grant doe
   }
 });
 
-test('client registration allows only the exact approved callback, including its loopback port', async () => {
+test('a registered loopback callback may come back on another port, and nothing else of it may change', async () => {
   const fresh = new ParticipantClient('other-client');
   await authorizeSdk(fresh, { serverUrl: origin + '/mcp', forceReauthorization: true });
   const otherPort = new URL(callbackOrigin).port === '9988' ? 9989 : 9988;
-  fresh.authorizationUrl!.searchParams.set('redirect_uri', `http://127.0.0.1:${otherPort}/callback`);
-  const response = await fetch(fresh.authorizationUrl!, { headers: { cookie, accept: 'application/json' }, redirect: 'manual' });
-  // The provider refuses it, and the portal says the app can't connect: no code, no consent, no callback.
-  expect(await response.json()).toEqual({ redirect: true, url: `${origin}/consent/unavailable` });
+  const ask = async (redirect: string) => {
+    const request = new URL(fresh.authorizationUrl!);
+    request.searchParams.set('redirect_uri', redirect);
+    const response = await fetch(request, { headers: { cookie, accept: 'application/json' }, redirect: 'manual' });
+    return new URL((await response.json() as { url: string }).url, origin).pathname;
+  };
+  // RFC 8252: a native app picks its loopback port when it listens.
+  expect(await ask(`http://127.0.0.1:${otherPort}/callback`)).toBe('/consent');
+  // Another path or host: the provider refuses it, and the portal says the app can't connect: no code, no consent, no callback.
+  for (const redirect of [`http://127.0.0.1:${otherPort}/other`, `http://localhost:${otherPort}/callback`]) expect(await ask(redirect), redirect).toBe('/consent/unavailable');
 });
 
 test('an authorization that already read consent cannot restore a client revoked before code issuance', async () => {

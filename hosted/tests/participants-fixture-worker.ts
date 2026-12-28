@@ -10,7 +10,7 @@ function scheduledDatabase(database:D1Database,phase:string):D1Database {
    const value=Reflect.get(target,property);
    if(typeof value!=='function')return value;
    return async(...args:unknown[])=>{
-    const selected=phase==='code-write'?/\binsert\s+into\s+["`]?verification["`]?/i.test(sql):sql.includes('SELECT c.clientId,COALESCE(r.generation,0)');
+    const selected=phase==='code-write'?/\binsert\s+into\s+["`]?verification["`]?/i.test(sql):sql.includes('LEFT JOIN portal_mcp_revocation r ON r.userId=p.userId AND r.clientId=?');
     if(selected)await fetch('https://synthetic-scheduler.invalid/'+phase);
     return Reflect.apply(value,target,args);
    };
