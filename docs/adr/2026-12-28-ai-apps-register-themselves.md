@@ -1,6 +1,6 @@
 # ADR: AI apps register themselves
 
-Status: accepted on 2026-12-28 by the maintainer for [#151](https://github.com/rudeayelo/aimharder-mcp/issues/151), under [#103](https://github.com/rudeayelo/aimharder-mcp/issues/103). Implemented in [#207](https://github.com/rudeayelo/aimharder-mcp/pull/207) and not deployed: until it is, the hosted service keeps the policy of the [shared client per AI app](2026-12-25-one-shared-client-per-ai-app.md). How it is built is under [Implementation](#implementation-2026-12-28).
+Status: accepted on 2026-12-28 by the maintainer for [#151](https://github.com/rudeayelo/aimharder-mcp/issues/151), under [#103](https://github.com/rudeayelo/aimharder-mcp/issues/103). Implemented in [#207](https://github.com/rudeayelo/aimharder-mcp/pull/207) and deployed on 2026-12-28 ([record](../hosted-test-environment.md#result-of-the-self-registered-apps-rollout-2026-12-28)). It replaces the registration policy of the [shared client per AI app](2026-12-25-one-shared-client-per-ai-app.md). How it is built is under [Implementation](#implementation-2026-12-28).
 
 It replaces the closed registration policy (no dynamic registration, operator-reviewed callbacks only) in the [hosted MCP client authorization decision](2026-10-18-hosted-mcp-client-authorization.md) and in the shared client decision. Exact callbacks, PKCE, explicit consent on every authorization, and grants per person stay.
 

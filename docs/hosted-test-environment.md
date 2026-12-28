@@ -4,9 +4,11 @@ Operator setup and record of the one hosted environment ([decision](adr/2026-12-
 
 It began as the operator setup for the local [invited portal](hosted-admission.md), [ticket #71](https://github.com/rudeayelo/aimharder-mcp/issues/71). On 2026-10-18 the user authorized creating this test environment without purchases or plan changes. This is not authorization for a production launch, billing activation, broader token permissions, a new mail provider or real AimHarder actions. The user subsequently supplied an existing Resend token for this mail gate; the [Resend decision](adr/2026-10-18-resend-transactional-delivery.md) records that additional authorization. The [test-environment decision](adr/2026-10-18-isolated-cloudflare-test-environment.md) records the boundary.
 
-Current deployment, 2026-12-28: `main` at `24348af0`, version `aefe13db`, deployment `515876c0`, on `https://aimdeeper.com` ([record](#result-of-the-sign-in-rollout-2026-12-28)).
+Current deployment, 2026-12-28: `main` at `5c22aea5`, version `566109c3`, deployment `888a49fa`, on `https://aimdeeper.com` ([record](#result-of-the-self-registered-apps-rollout-2026-12-28)).
 
-Previous deployment, 2026-12-27: `main` at `9ed4a426`, version `24aae25c`, deployment `2057e1bd` ([record](#host-switch-to-aimdeepercom-2026-12-27)).
+Previous deployment, 2026-12-28: `main` at `24348af0`, version `aefe13db`, deployment `515876c0` ([record](#result-of-the-sign-in-rollout-2026-12-28)).
+
+Earlier deployment, 2026-12-27: `main` at `9ed4a426`, version `24aae25c`, deployment `2057e1bd` ([record](#host-switch-to-aimdeepercom-2026-12-27)).
 
 Previous status, 2026-11-10: [the RFT publication rollout](hosted-rft-publication-deployment.md) is verified for integrated source `47446f44701a77cabd654f0524cdf6718ef48406`, exact module hash `236e70c4d33a747b2b7fc21f0c0c1fcbf57d319ae37991a9987264e1d6ab5c30`, preserved provider configuration and fresh native read-only RFT draft/ready behavior. No sporting write was performed. npm `0.5.5` is published; exact registry verification is recorded separately in that receipt.
 
@@ -207,6 +209,36 @@ Approved by the maintainer. Times are UTC.
 **Reported by the maintainer:** everything in the requested test works. It asked for signing in, seeing the same account, one question from ChatGPT and one from Hermes, and the link that recovers the password at AimHarder.
 
 **Not done:** sending an invitation (part of step 6), changing a real AimHarder password, and the cleanup.
+
+### Result of the self-registered apps rollout (2026-12-28)
+
+Approved by the maintainer. It follows the [rollout steps](hosted-mcp-authorization.md#rollout-of-self-registered-apps). Times are UTC.
+
+**Read back by the operator from the provider:**
+
+- **Migration:** `0011-self-registered-apps.sql` applied once. The table and its three indexes exist, the grants are the same as before, none has a callback, no client starts with `app.`, and the foreign key check is empty.
+- **Deploy at 21:51:**
+
+  | Item | Value |
+  | --- | --- |
+  | Source | `5c22aea59d30346d5ebfac7b1cedb2c043692da8` |
+  | Version | `566109c3-9bec-4a10-98a1-2c3dd4f945c1` |
+  | Deployment | `888a49fa-6d89-48c4-8f35-0d905e14178b` |
+  | Module SHA-256 | `7ba24d4293478d0036530c209e2bd1ceebd9e19ecf600367254cc4cdceaa4897` |
+  | Previous version, for the rollback | `aefe13db-fd34-46f2-865c-958582e80569` |
+
+  No binding was added or removed, and only `LOGNORTH_RELEASE` changed its value among the readable ones.
+- **Anonymous checks:** the metadata has a `registration_endpoint`; an invalid registration answers 400 `invalid_redirect_uri`; `get-clients` answers 404; a POST to authorize answers 405; `/mcp` without a token answers 401.
+
+**Read from service logs and stored state:**
+
+- Authorized `/mcp` requests answered 200 on the new version at 21:52 and 21:55. The logs do not say which app sent them.
+- One live authorization each for `aimdeeper-chatgpt` and `aimdeeper-hermes`, the same as before.
+- The scheduled maintenance completed on the new version, and LogNorth has no errors since the deploy.
+
+**Found:** Cloudflare answers 403 (error 1010, before the Worker) to requests with the user agent `Python-urllib/3.12`. The user agents `Muse/1.0` and `curl/8.5.0` reach the Worker. A [third-party report](https://mcptower.com/blog/how-muse-calls-mcp-servers) says Muse sometimes calls a server from a Python script of its own, so this may affect it. Nothing was changed.
+
+**Not done:** the real apps of [#151](https://github.com/rudeayelo/aimharder-mcp/issues/151) and a 2025-11-25 request with a real token.
 
 ## Complex prescription code-only rollout (2026-10-21)
 
