@@ -13,7 +13,7 @@
  * decides how consent names it, and Settings names it the same way from the
  * callback its grant returned to.
  */
-import type { createAuth, HostedEnvironment } from './auth.js';
+import { providerPages, type createAuth, type HostedEnvironment } from './auth.js';
 import { participant } from './admission.js';
 import { revokeClient } from './oauth-grants.js';
 import { brand } from './brand.js';
@@ -63,17 +63,48 @@ function registeredPresentation(client: { clientId: string; name: string | null;
 
 /**
  * The CSP source that lets the consent form lead to this callback: an HTTP(S)
- * callback by its address without the query, an IPv6 loopback by its port and
+ * callback by its address without the query, the IPv6 loopback by its port and
  * path, a private scheme by its scheme (the narrowest sources Chromium matches). `;` and `,` would end the
  * source, so they are percent-encoded (CSP compares paths decoded).
  */
 function formActionSource(callback: URL): string {
   const path = callback.pathname.replaceAll(';', '%3B').replaceAll(',', '%2C');
   // CSP has no IPv6 host: Chromium drops `http://[::1]:…` and blocks Allow, so the host is a wildcard on that port and path.
-  if (callback.hostname.startsWith('[')) return `${callback.protocol}//*${callback.port ? `:${callback.port}` : ''}${path}`;
+  // Only for the loopback: registration refuses any other IPv6 callback, and one from before is named as written, which blocks Allow.
+  if (callback.hostname === '[::1]') return `${callback.protocol}//*${callback.port ? `:${callback.port}` : ''}${path}`;
   if (callback.protocol === 'http:' || callback.protocol === 'https:') return `${callback.origin}${path}`;
   // Chromium reads no host in a private scheme (`raycast://oauth/callback`): a source with one never matched.
   return callback.protocol;
+}
+
+/** The portal pages the provider may answer a decision with, which the portal follows itself: signing in again, the consent page, its error page. */
+const providerSteps = new Set<string>([providerPages.login, providerPages.consent, '/api/auth/error']);
+
+/** The path and query of the provider's next step within the portal, or null when the answer is anything else (a callback). */
+function providerStep(env: HostedEnvironment, target: string): string | null {
+  let url: URL;
+  try { url = new URL(target, env.BASE_URL); } catch { return null; }
+  return url.origin === new URL(env.BASE_URL).origin && providerSteps.has(url.pathname) ? url.pathname + url.search : null;
+}
+
+/**
+ * Whether `target` is what the provider makes of this request's callback, as
+ * written: Allow sets `code`, `state` and `iss` on it (URL.searchParams, which
+ * reserializes its query), Deny appends `error`, `error_description`, `state`
+ * and `iss` to its query as written. Nothing else may differ.
+ */
+function returnsToCallback(redirectUri: string, target: string): boolean {
+  let answer: URL;
+  let made: URL;
+  try { answer = new URL(target); made = new URL(redirectUri); } catch { return false; }
+  const returned = (keys: string[]) => keys.flatMap(key => { const value = answer.searchParams.get(key); return value === null ? [] : [[key, value] as [string, string]]; });
+  if (answer.searchParams.has('code')) for (const [key, value] of returned(['code', 'state', 'iss'])) made.searchParams.set(key, value);
+  else {
+    const added = new URLSearchParams(returned(['error', 'error_description', 'state', 'iss'])).toString();
+    if (!added) return false;
+    made.search = made.search ? `${made.search}${made.search.endsWith('&') ? '' : '&'}${added}` : added;
+  }
+  return made.href === target;
 }
 
 /** The provider's error page for a client it does not accept (`/api/auth/error?error=invalid_client`), as a URL. */
@@ -268,21 +299,19 @@ export async function handleConnections(request: Request, env: HostedEnvironment
     }
     const target = typeof answer?.url === 'string' ? answer.url : '';
     if (isClientRejection(env, target)) return seeOther(unavailablePath);
-    let callback: URL | undefined;
-    try { callback = new URL(target, env.BASE_URL); } catch { /* not a URL */ }
-    // An answer within the portal (signing in again, for one) is the provider's next step: follow it here.
-    if (callback?.origin === new URL(env.BASE_URL).origin) return seeOther(callback.pathname + callback.search);
-    // Leave the portal only for the callback of this request, registered for this client, with what the provider added.
+    // The provider's next step within the portal (signing in again, for one): only its own pages, followed here.
+    const step = providerStep(env, target);
+    if (step) return seeOther(step);
+    // Anything else is a callback, even on this host: leave only for this request's registered callback, as the provider makes it, kept absolute.
     const client = await registeredCallbacks(env, query.get('client_id') ?? '');
     const redirectUri = query.get('redirect_uri') ?? '';
-    const returnsThere = target === redirectUri || target.startsWith(redirectUri + (redirectUri.includes('?') ? '&' : '?'));
-    if (!callback || !client || !returnsThere || !registeredPresentation(client, redirectUri)) return seeOther(unavailablePath);
-    const leave = seeOther(callback.href);
+    if (!client || !registeredPresentation(client, redirectUri) || !returnsToCallback(redirectUri, target)) return seeOther(unavailablePath);
+    const leave = seeOther(target);
     // The first app this person allows, with AimHarder connected: Settings celebrates it once (D15).
     // The grant ledger gets a row when an app first exchanges its code and keeps it when the app
     // is revoked, so no row means no app was ever authorized.
     const clientId = query.get('client_id') ?? '';
-    if (form.get('accept') === 'true' && callback.searchParams.has('code') && await env.AUTH_DB.prepare(`SELECT
+    if (form.get('accept') === 'true' && new URL(target).searchParams.has('code') && await env.AUTH_DB.prepare(`SELECT
         NOT EXISTS (SELECT 1 FROM portal_mcp_grant WHERE userId=?1) AND EXISTS (SELECT 1 FROM portal_aimharder_connection WHERE userId=?1) AS first`)
       .bind(session.user.id).first<number>('first'))
       leave.headers.append('set-cookie', celebrationCookieHeader(request, clientId));

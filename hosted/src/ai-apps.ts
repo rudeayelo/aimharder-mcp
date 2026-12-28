@@ -56,12 +56,17 @@ export type Presentation =
 /** Muse has no mark here: the right to show it is not settled. */
 const knownMarks: Record<KnownWebApp, MarkName | null> = { chatgpt: 'chatgpt', claude: 'claude', muse: null };
 
+/** Double quotation marks of any kind (straight, curly, low, angle and full-width): one in a name would close the quotes it is shown in. */
+const doubleQuotes = /["“”„‟«»＂〝〞〟]/gu;
+/** A name an app gave itself, as it is shown between quotes: without double quotation marks, its spaces collapsed; null when nothing is left. Apostrophes stay. */
+const quotableName = (name: string | null) => name?.replace(doubleQuotes, '').replace(/\s+/gu, ' ').trim() || null;
+
 export function presentation(client: { clientId: string; name: string | null }, callback: string): Presentation | null {
-  const name = client.name?.trim() || null;
   if (!client.clientId.startsWith(selfRegisteredPrefix)) {
     const app = appOfCallback(callback);
-    return app ? { kind: 'app', name: name ?? aiAppNames[app], mark: app } : null;
+    return app ? { kind: 'app', name: client.name?.trim() || aiAppNames[app], mark: app } : null;
   }
+  const name = quotableName(client.name);
   const known = (Object.keys(knownWebApps) as KnownWebApp[]).find(app => knownWebApps[app].callback === callback);
   if (known) return { kind: 'app', name: knownWebApps[known].name, mark: knownMarks[known] };
   let url: URL;

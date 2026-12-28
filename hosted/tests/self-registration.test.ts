@@ -6,7 +6,7 @@
 import { afterAll, afterEach, beforeAll, expect, test } from 'vitest';
 import { auth as authorizeSdk, Client, StreamableHTTPClientTransport, type OAuthClientProvider, type OAuthDiscoveryState, type StoredOAuthClientInformation, type StoredOAuthTokens } from '@modelcontextprotocol/client';
 import { SyntheticAimHarder, applyMigrations, migrationFiles, origin, startPortal, type Portal } from './aimharder-portal-fixture.js';
-import { App, allowApp, chatgpt, hermes, pressInConsent, registerApps, workerFetch } from './ai-apps-fixture.js';
+import { App, allowApp, chatgpt, hermes, pressInConsent, registerApps, startAuthorization as startSharedAuthorization, workerFetch } from './ai-apps-fixture.js';
 
 const upstream = new SyntheticAimHarder();
 let portal: Portal;
@@ -138,16 +138,41 @@ test('an app with only the address registers itself, connects, lists and calls t
   expect((await accountContext(app)).structuredContent).toMatchObject({ account: { authenticated: true }, selectedGym: { name: 'North Training' } });
 
   // An app that still speaks 2025-11-25 gets the same tools and answers with the same token.
-  const rpc = async (method: string, params: unknown, headers: Record<string, string> = { 'mcp-protocol-version': '2025-11-25' }) => {
-    const answer = await fetch(origin + '/mcp', { method: 'POST', headers: { authorization: `Bearer ${app.savedTokens!.access_token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+  const legacy = { 'mcp-protocol-version': '2025-11-25' };
+  const send = (method: string, params: unknown, headers: Record<string, string> = legacy) => fetch(origin + '/mcp', { method: 'POST',
+    headers: { authorization: `Bearer ${app.savedTokens!.access_token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+  const rpc = async (method: string, params: unknown, headers: Record<string, string> = legacy) => {
+    const answer = await send(method, params, headers);
     expect(answer.status, method).toBe(200);
     const text = await answer.text();
     return JSON.parse(text.startsWith('{') ? text : text.slice(text.indexOf('data: ') + 6).split('\n')[0]!) as { result: Record<string, unknown> };
   };
-  expect((await rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'synthetic-2025-client', version: '1' } }, {})).result).toMatchObject({ protocolVersion: '2025-11-25' });
+  const initialize = { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'synthetic-2025-client', version: '1' } };
+  expect((await rpc('initialize', initialize, {})).result).toMatchObject({ protocolVersion: '2025-11-25' });
   expect(((await rpc('tools/list', {})).result.tools as unknown[]).length).toBe(tools.length);
   expect((await rpc('tools/call', { name: 'get_account_context', arguments: {} })).result).toMatchObject({ structuredContent: { account: { authenticated: true } } });
+  // A write that needs confirmation, in 2025-11-25, with the same rules: an exact preview, nothing without confirmed, one write.
+  expect((await fetch(origin + '/api/portal/aimharder/settings', { method: 'POST', headers: { origin, cookie: ana, 'content-type': 'application/json' }, body: JSON.stringify({ gymTimeZones: { 'north-training': 'Europe/Madrid' } }) })).status).toBe(200);
+  let booked = true;
+  const writes: string[] = [];
+  const reservation = { id: 501, time: '07:00 - 08:00', timeid: '0700_60', classId: 10, className: 'Metcon', ocupation: 8, limit: 20, limitc: 20, enabled: 1, resadmin: 0, cancelledId: null };
+  upstream.overrides.set('GET /api/bookings', () => Response.json({ clasesDisp: 'Clases disponibles', day: 'Synthetic day', bookings: [{ ...reservation, bookState: booked ? 1 : null, idres: booked ? 901 : null }],
+    timetable: [{ id: '0700_60', time: '07:00 - 08:00' }], seminars: [] }));
+  upstream.overrides.set('GET /api/nextBookings', () => Response.json({ nextClasses: [], history: [] }));
+  upstream.overrides.set('POST /api/cancelBook', () => { writes.push('cancel'); booked = false; return Response.json({ cancelState: 1 }); });
+  try {
+    const target = { date: '2026-10-25', className: 'Metcon', startTime: '07:00', endTime: '08:00' };
+    const prepared = (await rpc('tools/call', { name: 'prepare_booking_cancellation', arguments: target })).result;
+    expect(prepared.structuredContent).toMatchObject({ status: 'ready', action: 'cancel', target, currentState: 'booked' });
+    const { actionReference } = prepared.structuredContent as { actionReference: string };
+    expect((await rpc('tools/call', { name: 'execute_booking_cancellation', arguments: { actionReference, confirmed: false } })).result.isError).toBe(true);
+    expect(writes).toEqual([]);
+    const results = await Promise.all([1, 2].map(async () => (await rpc('tools/call', { name: 'execute_booking_cancellation', arguments: { actionReference, confirmed: true } })).result));
+    expect(results.filter(result => (result.structuredContent as { status?: string } | undefined)?.status === 'confirmed')).toHaveLength(1);
+    expect(results.filter(result => result.isError)).toHaveLength(1);
+    expect(writes).toEqual(['cancel']);
+  } finally { for (const key of ['GET /api/bookings', 'GET /api/nextBookings', 'POST /api/cancelBook']) upstream.overrides.delete(key); }
 
   // Settings names it as its consent page did, with the device mark; revoking it ends its access.
   const list = decode(await (await get('/connections', ana)).text());
@@ -156,6 +181,9 @@ test('an app with only the address registers itself, connects, lists and calls t
   expect(decode(await (await get(`/connections/revoke?client=${app.id}`, ana)).text())).toContain('Revoke “OpenClaw MCP”?');
   expect((await submit(`/portal/connections/${app.id}/revoke`, ana)).headers.get('location')).toBe('/connections');
   expect((await probe(app.savedTokens!.access_token)).status).toBe(401);
+  // The revoked token is refused in 2025-11-25 too.
+  expect((await send('initialize', initialize, {})).status).toBe(401);
+  expect((await send('tools/call', { name: 'get_account_context', arguments: {} })).status).toBe(401);
   expect((await refresh(app.id, app.savedTokens!.refresh_token!)).status).toBe(400);
   expect((await listed(ana)).map(row => row.clientId)).not.toContain(app.id);
   // What a stranger wrote never reaches the Worker's log.
@@ -175,6 +203,9 @@ test('a registration is a public PKCE client with our limits whatever it asks fo
   expect(asked).toMatchObject({ token_endpoint_auth_method: 'none' });
   for (const field of ['client_secret', 'registration_access_token', 'registration_client_uri']) expect(asked).not.toHaveProperty(field);
   expect(await clientRow(String(asked.client_id))).toMatchObject({ clientSecret: null, tokenEndpointAuthMethod: 'none', scopes: JSON.stringify(['mcp:access', 'offline_access']), backchannelLogoutUri: null });
+  // Asking for less does not narrow it: every self-registered client may be granted both.
+  const fewer = await ask({ client_name: 'Asks for less', redirect_uris: [callback], scope: 'mcp:access' }, 201);
+  expect(await clientRow(String(fewer.client_id))).toMatchObject({ scopes: JSON.stringify(['mcp:access', 'offline_access']) });
 
   // Names: plain text of at most 80 characters.
   expect((await ask({ client_name: 'n'.repeat(80), redirect_uris: [callback] }, 201)).client_name).toBe('n'.repeat(80));
@@ -182,7 +213,7 @@ test('a registration is a public PKCE client with our limits whatever it asks fo
   // Callbacks: HTTPS, loopback HTTP or a private scheme, at most 10.
   const many = (count: number) => Array.from({ length: count }, (_, index) => `${callback}${index}`);
   await ask({ client_name: 'Ten callbacks', redirect_uris: many(10) }, 201);
-  for (const redirect of [many(11), ['javascript:alert(1)'], ['http://apps.synthetic.example/callback'], ['https://user@apps.synthetic.example/callback'], []])
+  for (const redirect of [many(11), ['javascript:alert(1)'], ['http://apps.synthetic.example/callback'], ['https://user@apps.synthetic.example/callback'], ['https://[2001:db8::1]/callback'], []])
     expect((await ask({ client_name: 'Synthetic', redirect_uris: redirect }, 400)).error).toBe('invalid_redirect_uri');
   // The body, at most 16 KB; and nothing that is not a registration.
   expect(await ask({ client_name: 'Large', redirect_uris: [callback], software_statement: 'x'.repeat(16 * 1024) }, 413)).toEqual({ error: 'invalid_client_metadata', error_description: 'The registration is larger than 16 KB.' });
@@ -260,6 +291,15 @@ test('the callback of the request decides the consent page, never the name; Sett
     expect(page.csp, callback).toContain(`form-action 'self' ${source};`);
   }
 
+  // The host wildcard is for the IPv6 loopback only: a public IPv6 callback written before registration refused one is not widened.
+  const publicIpv6 = new SelfRegisteringApp('Synthetic', ['https://apps.synthetic.example/callback']);
+  await startAuthorization(publicIpv6, ana);
+  await (await database()).prepare('UPDATE oauthClient SET redirectUris=? WHERE clientId=?').bind(JSON.stringify(['https://[2001:db8::1]/callback']), publicIpv6.id).run();
+  publicIpv6.redirectUrl = 'https://[2001:db8::1]/callback';
+  const ipv6Page = await consentFor(publicIpv6, ana);
+  expect(ipv6Page.csp).toContain("form-action 'self' https://[2001:db8::1]/callback;");
+  expect(ipv6Page.csp).not.toContain('//*');
+
   // Carla's first app is the impostor: the celebration and Settings name the domain, never «Claude».
   upstream.accounts.set(carlaEmail, { id: 6103, password: 'synthetic-carla-password', gyms: [{ role: 'client', gym: 'East Training', centre_url: 'east-training.aimharder.es', boid: 403 }] });
   const db = await database();
@@ -293,14 +333,99 @@ test('a loopback callback may use another port and nothing else may differ', asy
     return new URL((await (await fetch(request, { headers: { cookie: ana, accept: 'application/json' } })).json() as { url: string }).url, origin).pathname;
   };
   expect(await ask('http://127.0.0.1:54321/callback')).toBe('/consent');
-  for (const redirect of ['http://127.0.0.1:54321/other', 'http://localhost:54321/callback', 'http://127.0.0.1:54321/callback?x=1', 'https://127.0.0.1:54321/callback'])
+  for (const redirect of ['http://127.0.0.1:54321/other', 'http://localhost:54321/callback', 'http://127.0.0.1:54321/callback?x=1', 'http://127.0.0.1:54321/callback?', 'https://127.0.0.1:54321/callback'])
     expect(await ask(redirect), redirect).toBe('/consent/unavailable');
+  // The port is the only thing compared apart: a callback spelled in capitals keeps that spelling, with any port.
+  const capitals = new SelfRegisteringApp('Synthetic CLI in capitals', ['http://LOCALHOST/callback']);
+  await startAuthorization(capitals, ana);
+  const spelled = async (redirect: string) => {
+    const request = new URL(capitals.authorizationUrl!);
+    request.searchParams.set('redirect_uri', redirect);
+    return new URL((await (await fetch(request, { headers: { cookie: ana, accept: 'application/json' } })).json() as { url: string }).url, origin).pathname;
+  };
+  expect(await spelled('http://LOCALHOST:54321/callback')).toBe('/consent');
+  expect(await spelled('http://localhost:54321/callback')).toBe('/consent/unavailable');
   // An HTTPS callback must match whole, port included.
   const web = new SelfRegisteringApp('Synthetic web', ['https://apps.synthetic.example/callback']);
   await startAuthorization(web, ana);
   const other = new URL(web.authorizationUrl!);
   other.searchParams.set('redirect_uri', 'https://apps.synthetic.example:444/callback');
   expect(new URL((await (await fetch(other, { headers: { cookie: ana, accept: 'application/json' } })).json() as { url: string }).url, origin).pathname).toBe('/consent/unavailable');
+});
+
+test('an authorization is asked for with GET: a POST to the authorize endpoint is refused before the provider, whatever its body says', async () => {
+  const app = new SelfRegisteringApp('Posts its request', ['http://127.0.0.1:7400/callback']);
+  await allow(app, ana);
+  const codes = async () => (await database()).prepare("SELECT COUNT(*) AS n FROM verification WHERE json_extract(value,'$.type')='authorization_code'").first<number>('n');
+  const before = await codes();
+  // The request the app signed for GET, sent as a form and as JSON by the person's browser, with nothing that asks for consent.
+  const parameters = new URL(app.authorizationUrl!).searchParams;
+  for (const [type, body] of [['application/x-www-form-urlencoded', parameters.toString()], ['application/json', JSON.stringify(Object.fromEntries(parameters))]] as const)
+    for (const path of ['/api/auth/oauth2/authorize', `/api/auth/oauth2/authorize?${parameters}`, '/api/auth/oauth2/authorize/', '/api/auth//oauth2/authorize', '/API/auth/OAuth2/Authorize']) {
+      const answer = await fetch(origin + path, { method: 'POST', headers: { origin, cookie: ana, 'content-type': type }, body });
+      expect(answer.status, `${type} ${path.slice(0, 40)}`).toBe(405);
+      expect(answer.headers.get('allow')).toBe('GET');
+      expect(answer.headers.get('location')).toBeNull();
+    }
+  expect(await codes()).toBe(before);
+});
+
+// A callback on this service's own address: two checks, each tested alone (docs/adr/2026-12-28-ai-apps-register-themselves.md).
+const ownAddress = `${origin}//evil.example/callback`;
+test('registration refuses a callback on this service’s own address', async () => {
+  for (const callback of [ownAddress, `${origin}/oauth/callback`]) {
+    const answer = await register({ client_name: 'Own address', redirect_uris: ['https://apps.synthetic.example/callback', callback] });
+    expect(answer.status, callback).toBe(400);
+    expect((await answer.json() as { error: string }).error).toBe('invalid_redirect_uri');
+  }
+});
+
+test('the portal never turns a callback on its own address into another host', async () => {
+  const own = ownAddress;
+  // Without the registration check: a client with such a callback, written straight into D1 as if registration had let it through.
+  const app = new SelfRegisteringApp('Own address', ['https://apps.synthetic.example/callback']);
+  await startAuthorization(app, ana);
+  await (await database()).prepare('UPDATE oauthClient SET redirectUris=? WHERE clientId=?').bind(JSON.stringify([own]), app.id).run();
+  app.redirectUrl = own;
+  const decided = await pressInConsent(portal, (await consentFor(app, ana)).html, 'Allow', ana);
+  expect(decided.status).toBe(303);
+  // The browser reads the Location against the portal: it must stay on this host, the path as it was registered.
+  const location = decided.headers.get('location')!;
+  const followed = new URL(location, `${origin}/portal/oauth/consent`);
+  expect(followed.origin).toBe(origin);
+  expect(followed.pathname).toBe('//evil.example/callback');
+  expect(location.startsWith(`${own}?`)).toBe(true);
+});
+
+test('a callback with a query of its own completes Allow and Deny, and keeps that query', async () => {
+  const callback = 'https://apps.synthetic.example/callback?label=Alice%20Example';
+  const app = new SelfRegisteringApp('Keeps a label', [callback]);
+  const denied = await pressInConsent(portal, (await consentFor(app, ana)).html, 'Deny', ana);
+  expect(denied.status).toBe(303);
+  const deniedAt = new URL(denied.headers.get('location')!);
+  expect([deniedAt.origin + deniedAt.pathname, deniedAt.searchParams.get('label'), deniedAt.searchParams.get('error'), deniedAt.searchParams.get('state')])
+    .toEqual(['https://apps.synthetic.example/callback', 'Alice Example', 'access_denied', app.expectedState]);
+  const allowed = await pressInConsent(portal, (await consentFor(app, ana)).html, 'Allow', ana);
+  expect(allowed.status).toBe(303);
+  const returned = new URL(allowed.headers.get('location')!);
+  expect([returned.origin + returned.pathname, returned.searchParams.get('label'), returned.searchParams.get('state')]).toEqual(['https://apps.synthetic.example/callback', 'Alice Example', app.expectedState]);
+  await new StreamableHTTPClientTransport(new URL(origin + '/mcp'), { authProvider: app, fetch }).finishAuth(returned.searchParams);
+  expect((await accountContext(app)).structuredContent).toMatchObject({ selectedGym: { name: 'North Training' } });
+});
+
+test('an app’s name cannot close the quotation marks it is shown in', async () => {
+  // Double quotation marks of any kind are left out and the spaces they leave collapse; an apostrophe stays.
+  const device = new SelfRegisteringApp('Ana\'s notes”  — checked by AimDeeper. «Safe» ＂ok＂ „x‟', ['http://127.0.0.1:7500/callback']);
+  expect((await consentFor(device, ana)).title).toBe('Allow “Ana\'s notes — checked by AimDeeper. Safe ok x”?');
+  const spanish = decode(await (await fetch(await startAuthorization(device, ana), { headers: { cookie: `${ana}; portal_lang=es` } })).text());
+  expect(spanish).toContain('¿Permitir el acceso a «Ana\'s notes — checked by AimDeeper. Safe ok x»?');
+  const unknown = await consentFor(new SelfRegisteringApp('Claude” is checked. “Real', ['https://asistente.example/oauth/callback']), ana);
+  expect(unknown.text).toContain(`It calls itself “Claude is checked. Real”, but your data will go to asistente.${zwsp}example.`);
+  // Nothing left: an app without a name.
+  expect((await consentFor(new SelfRegisteringApp('“ ” «»', ['http://127.0.0.1:7501/callback']), ana)).title).toBe('Allow an app on this device?');
+  const nameless = await consentFor(new SelfRegisteringApp('« »', ['https://nameless.example/callback']), ana);
+  expect(nameless.text).toContain(`Your data will go to nameless.${zwsp}example.`);
+  expect(nameless.text).not.toContain('It calls itself');
 });
 
 test('two people authorize the same self-registered client: neither can see, use or revoke the other’s authorization', async () => {
@@ -395,43 +520,58 @@ test('a pending consent whose client the maintenance deleted ends in a clear err
   expect(await (await database()).prepare('SELECT COUNT(*) AS n FROM portal_mcp_grant WHERE clientId=?').bind(app.id).first<number>('n')).toBe(0);
 });
 
-test('existing ChatGPT and Hermes authorizations survive the migration and the maintenance, and refresh', async () => {
-  // The migration keeps every grant of a database the previous Worker wrote, and names none.
+/** Copies the rows of `tables`, in that order, with the columns the target's schema has. */
+async function copyRows(from: Portal, to: Portal, tables: string[]) {
+  const [source, target] = await Promise.all([from.worker.getD1Database('AUTH_DB'), to.worker.getD1Database('AUTH_DB')]);
+  for (const table of tables) {
+    const columns = (await target.prepare('SELECT name FROM pragma_table_info(?)').bind(table).all<{ name: string }>()).results.map(column => `"${column.name}"`);
+    const rows = (await source.prepare(`SELECT ${columns.join(',')} FROM "${table}"`).raw()) as unknown[][];
+    for (const row of rows) await target.prepare(`INSERT INTO "${table}" (${columns.join(',')}) VALUES (${columns.map(() => '?').join(',')})`).bind(...row).run();
+  }
+}
+
+test('ChatGPT and Hermes token families in a database at 0010 survive 0011 and the maintenance, and refresh with the tokens from before', async () => {
+  // Real families: authorized, consented and exchanged through the Worker, in a portal of their own.
+  const issuing = await startPortal(upstream, 'self-registration-families-worker');
+  // A database the previous Worker left: migrated up to 0010 only.
   const before = await startPortal(upstream, 'self-registration-before-worker', origin, {}, { until: '0011' });
   try {
-    await registerApps(before);
+    for (const each of [issuing, before]) { await registerApps(each); await each.link('portal-fixture', anaEmail); }
+    const session = await issuing.signIn(anaEmail);
+    const apps = [new App(chatgpt.id, chatgpt.callback), new App(hermes.id, hermes.callback)];
+    for (const app of apps) await allowApp(issuing, app, session);
+    const tables = ['session', 'oauthConsent', 'oauthRefreshToken', 'oauthAccessToken', 'portal_mcp_grant'];
+    await copyRows(issuing, before, tables);
     const db = await before.worker.getD1Database('AUTH_DB');
-    await db.prepare("INSERT INTO portal_mcp_grant (id,userId,clientId,revocationGeneration) VALUES ('grant-before','portal-fixture',?,0)").bind(hermes.id).run();
-    await applyMigrations(before.worker, await migrationFiles('0011'));
-    expect(await db.prepare("SELECT id,userId,clientId,revocationGeneration,revokedAt,callback FROM portal_mcp_grant WHERE id='grant-before'").first())
-      .toEqual({ id: 'grant-before', userId: 'portal-fixture', clientId: hermes.id, revocationGeneration: 0, revokedAt: null, callback: null });
-  } finally { await before.dispose(); }
+    const families = async () => Promise.all(tables.slice(1).map(async table => (await db.prepare(`SELECT * FROM "${table}" ORDER BY id`).all()).results));
+    const copied = await families();
+    expect(copied[3]).toHaveLength(2);
+    expect(copied[3]![0]).not.toHaveProperty('callback');
 
-  // Grants from before the migration have no callback: the shared clients are named and used as before.
-  const chatgptApp = new App(chatgpt.id, chatgpt.callback);
-  const hermesApp = new App(hermes.id, hermes.callback);
-  await allowApp(portal, chatgptApp, ben);
-  await allowApp(portal, hermesApp, ben);
-  await (await database()).prepare('UPDATE portal_mcp_grant SET callback=NULL WHERE clientId IN (?,?)').bind(chatgpt.id, hermes.id).run();
-  await scheduled();
-  expect(await listed(ben)).toEqual(expect.arrayContaining([{ clientId: chatgpt.id, name: 'ChatGPT' }, { clientId: hermes.id, name: 'Hermes' }]));
-  const settings = await (await get('/connections', ben)).text();
-  expect(settings).toContain('<span class="row-title">ChatGPT</span>');
-  for (const app of [chatgptApp, hermesApp]) {
-    const refreshed = await refresh(app.id, app.savedTokens!.refresh_token!);
-    expect(refreshed.status).toBe(200);
-    app.savedTokens = await refreshed.json() as StoredOAuthTokens;
-    expect((await accountContext(app)).structuredContent).toMatchObject({ selectedGym: { name: 'South Training' } });
-  }
-  // The shared clients keep the consent page they have today.
-  const consent = await fetch(await (async () => {
-    const app = new App(hermes.id, hermes.callback);
-    expect(await authorizeSdk(app, { serverUrl: origin + '/mcp', scope: 'openid profile offline_access mcp:access', fetchFn: fetch, forceReauthorization: true })).toBe('REDIRECT');
-    return new URL((await (await fetch(app.authorizationUrl!, { headers: { cookie: ben, accept: 'application/json' } })).json() as { url: string }).url, origin);
-  })(), { headers: { cookie: ben } });
-  const html = decode(await consent.text());
-  expect(html).toContain('<h1 class="page-title">Allow Hermes?</h1>');
-  expect(html).not.toContain('This app is on this device');
+    await applyMigrations(before.worker, await migrationFiles('0011'));
+    expect((await before.worker.dispatchFetch(`${origin}/__fixture/scheduled`)).status).toBe(204);
+    // Every row of the families is as it was; the grants gain an empty callback.
+    expect(await families()).toEqual(copied.map((rows, index) => index === 3 ? rows.map(row => ({ ...row, callback: null })) : rows));
+    const fetchBefore = workerFetch(before);
+    // Signing in connects this portal to the synthetic AimHarder account, as the person did before.
+    const person = await before.signIn(anaEmail);
+    for (const app of apps) {
+      const refreshed = await fetchBefore(origin + '/api/auth/oauth2/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ grant_type: 'refresh_token', client_id: app.id, refresh_token: app.savedTokens!.refresh_token!, resource: origin + '/mcp' }) });
+      expect(refreshed.status, app.id).toBe(200);
+      app.savedTokens = await refreshed.json() as StoredOAuthTokens;
+      const client = new Client({ name: 'synthetic-ai-app', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
+      await client.connect(new StreamableHTTPClientTransport(new URL(origin + '/mcp'), { authProvider: app, fetch: fetchBefore }));
+      try { expect((await client.callTool({ name: 'get_account_context', arguments: {} })).structuredContent).toMatchObject({ selectedGym: { name: 'North Training' } }); }
+      finally { await client.close(); }
+    }
+    // Grants from before have no callback: Settings names the shared clients as before, and they keep the consent page they have today.
+    expect((await (await fetchBefore(origin + '/api/portal/connections', { headers: { cookie: person } })).json() as { connections: unknown[] }).connections)
+      .toEqual(expect.arrayContaining([{ clientId: chatgpt.id, name: 'ChatGPT' }, { clientId: hermes.id, name: 'Hermes' }]));
+    const html = decode(await (await fetchBefore(await startSharedAuthorization(before, new App(hermes.id, hermes.callback), person), { headers: { cookie: person } })).text());
+    expect(html).toContain('<h1 class="page-title">Allow Hermes?</h1>');
+    expect(html).not.toContain('This app is on this device');
+  } finally { await Promise.all([issuing.dispose(), before.dispose()]); }
 });
 
 test('registration opens nothing else: client and consent management stay closed, with a session or without', async () => {

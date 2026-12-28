@@ -1,6 +1,7 @@
 // The production Worker with a real account store and a synthetic AimHarder,
 // for the portal's pages. Only AimHarder's login and identity
-// endpoints are answered; any other outbound request fails the test.
+// endpoints are answered, and what a test sets in `overrides`; any other
+// outbound request fails the test.
 import { readFile, readdir } from 'node:fs/promises';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { buildWorker } from '../build.mjs';
@@ -25,7 +26,7 @@ export class SyntheticAimHarder {
   failNextIdentity = 0;
   /** While set, identity requests wait for it. */
   hold: Promise<void> | undefined;
-  /** Answers one AimHarder path («METHOD path») differently while set: a maintenance page, a refusal, another account. */
+  /** Answers one AimHarder path («METHOD path», on any of its hosts) differently while set: a maintenance page, a refusal, another account, a gym's classes. */
   readonly overrides = new Map<string, () => Response | Promise<Response>>();
   /** Every request AimHarder received, as «METHOD path». */
   readonly calls: string[] = [];
@@ -40,7 +41,8 @@ export class SyntheticAimHarder {
 
   async answer(request: Request): Promise<Response> {
     const url = new URL(request.url);
-    if (url.origin !== 'https://login.aimharder.es' && url.origin !== 'https://aimharder.es') {
+    // AimHarder's own hosts: the login, the account and each gym's.
+    if (url.protocol !== 'https:' || (url.hostname !== 'aimharder.es' && !url.hostname.endsWith('.aimharder.es'))) {
       this.unexpected.push(`${request.method} ${url.origin}${url.pathname}`);
       throw new Error('Unexpected outbound request');
     }

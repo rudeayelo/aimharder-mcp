@@ -49,6 +49,9 @@ const closedClientPaths = ['/oauth2/create-client', '/oauth2/get-client', '/oaut
 /** The closed ones that carry a value in the path; `disabledPaths` compares whole paths only. */
 const closedPatterns = ['/callback/:id', '/reset-password/:token', '/admin/oauth2/resources/:identifier', '/admin/oauth2/resources/:identifier/clients/:client_id'];
 
+/** The portal pages the provider sends a person to: signing in, and the consent page (D10). */
+export const providerPages = { login: '/sign-in', consent: '/consent' } as const;
+
 /** The client an authorization request is for: in the query at authorize, in the signed request the portal posts back otherwise. */
 function requestedClient(ctx: { path: string; query?: Record<string, unknown> | undefined; body?: unknown }): string | null {
   if (ctx.path === '/oauth2/authorize') return typeof ctx.query?.client_id === 'string' ? ctx.query.client_id : null;
@@ -140,16 +143,16 @@ export function createAuth(env: HostedEnvironment) {
       portalSession,
       jwt(),
       mcp({
-        loginPage: '/sign-in',
+        loginPage: providerPages.login,
         storeTokens: { hash: digest },
         customAccessTokenClaims: ({ user }) => issueGrantClaim(env, issuingGrant, user?.id),
-        consentPage: '/consent',
+        consentPage: providerPages.consent,
         resource: `${env.BASE_URL}/mcp`,
         resources: [{ identifier: `${env.BASE_URL}/mcp`, name: brand.name, allowedScopes: ['mcp:access', 'offline_access'] }],
         resourceSeedMode: 'merge',
         scopes: ['openid', 'profile', 'offline_access', 'mcp:access'],
         grantTypes: ['authorization_code', 'refresh_token'],
-        // Apps register themselves as public PKCE clients (client-registration.ts), with these scopes only.
+        // Apps register themselves as public PKCE clients (client-registration.ts), each with these two scopes, whatever it asks for.
         allowDynamicClientRegistration: true,
         allowUnauthenticatedClientRegistration: true,
         clientRegistrationDefaultScopes: registrationScopes,

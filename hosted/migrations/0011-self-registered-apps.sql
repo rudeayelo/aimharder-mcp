@@ -6,5 +6,9 @@ CREATE TABLE portal_client_registration (
   createdAt INTEGER NOT NULL
 );
 CREATE INDEX portal_client_registration_address ON portal_client_registration(addressDigest, createdAt);
+/* The maintenance removes the rows older than an hour. */
+CREATE INDEX portal_client_registration_created ON portal_client_registration(createdAt);
+/* The maintenance looks for any grant of a self-registered client; the grant index starts with userId. */
+CREATE INDEX portal_mcp_grant_client ON portal_mcp_grant(clientId);
 /* The callback a grant's authorization returned to, so Settings names the app as its consent page did. Null for grants from before. */
 ALTER TABLE portal_mcp_grant ADD COLUMN callback TEXT;

@@ -86,12 +86,20 @@ const isStringList = (value: unknown): value is string[] => Array.isArray(value)
  * answer that refuses it. Only the fields an MCP app needs are kept, and it is
  * always a public client: whatever the request says, no secret is issued.
  */
-function registrationBody(input: unknown): Record<string, unknown> | Response {
+function registrationBody(input: unknown, serviceOrigin: string): Record<string, unknown> | Response {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return refusal('invalid_client_metadata', 'The registration must be a JSON object.');
   const metadata = input as Record<string, unknown>;
   const callbacks = metadata.redirect_uris;
   if (!isStringList(callbacks) || !callbacks.length) return refusal('invalid_redirect_uri', 'The registration must list at least one callback.');
   if (callbacks.length > maxCallbacks) return refusal('invalid_redirect_uri', `The registration lists more than ${maxCallbacks} callbacks.`);
+  for (const callback of callbacks) {
+    let url: URL;
+    try { url = new URL(callback); } catch { continue; /* The provider refuses what is not an absolute URL. */ }
+    // A code sent to this service's own address could be read by a page of it, and the portal never leads a person back into itself as a callback.
+    if (url.origin === serviceOrigin) return refusal('invalid_redirect_uri', 'This service doesn’t accept a callback on its own address.');
+    // A CSP source cannot name an IPv6 host, so the consent form could not lead to one exactly; only the IPv6 loopback is allowed, over HTTP.
+    if (url.protocol === 'https:' && url.hostname.startsWith('[')) return refusal('invalid_redirect_uri', 'This service doesn’t accept an HTTPS callback at an IPv6 address.');
+  }
   const body: Record<string, unknown> = { redirect_uris: callbacks, token_endpoint_auth_method: 'none' };
   if (metadata.client_name !== undefined) {
     if (typeof metadata.client_name !== 'string') return refusal('invalid_client_metadata', 'client_name must be text.');
@@ -100,11 +108,7 @@ function registrationBody(input: unknown): Record<string, unknown> | Response {
     if ([...name].length > maxName) return refusal('invalid_client_metadata', `client_name must be at most ${maxName} characters.`);
     if (name) body.client_name = name;
   }
-  // Only what this service grants: an app that asks for more still registers, and gets these.
-  if (typeof metadata.scope === 'string') {
-    const scopes = metadata.scope.split(' ').filter(scope => registrationScopes.includes(scope));
-    if (scopes.length) body.scope = [...new Set(scopes)].join(' ');
-  }
+  // No scope is passed on: every self-registered client is registered with `registrationScopes`, whatever it asks for.
   for (const field of ['grant_types', 'response_types'] as const)
     if (metadata[field] !== undefined) body[field] = metadata[field];
   if (metadata.application_type !== undefined) body.application_type = metadata.application_type;
@@ -131,7 +135,7 @@ export async function checkRegistration(request: Request, env: HostedEnvironment
     429, { 'retry-after': String(limited.retryAfter) });
   let input: unknown;
   try { input = JSON.parse(text); } catch { return refusal('invalid_client_metadata', 'The registration is not valid JSON.'); }
-  return registrationBody(input);
+  return registrationBody(input, new URL(env.BASE_URL).origin);
 }
 
 
@@ -142,17 +146,21 @@ export async function checkRegistration(request: Request, env: HostedEnvironment
  */
 export function callbackRegistered(registered: readonly string[], uri: string): boolean {
   if (registered.includes(uri)) return true;
-  // Each address exactly as written (no case, default port or path normalized away), on a loopback host, without user info or fragment.
-  const loopback = (text: string) => {
-    let url: URL;
-    try { url = new URL(text); } catch { return null; }
-    return url.href === text && url.protocol === 'http:' && loopbackHosts.has(url.hostname) && !url.username && !url.password && !url.hash ? url : null;
-  };
-  const asked = loopback(uri);
-  return Boolean(asked && registered.some(candidate => {
-    const url = loopback(candidate);
-    return url && url.hostname === asked.hostname && url.pathname === asked.pathname && url.search === asked.search;
-  }));
+  const asked = withoutLoopbackPort(uri);
+  return asked !== null && registered.some(candidate => withoutLoopbackPort(candidate) === asked);
+}
+
+/**
+ * A loopback HTTP callback's text with only its port taken out, or null for
+ * any other callback. The texts are compared as written: a parser would drop
+ * an empty `?` or lower a host's capitals, and so change more than the port.
+ */
+function withoutLoopbackPort(text: string): string | null {
+  let url: URL;
+  try { url = new URL(text); } catch { return null; }
+  if (url.protocol !== 'http:' || !loopbackHosts.has(url.hostname) || url.username || url.password) return null;
+  const authority = /^(http:\/\/(?:\[[^\]/?#@]*\]|[^/?#:@\[\]]*))(?::\d*)?(?=[/?#]|$)/i.exec(text);
+  return authority ? authority[1] + text.slice(authority[0].length) : null;
 }
 
 /**
