@@ -2,7 +2,7 @@
 
 Operator setup and record of the one hosted environment ([decision](adr/2026-12-27-one-hosted-environment-on-the-final-domain.md)). It started as an isolated test environment and is now the definitive one, on `https://aimdeeper.com`. The Worker and database keep the names `aimharder-mcp-pilot-test` and `aimharder-mcp-pilot-test-auth` because they identify stored data. This file, `wrangler.test.example.jsonc` and `smoke:test-environment` keep their names too. Dated sections below are records and keep their words. Being on the final domain does not open invitations: the decision lists what is still pending.
 
-It began as the operator setup for the local [invited password portal](hosted-admission.md), [ticket #71](https://github.com/rudeayelo/aimharder-mcp/issues/71). On 2026-10-18 the user authorized creating this test environment without purchases or plan changes. This is not authorization for a production launch, billing activation, broader token permissions, a new mail provider or real AimHarder actions. The user subsequently supplied an existing Resend token for this mail gate; the [Resend decision](adr/2026-10-18-resend-transactional-delivery.md) records that additional authorization. The [test-environment decision](adr/2026-10-18-isolated-cloudflare-test-environment.md) records the boundary.
+It began as the operator setup for the local [invited portal](hosted-admission.md), [ticket #71](https://github.com/rudeayelo/aimharder-mcp/issues/71). On 2026-10-18 the user authorized creating this test environment without purchases or plan changes. This is not authorization for a production launch, billing activation, broader token permissions, a new mail provider or real AimHarder actions. The user subsequently supplied an existing Resend token for this mail gate; the [Resend decision](adr/2026-10-18-resend-transactional-delivery.md) records that additional authorization. The [test-environment decision](adr/2026-10-18-isolated-cloudflare-test-environment.md) records the boundary.
 
 Current deployment, 2026-12-27: `main` at `9ed4a426`, version `24aae25c`, deployment `2057e1bd`, on `https://aimdeeper.com` ([record](#host-switch-to-aimdeepercom-2026-12-27)).
 
@@ -70,18 +70,17 @@ A move signs everybody out, because cookies belong to a host, and disconnects ev
 
 1. Give the operator's Cloudflare token DNS edit on the new zone. It is an account-owned token, under **Manage account › Account API tokens**.
 2. Verify the new sending domain in Resend and create a sending-only key restricted to it.
-3. Add the new host to [Google](hosted-google.md#provider-and-environment-setup), branding first, and keep the previous entries.
-4. Change the custom domain, the settings and the mail key in one deploy, from a baseline kept privately.
-5. Register both [shared clients](hosted-mcp-authorization.md#trusted-operator-client-provisioning) for the new resource, then do the smoke run.
-6. Verify with real use: both sign-in methods, revoking the old connections before connecting the apps again, one recovery email, and a sign-in with the new password.
-7. With the maintainer's approval, retire the previous host in Cloudflare, Resend and Google.
+3. Change the custom domain, the settings and the mail key in one deploy, from a baseline kept privately.
+4. Register both [shared clients](hosted-mcp-authorization.md#trusted-operator-client-provisioning) for the new resource, then do the smoke run.
+5. Verify with real use: signing in, revoking the old connections before connecting the apps again, and one invitation email.
+6. With the maintainer's approval, retire the previous host in Cloudflare and Resend.
 
 **Traps.**
 
-- **The private configuration must list both hosts** until step 7. The template names only the current one, and a deploy without the previous host could detach it.
+- **The private configuration must list both hosts** until step 6. The template names only the current one, and a deploy without the previous host could detach it.
 - **Outside an interactive terminal, the pinned Wrangler replaces a conflicting DNS record or custom domain without asking.** Read the zone's records and the account's custom domains right before the deploy.
 - **`vars` replaces every plain-text setting**, so list them all. The secrets file only adds or replaces.
-- **From the deploy, the previous host still serves pages but every form on it fails the origin check.** Invitation and reset links sent earlier cannot be completed. If the new host does not answer after about 15 minutes, roll back instead of waiting.
+- **From the deploy, the previous host still serves pages but every form on it fails the origin check.** Invitation links sent earlier cannot be completed. If the new host does not answer after about 15 minutes, roll back instead of waiting.
 - **A Worker rollback does not detach domains or undo provider changes.** Once the previous host is retired, the version from before the move is no longer a usable rollback: it carries the retired origin and the revoked mail key.
 - **The shared client IDs and their rows have fixed keys, and the IDs now stay the same.** In this switch the IDs changed, so nothing collided. With the same IDs, the SQL from `client:prepare` fails on the existing client and does not link it to the new resource. Prepare and review that step before the move.
 - **The page probe must be a GET.** The portal answers 404 to `HEAD` (`curl -I`) on a healthy host.
@@ -101,6 +100,80 @@ It should print `200 ssl_verify=0`. Never put a `CNAME` at the root.
 ### Resend keys
 
 Revoke a key only after confirming in the Resend dashboard that it is a sending key restricted to the domain being retired. Never revoke the operator's management key or a key of another project. If that is not certain, revoke nothing and ask the maintainer.
+
+## Rollout of the AimHarder sign-in
+
+How to deploy the version in which people [sign in with their AimHarder account](adr/2026-12-28-sign-in-with-the-aimharder-account.md). **Not done yet.** Deploying, deleting an account and the cleanup each need the maintainer's approval. Do steps 2 to 5 in one sitting. Read back every change before the next step, and keep every export private and outside the checkout.
+
+**Before starting**
+
+- **Hold the deployed `AUTH_SECRET`.** Cloudflare does not show a secret again, and step 3 needs the same value the Worker has. If nobody holds it, stop and decide with the maintainer. Replacing it is not a small step: it ends every portal session, and Better Auth encrypts with it the key that signs the AI apps' tokens.
+- Hold `VAULT_KEYS` and `VAULT_ACTIVE_KEY_ID`.
+- The recovery gate is open and no restoration is in progress. A seal written by the earlier version is refused by the new one.
+- The active administrator has an AimHarder connection saved. Without one they would be locked out.
+- Write down the deployed version ID, for the rollback, and a D1 bookmark.
+
+**Steps**
+
+1. **Migration.** Apply `hosted/migrations/0010-aimharder-identity.sql` once to `AUTH_DB`, in the way described [below](#standard-pinned-deployment-setup) (not with `wrangler d1 migrations apply`). It only adds two tables and two indexes, which the deployed version ignores.
+   *Check:* both tables exist with zero rows, and `PRAGMA foreign_key_check` is empty.
+2. **Export.** Read these rows through the private D1 path, straight into the next step. The envelope is encrypted.
+
+   ```sql
+   SELECT p.role,p.status,c.userId,c.revision,c.envelope FROM portal_participant p
+   LEFT JOIN portal_aimharder_connection c ON c.userId=p.userId ORDER BY p.userId
+   ```
+
+3. **Prepare the links.** With the three secrets in the environment of a trusted process, never in the arguments, pass the rows as a JSON array:
+
+   ```sh
+   cd hosted
+   node scripts/prepare-identity-links.ts < /protected/rows.json > /protected/links.json
+   ```
+
+   It contacts nothing, applies nothing and prints no email, account ID or password.
+   *Check:* `activeAdministrators` is at least 1, `links` plus `withoutConnection` plus the people in `repeated` equals `participants`, and `repeated` is empty.
+   - `repeated` lists rows of the export, counted from 1, that saved the same AimHarder account or email. None of them is linked. The earlier version allowed this, and test accounts have done it. Show it to the maintainer, who decides which account keeps the connection. The other person disconnects AimHarder or deletes the account in the deployed version; if that account is suspended, the operator removes its saved connection, which is what disconnecting does, with `n` the row number: `DELETE FROM portal_aimharder_connection WHERE userId=(SELECT userId FROM portal_participant ORDER BY userId LIMIT 1 OFFSET n-1)`. Then start again at step 2.
+   - `withoutConnection` counts people who will not be able to sign in. Either they save their connection in the deployed version first, or they will need a new invitation to another address, which gives them a new account.
+4. **Apply** the `sql` of that output to `AUTH_DB`. It finds people by connection revision, so a connection that changed since the export gets no link.
+   *Check:* `SELECT COUNT(*) FROM portal_aimharder_identity` equals `links`, and this equals `activeAdministrators`:
+
+   ```sql
+   SELECT COUNT(*) FROM portal_participant p JOIN portal_aimharder_identity i ON i.userId=p.userId
+   WHERE p.role='admin' AND p.status='active'
+   ```
+
+   If a count is short, repeat steps 2 to 4: applying the output again is safe.
+5. **Deploy** the new version, with the same settings and secrets. Leave the two Google secrets in place; the new version does not read them.
+   *Check:* the [smoke script](#anonymous-smoke-checks) passes.
+6. **Verify with real use,** by the maintainer: sign in with AimHarder, see the same account with its Administration, default gym and AI apps, and ask one question from ChatGPT and one from Hermes without authorizing them again. Send one invitation. Look at LogNorth for errors.
+
+Invitations sent before the deploy still work; their email names the earlier ways to accept, and the page asks for the AimHarder account.
+
+**Rollback.** If the administrator cannot sign in or an AI app stops working, deploy the version noted at the start. Leave the migration applied. What the earlier version does with the new data:
+
+- It ignores `portal_aimharder_identity` and `portal_sign_in_attempt`.
+- It reads the connections, sessions and AI app authorizations written by the new version, because their format is the same. A password that changed in AimHarder stays changed.
+- People from before sign in with their portal password or Google again, because the new version deletes neither.
+- People who joined with the new version have no portal password or Google link, so they cannot sign in to it. Their AI apps keep working, and they sign in again once the new version is back.
+
+Before deploying the new version again, repeat steps 2 to 4, because people may have connected or replaced an account meanwhile. After the cleanup below this rollback is no longer usable: nobody could sign in.
+
+**Cleanup, later.** Only when the maintainer decides that the earlier version will not come back. It is a separate operator step and there is no migration file for it, so nobody applies it by accident.
+
+1. Erase the old portal passwords, Google links and unfinished sign-ups:
+
+   ```sql
+   DELETE FROM account;
+   DELETE FROM portal_verification_delivery;
+   DELETE FROM portal_pending_admission;
+   ```
+
+   *Check:* the three tables are empty, the number of participants and connections has not changed, and signing in still works. The erased rows remain in D1's own history until its window passes.
+2. Delete the Worker secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+3. In Google's console remove the redirect, the JavaScript origin and the authorized domain of `aimdeeper.com`, or delete the client if nothing else uses it. The maintainer does this; there is no public API for it.
+
+**After rotating `AUTH_SECRET`,** or restoring a D1 point from before this rollout, nobody can sign in until steps 2 to 4 are done again with the current secret (after step 1, for a restoration). Failed attempts counted under the old secret expire on their own.
 
 ## Complex prescription code-only rollout (2026-10-21)
 
@@ -170,11 +243,11 @@ Future upgrades must preserve the independent authority/history, keys, exact app
 | Entry | The production `hosted/dist/worker.js`, never a fixture entry |
 | Runtime | Compatibility date `2026-10-12`, `nodejs_compat` |
 | Secret | Fresh `AUTH_SECRET`, injected securely by the operator; never a repository value |
-| Email / identity / vault | No `RESEND_API_KEY`, `MAIL_FROM`, Google configuration, owner bootstrap or upstream credentials in the anonymous stage |
+| Email / vault | No `RESEND_API_KEY`, `MAIL_FROM`, vault keys or owner bootstrap in the anonymous stage |
 | Alternate public origins | `workers_dev: false`, `preview_urls: false` |
 | Logging | Library logger and telemetry remain disabled; Worker observability disabled |
 
-The other Workers of the account are outside this environment. The account's `default_usage_model: standard` did not establish its paid/free plan. A subsequent authenticated dashboard inspection established Workers Free as the current plan, with 100,000 requests/day and 10ms CPU/request. Billing and Email Sending HTTP 403 responses do not authorize a purchase, plan switch or permission expansion. Anonymous checks do not exercise secure password hashing or prove that a Free CPU allowance can support authentication.
+The other Workers of the account are outside this environment. The account's `default_usage_model: standard` did not establish its paid/free plan. A subsequent authenticated dashboard inspection established Workers Free as the current plan, with 100,000 requests/day and 10ms CPU/request. Billing and Email Sending HTTP 403 responses do not authorize a purchase, plan switch or permission expansion.
 
 ## Standard pinned deployment setup
 
@@ -218,31 +291,29 @@ Keep binding types as they are deployed. Plain-text settings such as `BASE_URL` 
 
 This avoids activating a first version without its authentication secret. The secrets file applies additively; omitted existing secrets are preserved. For later rotation, use the platform-secret path and preserve the secret binding instead of replacing it with a plain-text variable.
 
-The custom-domain route can provision its DNS/certificate; read back the Worker deployment, bindings and domain association and verify normal HTTPS. Do not disable TLS verification. Leave existing DNS/scripts/routes untouched. Do not enable Worker logs or dump full request URLs: invitation, verification and recovery URLs contain capabilities. Do not apply a plan change if any command requires one. Remote access, deployment success and a standard usage model are not a verified operating-cost estimate.
+The custom-domain route can provision its DNS/certificate; read back the Worker deployment, bindings and domain association and verify normal HTTPS. Do not disable TLS verification. Leave existing DNS/scripts/routes untouched. Do not enable Worker logs or dump full request URLs: invitation URLs contain capabilities. Do not apply a plan change if any command requires one. Remote access, deployment success and a standard usage model are not a verified operating-cost estimate.
 
 ## Anonymous smoke checks
 
-From `hosted/`, the following script targets only `https://aimdeeper.com` by default, with optional HTTP loopback override for local verification. The deployed environment has mail configured, so always run it there with the configured mail stage, which omits the delivery-capable enrollment and recovery probes:
+From `hosted/`, the following script targets only `https://aimdeeper.com` by default, with optional HTTP loopback override for local verification:
 
 ```sh
-HOSTED_SMOKE_MAIL_STAGE=configured pnpm smoke:test-environment
+pnpm smoke:test-environment
 ```
 
-The default `disabled` stage is only for a loopback `pnpm preview` without a sender.
+It uses no credentials, cookies or real recipient data, sends no mail and prints only check labels and statuses, never a body or a query string. It checks that:
 
-It uses no credentials, cookies or real recipient data and prints only check labels and statuses, never a body or a query string. It checks that:
-
-- `/` redirects to `/sign-in`, `/sign-in` and `/recover` render, a signed-out `/admin/invitations` redirects to `/sign-in?next=/admin/invitations` and the portal API answers 401;
+- `/` redirects to `/sign-in`, `/sign-in` renders the AimHarder form, a signed-out `/admin/invitations` redirects to `/sign-in?next=/admin/invitations` and the portal API answers 401;
+- pages and endpoints of the earlier sign-in (`/recover`, `/aimharder`, `POST /api/auth/sign-in/email`) answer 404;
 - the fixture and bootstrap routes are absent;
 - one hashed file under `/assets/` that `/sign-in` links answers 200 with a one-year `immutable` cache;
 - anonymous `/mcp` gets the protected-resource challenge, the protected resource metadata names this origin's `/mcp`, and the authorization server metadata has the same `issuer` and `authorization_response_iss_parameter_supported: true`;
 - each shared client in [`ai-app-clients.ts`](../hosted/src/ai-app-clients.ts) starts an authorization that reaches `/sign-in`, not `/consent/unavailable`. This needs the clients registered (`pnpm client:prepare`), so it fails naming the client when one is missing. A loopback target skips it and reports it as `skipped`, because a fresh local preview registers none;
-- in the disabled stage only, same-origin enrollment and recovery answer the safe missing-sender 503;
 - a foreign-origin form POST is rejected.
 
-The synthetic `.invalid` inputs cannot establish a participant or send mail. The default `HOSTED_SMOKE_MAIL_STAGE=disabled` checks the missing-mail outcomes and fails if mail is enabled. Once mail is configured, use `HOSTED_SMOKE_MAIL_STAGE=configured pnpm smoke:test-environment`: this runs fifteen safe checks and omits both enrollment/recovery probes. It never tests a recipient, creates a pending identity or requests mail in the configured stage; the authorization requests use a fixed example PKCE challenge and never reach consent or a code. The stage flag is an operator assertion, not proof of provider readiness. It does not verify login, real email, Google, a completed MCP authorization or AimHarder connectivity.
+The authorization requests use a fixed example PKCE challenge and never reach consent or a code. No check reaches AimHarder. It does not verify signing in, real email, a completed MCP authorization or AimHarder connectivity.
 
-`hosted/tests/smoke-test-environment.test.ts` runs the script in both stages against the local Worker that `pnpm preview` serves, so its expectations follow the portal.
+`hosted/tests/smoke-test-environment.test.ts` runs the script against the local Worker that `pnpm preview` serves, so its expectations follow the portal.
 
 For local testing, set `HOSTED_SMOKE_BASE_URL` to the loopback origin used by `pnpm preview`. Keep shared browser review accessible through Tailscale as described in the [preview instructions](hosted-admission.md#local-checks-and-anonymous-preview). Share a Tailscale-routed review link; the deployed origin separately supplies actual Cloudflare HTTPS evidence.
 
@@ -293,6 +364,8 @@ Account token and zone are active. Workers account-settings read succeeded with 
 These document supported operations. The evidence above states what actually ran; documented provider capability is not a completed acceptance check.
 
 ## Google stage preparation
+
+Historical: Google sign-in was removed ([decision](adr/2026-12-28-sign-in-with-the-aimharder-account.md)).
 
 The subsequent [Google runbook](hosted-google.md) defines the reviewed production code, `0003-account-method-uniqueness.sql`, two optional platform secrets and exact test callback/origin. Its local policy checks do not establish actual provider configuration, Testing admission or owner login/linking. Preserve existing mail/auth bindings and apply only the new index after verifying the existing schema; the initial direct-API migrations must not be replayed through an empty Wrangler ledger.
 

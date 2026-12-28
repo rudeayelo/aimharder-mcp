@@ -2,6 +2,8 @@
 
 Status: accepted on 2026-10-19 for [issue #82](https://github.com/rudeayelo/aimharder-mcp/issues/82). Synthetic implementation; production activation and actual client acceptance remain separate.
 
+Amended, 2026-12-28: the participant list shows the invited address, the role and the status. It has no name, because the service asks for none, and no saved-connection column, because [everybody signs in with AimHarder](2026-12-28-sign-in-with-the-aimharder-account.md) and signing in saves it.
+
 ## Context
 
 The [hosted identity decision](2026-10-15-hosted-identity-and-credential-custody.md) requires suspension to block portal/MCP use, retain configuration and require fresh MCP consent after reactivation. Current grants and pending authorization codes carry per-client revocation generations. The [action coordinator](2026-10-19-confirmed-hosted-action-coordination.md) owns whole prepare/execute/read-back operations, including a current-grant check immediately before an external dispatch. Queueing the access-denial transition behind a held external request would leave suspension unable to take effect promptly.

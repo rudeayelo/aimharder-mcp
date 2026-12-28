@@ -17,7 +17,7 @@ export const assets: Record<string, string> = typeof PORTAL_ASSETS === 'undefine
 
 export type Layout = 'access' | 'guide' | 'settings';
 export type PageScript = 'copy.js' | 'pending.js' | 'settings-wide.js' | 'celebration.js';
-/** Runs before the page is drawn (the Settings index opens the AimHarder connection on wide screens), so it is not deferred. */
+/** Runs before the page is drawn (the Settings index opens Account on wide screens), so it is not deferred. */
 const blockingScripts: ReadonlySet<PageScript> = new Set(['settings-wide.js']);
 
 export type PageOptions = {

@@ -13,7 +13,9 @@ Nothing here is implemented or deployed by being written down. The [implementati
 
 The primary user is a member of the maintainer's gym who wants to use their AimHarder account from an AI chat, without learning what MCP is and without asking an operator for help. The pilot is invitation-only.
 
-**Invitation → portal access → connect AimHarder → default gym (only with several gyms) → connect the AI app → Settings.**
+**Invitation → sign in with AimHarder → default gym (only with several gyms) → connect the AI app → Settings.**
+
+There is one account to remember: the person signs in with the AimHarder email and password they already have ([decision](adr/2026-12-28-sign-in-with-the-aimharder-account.md)).
 
 The portal never claims that a query worked: an authorized app is not evidence that a sporting query succeeded, and no telemetry is added to find out.
 
@@ -22,8 +24,8 @@ The portal never claims that a query worked: an authorized app is not evidence t
 1. **Scope: invitation-only pilot, designed to be opened later.** No open registration, waiting list or sign-up flow. Access copy and entry actions are one component variant, so opening the service later is a variant change, not a redesign.
 2. **Order: the portal is implemented before the landing is designed.** Portal order, from #103: #170 and #108 → #107, #171, #109, #110, #113, #172, #114, #115 → #112 → #117. Then the landing: design in #139, implementation in #106.
 3. **Name: AimDeeper** in everything a user sees: web, emails, the hosted MCP server display name, service-authored text, OAuth consent and user documentation. `aimharder-mcp` is only the npm package and repository name. Domain `aimdeeper.com`, support address `support@aimdeeper.com`. The brand stays cheap to change; the rationale and reopening triggers are in the [name ADR](adr/2026-12-27-product-name-aimdeeper.md).
-4. **There is no Home.** The signed-in landing is the **Settings index** with three entries: AimHarder connection, AI apps and Account. On desktop the three are tabs and Settings opens on AimHarder connection. A notice above the entries appears when AimHarder needs attention. Administrators also get a way in to Administration.
-5. **First setup is a linear onboarding that resumes where the person left:** connect AimHarder (D1) → choose the default gym, only with several gyms (D3) → choose and connect the AI app (D5, D6). Two steps, or three with several gyms. It needs no new stored state: a person who never authorized an app is in onboarding; anyone who ever did lands on Settings ([#112](https://github.com/rudeayelo/aimharder-mcp/issues/112)).
+4. **There is no Home.** The signed-in landing is the **Settings index** with two entries: Account and AI apps. On desktop the two are tabs and Settings opens on Account. When AimHarder rejects the saved password, `/` asks for the current one first, with «Not now» to go on to Settings, where a notice leads back to it. Administrators also get a way in to Administration.
+5. **First setup is a linear onboarding that resumes where the person left:** choose the default gym, only with several gyms (D3) → choose and connect the AI app (D5, D6). Two steps with several gyms, and no step count with one. It needs no new stored state: a person who never authorized an app is in onboarding; anyone who ever did lands on Settings ([#112](https://github.com/rudeayelo/aimharder-mcp/issues/112)).
 6. **No suggested first question in the portal.** Example questions live in the FAQ.
 7. **AI apps: ChatGPT and Hermes only.** Other apps wait for [#151](https://github.com/rudeayelo/aimharder-mcp/issues/151) and are not offered.
 8. **Language and Theme live in the footer on every width.** The header has only the logo.
@@ -58,12 +60,10 @@ A screen, email or document that types the name, domain, support address or a br
 | --- | --- | --- | --- |
 | Landing | Set by #106 | Target, not designed yet | #139, #106 |
 | `/` without a session | `/` → Sign in | Today: redirect | #170, #112 |
-| Sign in (C1) | `/sign-in` | Today | #170, #107 |
-| Sign in from the AI app (D8) | `/sign-in`, reached from `/oauth2/authorize` | Today | #107 |
-| Accept invitation (A2–A9) | `/accept-invitation?token=…` | Today | #107 |
-| Email verification (B2–B6) | `/verification-result`, `/resend-verification` | Today | #107 |
-| Recovery (C2–C10) | `/recover`, `/reset-password` | Today | #107 |
-| Google result | `/google-result` | Today | #107 |
+| Sign in with AimHarder, and its results | `/sign-in` | Today | #203 |
+| Sign in from the AI app | `/sign-in`, reached from `/oauth2/authorize` | Today | #203 |
+| Accept invitation; expired; can't be used | `/accept-invitation?token=…` | Today | #203 |
+| AimHarder password recovery | AimHarder's own page, linked from the form | Today | #203 |
 | FAQ page | Set by #170 | Target | #170 |
 | Something went wrong | Any page on failure | Target | #170 |
 | Privacy | Set by #139 | Target, not designed yet; not linked until it exists | #139 |
@@ -73,22 +73,20 @@ A screen, email or document that types the name, domain, support address or a br
 | Page | Route | State | Ticket |
 | --- | --- | --- | --- |
 | Where a signed-in person lands | `/`: the Settings index once any AI app was ever authorized; otherwise a redirect to the onboarding step the stored state is at | Today | #112 |
-| Onboarding: connect AimHarder (D1, D4a–D4d), its success | `/setup`, then `/setup/connected` | Today | #112, #113 |
 | Onboarding: default gym (D3), only with several gyms | `/setup/gym` | Today | #112, #113 |
 | Onboarding: choose the AI app (D5), guide (D6) | `/setup/app`, `/setup/app/chatgpt`, `/setup/app/hermes` | Today | #112, #109, #110 |
-| Settings index, with its notice (mobile); wide screens open the AimHarder connection tab | `/` | Today | #112 |
+| Settings index (mobile); wide screens open the Account tab | `/` | Today | #112 |
 | Celebration (D15) | Layer over the Settings index, once after the first authorized app | Today | #112 |
-| AimHarder connection (E7–E9, E11, E12, F4, F5) | `/aimharder` | Today; with one gym no default gym is shown | #113, #190 |
-| Reconnect dialog, when AimHarder rejected the stored sign-in; it replaces the update-password page (E10) | Over `/aimharder` and the Settings index; its own address `/aimharder/reconnect`; «Not now» adds `?later=1` | Today | #190 |
+| Saved password rejected by AimHarder | `/`; «Not now» leads to `/?later=1` | Today | #203 |
 | AI apps: list, empty state (E13) | `/connections` | Today | #109 |
 | Revoke an AI app (F1) | `/connections/revoke?client=…` | Today | #109 |
 | Choose the AI app (D5) | `/connect-clients` | Today, from Settings; the onboarding step is #112 | #109, #110 |
 | Guides (D6) | `/connect-clients/chatgpt`, `/connect-clients/hermes` | Today, with each app's shared client ID to copy | #109, #110, #185 |
 | Consent (D10) | `/consent` | Today | #109 |
 | App can't connect (D11), request expired (D12) | `/consent/unavailable`, `/consent/expired` | Today | #109 |
-| Account: sign-in methods, password, Google (E4–E6) | `/account` | Today; change password and unlink Google are target | #172 |
-| Delete account (F8), deleted (F9), pending (F10) | `/account`, then `POST /portal/account/delete` | Today: F9; F10 answers JSON. Target: F10 as a page | #172 |
-| Session expired (E15) | Back to Sign in, then the same page | Target | #107 |
+| Account: AimHarder email, default gym, confirmations, sign out | `/account` | Today | #203 |
+| Delete account (F8), deleted (F9), pending (F10) | `/account/delete`, then `POST /portal/account/delete` | Today | #172 |
+| Session expired (E15) | Back to Sign in, then the same page | Today | #107 |
 | Sign out | `POST /portal/sign-out` from Account | Today | #172 |
 | FAQ page | Set by #170, linked from the footer | Target | #170 |
 
@@ -112,8 +110,8 @@ These are accepted requirements that every screen has to respect.
 ### Portal scope
 
 - The portal configures and manages the service. Sporting queries and actions happen in the AI chat: no sporting calendar, training history or booking forms in the portal.
-- The portal account, the AimHarder connection and each MCP client connection (an AI app's authorization) are always separate things, each with its own lifecycle (see [CONTEXT.md](../CONTEXT.md)). Revoking an AI app, disconnecting AimHarder and deleting the portal account are distinct actions, and each confirmation says exactly what it removes.
-- AimHarder connection holds the default gym and the two independent confirmation preferences from the [confirmation-preference decision](adr/2026-10-30-account-write-confirmation-preference.md): **Ask for confirmation when making a reservation** and **Ask for confirmation when posting a new workout**, both on by default and shared across apps. There is no global confirmation-off switch; cancellations and deletions keep mandatory confirmation.
+- The portal account and each MCP client connection (an AI app's authorization) are separate things, each with its own lifecycle (see [CONTEXT.md](../CONTEXT.md)). Revoking an AI app and deleting the portal account are distinct actions, and each confirmation says exactly what it removes.
+- Account holds the default gym and the two independent confirmation preferences from the [confirmation-preference decision](adr/2026-10-30-account-write-confirmation-preference.md): **Ask for confirmation when making a reservation** and **Ask for confirmation when posting a new workout**, both on by default and shared across apps. There is no global confirmation-off switch; cancellations and deletions keep mandatory confirmation.
 - Administration (invitations, participants, permissions) is visibly distinct from the participant portal but built from the same components.
 
 ### Onboarding and AI apps
@@ -123,7 +121,7 @@ These are accepted requirements that every screen has to respect.
 - Public configuration may be copied between the portal and the app. Passwords, tokens and live authorization URLs never appear in copyable text.
 - Returning from consent lands the person back in the context of that connection.
 - No time zones on the website, in AI-chat answers or in confirmations. The frontend uses `Europe/Madrid`; backend configuration and truthful tool metadata stay available ([hosted Madrid decision](adr/2026-10-28-hosted-frontend-madrid-time-zone.md)).
-- Mobile priority: invitation, sign-in and AimHarder connection are fully usable on a phone. A mobile-ready website does not mean every AI app can be set up from a phone.
+- Mobile priority: the invitation and signing in are fully usable on a phone. A mobile-ready website does not mean every AI app can be set up from a phone.
 
 ### Support and help
 
@@ -150,7 +148,7 @@ The landing is designed after the portal is implemented ([#139](https://github.c
 | 1 | Header | Logo, section anchors and **Sign in** (primary, compact). Language, Theme and GitHub are in the footer. |
 | 2 | Hero | Three-line benefit headline (working copy: **Focus more on training, less on tapping.**, with the last phrase in blue), supporting line (owner-supplied: **Book classes, see your workouts and review the activity in your AimHarder account.**), **Sign in** as the primary action, and a **Works with** row of app marks at reduced emphasis. The Kettle sits beside an animated fictional conversation: a question arrives, the Kettle thinks, an answer appears. |
 | 3 | Question wall | Centered title **Your classes, workouts and records, one question away**, three topic pills (Classes & bookings, Workouts & weights, Activity & records) and four rows of fictional questions drifting in alternating directions with faded edges; one question and its topic are emphasized at a time. |
-| 4 | How you get started | Three steps, each with a small animated UI illustration: **Connect AimHarder → Connect your AI chat → Ask your first question.** App-specific instructions belong after sign-in, not on the landing. |
+| 4 | How you get started | Three steps, each with a small animated UI illustration: **Sign in with AimHarder → Connect your AI chat → Ask your first question.** App-specific instructions belong after sign-in, not on the landing. |
 | 5 | FAQ | Support invitation beside the heading (“Can’t find the answer you need? Drop us a line.” plus the support address) and five expandable answers: how to get access (invitation-only; the only place the landing states the access policy), which AI chats can connect, what happens to AimHarder details, disconnecting access, and whether this is an official AimHarder product. |
 | 6 | Closing and footer | Repeated **Sign in**; footer with the independent-project disclosure, GitHub, Support and Privacy. |
 
@@ -225,15 +223,14 @@ Each area maps to its Figma page and the ticket that implements it. Frame links 
 
 | Area | Figma page | Ticket |
 | --- | --- | --- |
-| Tokens, components, page shell and footer, Language and Theme, Sign in (C1), FAQ page, Something went wrong | Foundations, Components; Portal · Round 6 (C1); Portal · Round 3 · Settings (FAQ page); Portal · Round 10 (Something went wrong) | [#170](https://github.com/rudeayelo/aimharder-mcp/issues/170) |
-| Invitation, email verification, sign-in and recovery, sign in from the AI app (A, B, C, D8), session expired (E15) | Portal · Round 6 (mobile), Portal · Round 7 · Desktop | [#107](https://github.com/rudeayelo/aimharder-mcp/issues/107) |
-| Invitation, verification and recovery emails (A1, B1, C7) | Emails · Round 9 | [#171](https://github.com/rudeayelo/aimharder-mcp/issues/171) |
+| Tokens, components, page shell and footer, Language and Theme, FAQ page, Something went wrong | Foundations, Components; Portal · Round 3 · Settings (FAQ page); Portal · Round 10 (Something went wrong) | [#170](https://github.com/rudeayelo/aimharder-mcp/issues/170) |
+| Sign in with AimHarder and its results, invitation, saved password rejected, Account, first setup's gym step, Participants, and the invitation email | Portal · Round 11 | [#203](https://github.com/rudeayelo/aimharder-mcp/issues/203) |
+| Session expired (E15) | Portal · Round 6 (mobile), Portal · Round 7 · Desktop | [#107](https://github.com/rudeayelo/aimharder-mcp/issues/107) |
 | AI apps: choose (D5), Hermes guide (D6), consent and its failures (D10–D12), list (E13), revoke (F1) | Portal · Round 6 and 7 (D, E); Portal · Round 10 (AI apps) | [#109](https://github.com/rudeayelo/aimharder-mcp/issues/109) |
 | ChatGPT guide (D6) | Portal · Round 6 and 7 (D) | [#110](https://github.com/rudeayelo/aimharder-mcp/issues/110) |
-| AimHarder connection: connect form and errors (D4a–D4d), settings, gym, password, replace, confirmations, disconnect (E7–E12, F4, F5) | Portal · Round 10 (Connection); Portal · Round 3; Portal · Round 6 and 7 (D, E) | [#113](https://github.com/rudeayelo/aimharder-mcp/issues/113) |
-| Account: sign-in methods, passwords, Google, deletion (E4–E6, F8–F10) | Portal · Round 10 (Account, Lifecycle and errors); Portal · Round 6 and 7 (E) | [#172](https://github.com/rudeayelo/aimharder-mcp/issues/172) |
+| Account deletion (F8–F10) | Portal · Round 10 (Lifecycle and errors) | [#172](https://github.com/rudeayelo/aimharder-mcp/issues/172) |
 | Administration: way in, index, invitations, participants, permissions, no access | Administration · Round 8 | [#114](https://github.com/rudeayelo/aimharder-mcp/issues/114) |
-| Onboarding (D1, D3), Settings index and notice, desktop tabs, celebration (D15) | Portal · Round 6 and 7 (D); Portal · Round 3 · Settings; Portal · Round 10 (Connection) | [#112](https://github.com/rudeayelo/aimharder-mcp/issues/112) |
+| Settings index, desktop tabs, celebration (D15) | Portal · Round 6 and 7 (D); Portal · Round 3 · Settings | [#112](https://github.com/rudeayelo/aimharder-mcp/issues/112) |
 | Landing and Privacy | Not designed yet | [#139](https://github.com/rudeayelo/aimharder-mcp/issues/139), then [#106](https://github.com/rudeayelo/aimharder-mcp/issues/106) |
 
 Work without screens of its own: the Madrid policy ([#108](https://github.com/rudeayelo/aimharder-mcp/issues/108)), service-authored MCP wording ([#115](https://github.com/rudeayelo/aimharder-mcp/issues/115)), support activation ([#116](https://github.com/rudeayelo/aimharder-mcp/issues/116)) and integrated acceptance ([#117](https://github.com/rudeayelo/aimharder-mcp/issues/117)). Other clients ([#111](https://github.com/rudeayelo/aimharder-mcp/issues/111)) is not offered in the pilot and waits for [#151](https://github.com/rudeayelo/aimharder-mcp/issues/151).
@@ -242,21 +239,21 @@ Work without screens of its own: the Madrid policy ([#108](https://github.com/ru
 
 The current hosted service predates the approved design:
 
-- The portal ([portal.ts](../hosted/src/portal.ts)) renders single-column server HTML; signed in, `/` is the Settings index, or it leads to [first setup](../hosted/src/first-setup.ts) until the person has authorized an AI app. [connections.ts](../hosted/src/connections.ts) supplies the app setup page, consent and per-app revocation; [aimharder-settings.ts](../hosted/src/aimharder-settings.ts) supplies the AimHarder connection and gym settings; [mail.ts](../hosted/src/mail.ts) sends the invitation, verification and recovery email that [email.ts](../hosted/src/email.ts) renders as HTML and plain text, in English or Spanish.
+- The portal ([portal.ts](../hosted/src/portal.ts)) renders single-column server HTML; signed in, `/` is the Settings index, or it leads to [first setup](../hosted/src/first-setup.ts) until the person has authorized an AI app. [connections.ts](../hosted/src/connections.ts) supplies the app setup page, consent and per-app revocation; [aimharder-sign-in.ts](../hosted/src/aimharder-sign-in.ts) signs people in and [account.ts](../hosted/src/account.ts) supplies Account and the gym settings; [mail.ts](../hosted/src/mail.ts) sends the invitation email that [email.ts](../hosted/src/email.ts) renders as HTML and plain text, in English or Spanish.
 - Connecting an app needs no operator step: each environment registers one shared client per app once ([decision](adr/2026-12-25-one-shared-client-per-ai-app.md), [#185](https://github.com/rudeayelo/aimharder-mcp/issues/185)), and the guides show its client ID.
 - There is no first-successful-query indicator, and none is planned.
-- The hosted service reads its name, domain, support address and portal colors from [brand.ts](../hosted/src/brand.ts) ([#141](https://github.com/rudeayelo/aimharder-mcp/issues/141)); `hosted/tests/brand.test.ts` fails if a page, email, consent screen or the MCP server description shows a retired name or if hosted source hard-codes a brand value. Live hostnames, the mail sender and the OAuth provider configuration are deployment configuration; since the [host switch](hosted-test-environment.md#host-switch-to-aimdeepercom-2026-12-27) of 2026-12-27 they are `https://aimdeeper.com` and `noreply@aimdeeper.com`. The portal footer and the emails show the support address; it receives no mail until [#116](https://github.com/rudeayelo/aimharder-mcp/issues/116), which must be active before anybody is invited.
+- The hosted service reads its name, domain, support address and portal colors from [brand.ts](../hosted/src/brand.ts) ([#141](https://github.com/rudeayelo/aimharder-mcp/issues/141)); `hosted/tests/brand.test.ts` fails if a page, email, consent screen or the MCP server description shows a retired name or if hosted source hard-codes a brand value. Live hostnames and the mail sender are deployment configuration; since the [host switch](hosted-test-environment.md#host-switch-to-aimdeepercom-2026-12-27) of 2026-12-27 they are `https://aimdeeper.com` and `noreply@aimdeeper.com`. The portal footer and the emails show the support address; it receives no mail until [#116](https://github.com/rudeayelo/aimharder-mcp/issues/116), which must be active before anybody is invited.
 - The portal loads the Kettle module in one place: the celebration over Settings after the first authorized AI app, through [celebration.js](../hosted/browser/celebration.js).
-- Hosted chat errors name the portal page that fixes them, from [chat-texts.ts](../hosted/src/chat-texts.ts) ([#115](https://github.com/rudeayelo/aimharder-mcp/issues/115)). Every such page is `/aimharder` today; if a page gets its own address, that module changes with it.
+- Hosted chat errors name the portal page that fixes them, from [chat-texts.ts](../hosted/src/chat-texts.ts) ([#115](https://github.com/rudeayelo/aimharder-mcp/issues/115)). A rejected password leads to `/sign-in` and the default gym to `/account`; if a page changes its address, that module changes with it.
 
 ## Vocabulary and existing decisions
 
-Use the terms in [CONTEXT.md](../CONTEXT.md), especially portal account, AimHarder connection and MCP client connection; visible labels may be simpler («AI apps»), but the lifecycles stay distinct. The design must not imply behavior these decisions do not establish:
+Use the terms in [CONTEXT.md](../CONTEXT.md), especially portal account, AimHarder password and MCP client connection; visible labels may be simpler («AI apps»), but the lifecycles stay distinct. The design must not imply behavior these decisions do not establish:
 
 - [Invited hosted pilot](adr/2026-10-15-invited-hosted-mcp-pilot.md): audience, feature scope and role availability.
-- [Hosted identity and credential custody](adr/2026-10-15-hosted-identity-and-credential-custody.md): separate identities, credential custody, administration limits.
-- [Invited password admission](adr/2026-10-18-invited-password-admission.md) and [Google sign-in and explicit linking](adr/2026-10-18-google-sign-in-and-explicit-linking.md): sign-in, verification and linking.
-- [Access failure states and the way back to Sign in](adr/2026-12-25-access-failure-states-and-sign-in-return.md): one page per access failure, without revealing whether an account exists.
+- [Hosted identity and credential custody](adr/2026-10-15-hosted-identity-and-credential-custody.md): credential custody, administration limits.
+- [Sign in with the AimHarder account](adr/2026-12-28-sign-in-with-the-aimharder-account.md): who gets in, what is saved and what each failure says.
+- [Invitations](adr/2026-10-18-invited-password-admission.md) and [the way back to Sign in](adr/2026-12-25-access-failure-states-and-sign-in-return.md), in the parts that stay in force.
 - [Hosted MCP client authorization](adr/2026-10-18-hosted-mcp-client-authorization.md), [self-service onboarding](adr/2026-10-28-self-service-invited-onboarding.md) and [one shared client per AI app](adr/2026-12-25-one-shared-client-per-ai-app.md): OAuth/PKCE, consent, registration.
 - [Participant suspension](adr/2026-10-19-hosted-participant-suspension.md) and [independent deletion and controlled restoration](adr/2026-10-19-independent-deletion-and-controlled-restoration.md): administration and account lifecycle.
 - [Confirmation preferences](adr/2026-10-30-account-write-confirmation-preference.md) and [confirmed hosted action coordination](adr/2026-10-19-confirmed-hosted-action-coordination.md): what confirmations exist.

@@ -9,16 +9,16 @@ A person invited to use the hosted AimHarder service with their own AimHarder ac
 _Avoid_: Gym administrator or another member's account holder as an implied role.
 
 **Self-service onboarding**:
-An invited participant's setup of their service access, AimHarder connection and AI app without administrator intervention after invitation.
+An invited participant's setup of their service access and AI app without administrator intervention after invitation.
 _Avoid_: Treating routine operator registration or private delivery of client configuration as self-service.
 
 **First setup**:
-The portal's guided steps after sign-in that carry out self-service onboarding: connect AimHarder, choose the default gym when there are several, and set up an AI app. It ends for good when any AI app has been authorized, even if every app is later revoked; from then on the participant lands on Settings.
-_Avoid_: Treating first setup as a stored progress record; it is read from the connection and the authorizations that exist.
+The portal's guided steps after sign-in that carry out self-service onboarding: choose the default gym when there are several, and set up an AI app. It ends for good when any AI app has been authorized, even if every app is later revoked; from then on the participant lands on Settings.
+_Avoid_: Treating first setup as a stored progress record; it is read from the saved default gym and the authorizations that exist.
 
 **Portal account**:
-A participant's identity in the hosted service, distinct from their AimHarder account and their identities in AI apps.
-_Avoid_: AimHarder account when referring to portal access.
+A participant's identity in the hosted service, with their role, settings and AI app authorizations. They enter it by signing in with their AimHarder account; it has no password of its own.
+_Avoid_: Portal password, or AimHarder account when referring to what the service holds.
 
 **Service administrator**:
 A portal account holder with the `admin` role who manages the pilot and feature availability by role. This role is distinct from an administrator of an AimHarder gym.
@@ -30,30 +30,34 @@ _Avoid_: Using user to imply administrative privileges in the hosted service.
 
 **Suspended portal account**:
 A portal account whose access to the service is blocked by the administrator while its configuration is retained for possible reactivation. Suspension is distinct from deleting the account.
-_Avoid_: Deleted account or disconnected AimHarder account as synonyms for suspension.
+_Avoid_: Deleted account as a synonym for suspension.
 
 **Deleted portal account**:
 A former participant's portal identity whose service access and active associated data have been removed. Minimal opaque denial records prevent old backups from restoring that identity's access.
-_Avoid_: Suspension or AimHarder disconnection as a synonym for deletion.
+_Avoid_: Suspension as a synonym for deletion.
 
 **Controlled restoration**:
 Operator recovery of service data that preserves later deletions and revocations before access resumes. Earlier copies do not acquire a new retention deadline through restoration.
 _Avoid_: Restoring access merely because an old credential or authorization exists in a backup.
 
 **AimHarder connection**:
-The association between a portal account and its holder's linked AimHarder account. One connection can provide access to several gyms when that AimHarder account has those memberships.
-_Avoid_: A separate AimHarder account for each gym.
+The AimHarder email, password, identity and settings the service keeps encrypted to use AimHarder for a participant. Signing in saves it and, after a password change, replaces it; deleting the portal account removes it. One connection can provide access to several gyms when that AimHarder account has those memberships.
+_Avoid_: A step or page of its own for the participant; a separate AimHarder account for each gym.
 
 **MCP client connection**:
-A participant's authorization for an AI app, such as ChatGPT or Hermes, to use the hosted service on their behalf. Participants see it as an authorized app in Settings › AI apps. Revoking it is distinct from disconnecting their AimHarder account. It belongs to one participant and one app: two installations of the same app for one participant are one connection.
+A participant's authorization for an AI app, such as ChatGPT or Hermes, to use the hosted service on their behalf. Participants see it as an authorized app in Settings › AI apps. Revoking it is distinct from deleting the portal account. It belongs to one participant and one app: two installations of the same app for one participant are one connection.
 _Avoid_: AimHarder connection when referring to a client's access to the service; «MCP client» or «AI client» in text participants read.
 
 **Shared client**:
 The one public OAuth client an AI app uses in an environment (`aimdeeper-chatgpt`, `aimdeeper-hermes`), registered once by the operator and shown in the app's guide. Everyone who connects that app authorizes it; each participant's MCP client connection stays their own.
 _Avoid_: A client per participant or per installation; calling the client ID a secret.
 
+**AimHarder password**:
+The password of a participant's AimHarder account, which they also type to sign in to the hosted service. Only AimHarder says whether it is right, and only AimHarder can change or recover it.
+_Avoid_: Portal password; an unqualified password in text participants read.
+
 **AimHarder account**:
-The participant's identity and access rights in AimHarder, distinct from their identity in the hosted service or an AI app.
+The participant's identity and access rights in AimHarder. Its numeric account ID, never its email, tells the hosted service who somebody is.
 _Avoid_: Using an unqualified account when the service identity and AimHarder identity could be confused.
 
 **Class type**:

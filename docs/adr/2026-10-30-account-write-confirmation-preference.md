@@ -2,6 +2,8 @@
 
 Status: accepted on 2026-10-30 for [issue #120](https://github.com/rudeayelo/aimharder-mcp/issues/120), amended to the owner's final two-switch scope before release.
 
+Amendment, 2026-12-28 ([#203](https://github.com/rudeayelo/aimharder-mcp/issues/203)): the preferences are saved from Account. Signing in with a changed AimHarder password keeps both, and there is no disconnection that deletes them; deleting the account does ([decision](2026-12-28-sign-in-with-the-aimharder-account.md)).
+
 ## Context
 
 The owner found a single global confirmation choice ambiguous and requested two separately labeled on/off switches: one for making a reservation, one for posting a new workout. Preferences belong to each account and apply to all its MCP clients.

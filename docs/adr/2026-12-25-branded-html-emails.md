@@ -2,6 +2,8 @@
 
 Status: accepted on 2026-12-25 for the branded emails ([#171](https://github.com/rudeayelo/aimharder-mcp/issues/171), under [#103](https://github.com/rudeayelo/aimharder-mcp/issues/103)). It amends the [Resend transactional delivery decision](2026-10-18-resend-transactional-delivery.md), which sent plain text only, and adds one exception to the rebrand rule of the [provisional product name and domain decision](2026-11-24-provisional-product-name-and-domain.md). Delivery rules are unchanged.
 
+Amended, 2026-12-28, by [sign in with the AimHarder account](2026-12-28-sign-in-with-the-aimharder-account.md): only the invitation email is left, and it no longer offers Google. How it is rendered is unchanged.
+
 ## Context
 
 Invitation, verification and recovery emails were one English plain-text message each: subject, link, «This link expires…» and the product name. The approved design (Figma «Emails · Round 9», [#138](https://github.com/rudeayelo/aimharder-mcp/issues/138)) gives the three one layout, a written plain text, a subject and a preheader in English and Spanish, Light and Dark, and a header logo. Email clients do not run scripts, rarely load web fonts, drop much CSS, cannot read CSS variables, and some (the Gmail apps, Outlook) force their own dark inversion while leaving images alone.

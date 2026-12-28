@@ -2,6 +2,8 @@
 
 Status: accepted on 2026-12-25 under [#115](https://github.com/rudeayelo/aimharder-mcp/issues/115), following the maintainer's table of situations in that issue, and revised the same day after review (round 2). Builds on the [hosted Madrid policy](2026-10-28-hosted-frontend-madrid-time-zone.md) and the [hosted activity role access decision](2026-10-19-hosted-activity-role-access.md). Deployment and real-client acceptance remain separate.
 
+Amended, 2026-12-28, by [sign in with the AimHarder account](2026-12-28-sign-in-with-the-aimharder-account.md): a missing connection and a rejected password now lead to the sign-in page (`/sign-in`), and the default gym and the settings to Settings › Account (`/account`). The «Where the person fixes it» column below gives the earlier places. The rules are unchanged.
+
 ## Context
 
 The hosted service and the local stdio server share one API client, and that client writes its error messages for the local server: «restart the server», «Set `AIMHARDER_DEFAULT_GYM`», «Configure `AIMHARDER_GYM_TIME_ZONES`». Those texts reached hosted answers unchanged. A hosted person who was not connected received a bare `{"status":"not-connected"}`. A role that may not publish or delete activity entries received `authentication-required` with «AimHarder denied access», although AimHarder had not been asked. Some result notices asked the person to confirm a time zone they never chose.

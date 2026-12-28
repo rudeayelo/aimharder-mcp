@@ -2,6 +2,28 @@
 
 Retired host note (2026-11-25): `ahmcp.link` in entries dated before this note is the retired host, kept as it was observed or decided at the time. The service moves to `askharder.com`, with the isolated test environment at `pilot-test.askharder.com`, in [#142](https://github.com/rudeayelo/aimharder-mcp/issues/142). There is no redirect, and the old hosts are removed once the switch is verified. Superseded, 2026-12-27: that switch was deployed, and the product is now AimDeeper on `aimdeeper.com` ([decision](adr/2026-12-27-product-name-aimdeeper.md)).
 
+## Sign in with the AimHarder account (#203, 2026-12-28)
+
+[Issue #203](https://github.com/rudeayelo/aimharder-mcp/issues/203) implements the [AimHarder sign-in decision](adr/2026-12-28-sign-in-with-the-aimharder-account.md). Everything here was checked locally, with synthetic AimHarder and Resend answers.
+
+`hosted/tests/aimharder-sign-in.test.ts` and `hosted/tests/account-pages.test.ts` go through the real Worker, D1 and Durable Objects over HTTP. They cover:
+
+- **A changed AimHarder password,** both when the AI app finds out first and when the person signs in first. The new password works, the saved one is replaced, and the AI app works again with the same authorization. The old password is refused.
+- **An invitation:** it creates the account in one step, is used once, and is kept when the attempt fails.
+- **Who is refused:** an unknown email, without asking AimHarder; a suspended person; an email that now belongs to a different AimHarder account.
+- **The attempt limit,** also with parallel requests.
+- **Two people using one invitation, or one person using two, at the same moment.**
+- **Account:** saving the default gym and the confirmations, and an unavailable default gym.
+
+Two rules were broken on purpose, and their tests failed for the expected reason:
+
+- **Attempt limit:** counting first and inserting afterwards let nine parallel failures all through to AimHarder, instead of five.
+- **Two invitations for one AimHarder account:** without the second look at the identity, one of the two sign-ins failed. Without the condition on the identity in the write, two accounts were created.
+
+`hosted/tests/aimharder-sign-in-browser.test.ts` opens every Round 11 state in Chromium at phone and desktop width, in light and dark, in English and Spanish, and with the text at 200%.
+
+**Not verified:** the deployed service, a real AimHarder sign-in through the hosted Worker, real email clients, and ChatGPT and Hermes after a password change. The [rollout](hosted-test-environment.md#rollout-of-the-aimharder-sign-in) lists the checks that remain for the deployment.
+
 ## Hosted chat texts (#115, 2026-12-25)
 
 [Issue #115](https://github.com/rudeayelo/aimharder-mcp/issues/115) implements the [hosted chat texts decision](adr/2026-12-25-hosted-chat-texts.md), revised after a second-model review. Root typecheck, build, the full fixture suite and the packaged-install check pass. The local server's texts and tests are unchanged.
@@ -9,7 +31,7 @@ Retired host note (2026-11-25): `ahmcp.link` in entries dated before this note i
 `hosted/tests/chat-texts.test.ts` runs through the real Worker, OAuth, SDK HTTP MCP, D1 and Durable Objects, with synthetic AimHarder responses. It checks meaning, not whole sentences:
 
 - **Not connected:** `not-connected` with the address of Settings › AimHarder connection.
-- **Rejected sign-in:** `AUTHENTICATION_FAILED` naming «Update AimHarder password» and the address, without restart advice. (Historical: since [#190](https://github.com/rudeayelo/aimharder-mcp/issues/190) the text says to reconnect with the new password in Settings › AimHarder connection; see the entry for #190.)
+- **Rejected sign-in:** `AUTHENTICATION_FAILED` naming «Update AimHarder password» and the address, without restart advice. (Historical: since [#190](https://github.com/rudeayelo/aimharder-mcp/issues/190) the text says to reconnect with the new password in Settings › AimHarder connection; see the entry for #190. Since #203 it says to sign in to the service with the new password.)
 - **AimHarder fails:** `REQUEST_FAILED`, no page, and a suggestion to try later. A read that fails after its one reauthentication retry does not claim that nothing was retried.
 - **New membership without a default gym:** `DEFAULT_GYM_REQUIRED` with the address.
 - **Saved default gym no longer available:** `GYM_NOT_ACCESSIBLE` naming the default gym and the address.
@@ -1647,7 +1669,7 @@ Settings › Account shows the profile and sign-in methods. It changes the porta
 - Known limit, not tested: a sign-in with the old password that is already in flight during a change can finish after it (see the decision).
 ## AimHarder connection in Settings (#113, 2026-12-25)
 
-The connection tab and its sub-pages follow the redesign: settings (E7), choose the gym again (E8), sign-in not accepted and AimHarder not responding (E9), not connected with four distinct connect failures (F5, D4a–D4d), update password (E10), replace account (E11), saving the settings (E12) and disconnect (F4). Several gyms make the first gym the default on connect and replace. See the [first-gym and connection-pages decision](adr/2026-12-25-first-gym-default-and-settings-connection-pages.md) and the [connection runbook](hosted-aimharder-connection.md#settings-pages).
+The connection tab and its sub-pages follow the redesign: settings (E7), choose the gym again (E8), sign-in not accepted and AimHarder not responding (E9), not connected with four distinct connect failures (F5, D4a–D4d), update password (E10), replace account (E11), saving the settings (E12) and disconnect (F4). Several gyms make the first gym the default on connect and replace. See the [first-gym and connection-pages decision](adr/2026-12-25-first-gym-default-and-settings-connection-pages.md) and the [connection runbook](hosted-aimharder-connection.md).
 
 ### Local evidence
 

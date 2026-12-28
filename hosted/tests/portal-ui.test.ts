@@ -29,8 +29,7 @@ beforeAll(async () => {
     assets: { directory: assetsDirectory, routerConfig: { has_user_worker: true } },
     d1Databases: ['AUTH_DB', 'RECOVERY_DB'], durableObjects: accountObjects,
     bindings: { ...vault, RECOVERY_AUTHORITY_ID: 'synthetic-authority', BASE_URL: origin, AUTH_SECRET: secret,
-      MAIL_FROM: 'noreply@example.invalid', RESEND_API_KEY: 'synthetic-resend-key',
-      GOOGLE_CLIENT_ID: 'synthetic-google-client', GOOGLE_CLIENT_SECRET: 'synthetic-google-secret' },
+      MAIL_FROM: 'noreply@example.invalid', RESEND_API_KEY: 'synthetic-resend-key' },
     outboundService: request => upstream.answer(request as unknown as Request),
   }));
   await worker.ready; await initializeTestRecovery(worker);

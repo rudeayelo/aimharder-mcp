@@ -2,6 +2,8 @@
 
 Status: accepted implementation decision on 2026-10-19 for [issue #81](https://github.com/rudeayelo/aimharder-mcp/issues/81). At that decision checkpoint, evidence was synthetic public HTTP only; lifecycle deployment and live sporting actions were not established. Later bounded evidence is recorded below.
 
+Superseded in part, 2026-12-28, by [sign in with the AimHarder account](2026-12-28-sign-in-with-the-aimharder-account.md): the replace, update-password and disconnect operations no longer exist. Signing in with changed credentials replaces the saved ones for the same identity, and deleting the account removes them. What a change does to earlier operations, preparations and possibly sent writes stays as decided here.
+
 Evidence update, 2026-10-27: a bounded [actual participant disconnection and same-account reconnection](../hosted-aimharder-connection.md#actual-participant-disconnection-and-same-account-reconnection-2026-10-27) now complements the historical synthetic evidence. Fresh native context calls and independent provider metadata observe participant connection removal/recreation while administrator connection state and both portal identities/client-authorization ledgers remain stable. Both portal identities use the same upstream account; different-identity replacement, stale-reference invalidation, browser-session proof and deletion/restore are not established by this observation. This adds evidence without changing the decision or claiming full pilot acceptance.
 
 ## Context

@@ -2,6 +2,8 @@
 
 Status: accepted implementation design on 2026-10-19 for [#83](https://github.com/rudeayelo/aimharder-mcp/issues/83). Synthetic application/operator evidence remains separate from the completed isolated [provider experiment](../hosted-restore-provider-validation.md). Its controlled restore, scheduled purge, recovery and scoped copy/retirement observations support #83; elapsed physical erasure, sustainable pilot capacity and production launch are not implied.
 
+Amended, 2026-12-28, by [sign in with the AimHarder account](2026-12-28-sign-in-with-the-aimharder-account.md): the seal has no sign-in methods, and a restoration empties the old `account` rows instead of writing a disabled-password marker. Signing in asks AimHarder again, which is the fresh proof this decision requires. Everything else below is unchanged.
+
 ## Context
 
 The [identity/custody requirements](2026-10-15-hosted-identity-and-credential-custody.md) require immediate account deletion and at most thirty days of earlier encrypted backups, anchored to the original deletion. Restoring `AUTH_DB` also restores its grant generations, connections, sessions and operation journal. Neither the [action journal](2026-10-19-confirmed-hosted-action-coordination.md) nor the [suspension generation](2026-10-19-hosted-participant-suspension.md) can independently establish current authority after its own rollback.

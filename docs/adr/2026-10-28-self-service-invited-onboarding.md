@@ -2,6 +2,8 @@
 
 Status: accepted product requirement on 2026-10-28. The client configuration is supplied by [one shared client per AI app](2026-12-25-one-shared-client-per-ai-app.md) (2026-12-25), verified locally; actual client journeys with it are pending. Amends the operator-registration workflow in the [hosted authorization decision](2026-10-18-hosted-mcp-client-authorization.md). Historical (2026-10-28): when this was accepted, a participant still got an operator-supplied client ID and no authentication or registration change had been made; the [shared-client decision](2026-12-25-one-shared-client-per-ai-app.md) replaces that.
 
+Amended, 2026-12-28: accepting the invitation is [signing in with AimHarder](2026-12-28-sign-in-with-the-aimharder-account.md), so there is no separate step to connect the account.
+
 ## Context
 
 The existing remote setup asks participants to obtain a public OAuth client ID and exact registered callback from an operator. The owner requires a very clear, concise, client-specific onboarding flow that participants can complete independently once invited. Preserving operator intervention as a normal setup step would fail that product requirement.

@@ -1,6 +1,8 @@
 # ADR: account sign-in methods, password change and signing in again
 
-Status: accepted on 2026-12-25 for Account settings ([#172](https://github.com/rudeayelo/aimharder-mcp/issues/172), delivering [#155](https://github.com/rudeayelo/aimharder-mcp/issues/155) and [#156](https://github.com/rudeayelo/aimharder-mcp/issues/156), under [#103](https://github.com/rudeayelo/aimharder-mcp/issues/103)). It extends [Google sign-in and explicit linking](2026-10-18-google-sign-in-and-explicit-linking.md), which stays in force, and changes nothing in [deletion and controlled restoration](2026-10-19-independent-deletion-and-controlled-restoration.md) except what the browser shows.
+Status: superseded; originally accepted on 2026-12-25 for Account settings ([#172](https://github.com/rudeayelo/aimharder-mcp/issues/172), delivering [#155](https://github.com/rudeayelo/aimharder-mcp/issues/155) and [#156](https://github.com/rudeayelo/aimharder-mcp/issues/156), under [#103](https://github.com/rudeayelo/aimharder-mcp/issues/103)). It extends [Google sign-in and explicit linking](2026-10-18-google-sign-in-and-explicit-linking.md), which stays in force, and changes nothing in [deletion and controlled restoration](2026-10-19-independent-deletion-and-controlled-restoration.md) except what the browser shows.
+
+**Superseded**, 2026-12-28, by [sign in with the AimHarder account](2026-12-28-sign-in-with-the-aimharder-account.md): there are no sign-in methods to manage and no «sign in again». Still in force from this record: the deletion confirmation and its two signed-out results, and confirmation layers that are modal without script.
 
 ## Context
 

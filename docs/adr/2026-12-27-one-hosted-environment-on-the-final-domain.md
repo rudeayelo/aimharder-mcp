@@ -2,6 +2,8 @@
 
 Status: accepted on 2026-12-27 by the maintainer. It replaces the separate test and production environments that earlier records assumed: in part the [isolated Cloudflare test environment](2026-10-18-isolated-cloudflare-test-environment.md), the [runtime candidate](2026-10-16-proposed-cloudflare-hosted-runtime.md), the [scoped pilot acceptance](2026-10-28-scoped-hosted-pilot-acceptance.md), the [telemetry activation](2026-10-28-best-effort-hosted-telemetry-delivery.md#owner-authorized-sustained-test-activation-2026-10-30) and the consequences of the [product name decision](2026-12-27-product-name-aimdeeper.md). The deployed service has been in this state since the [host switch](../hosted-test-environment.md#host-switch-to-aimdeepercom-2026-12-27) of the same day.
 
+Amendment, 2026-12-28 ([#203](https://github.com/rudeayelo/aimharder-mcp/issues/203)): the service no longer uses Google, so it needs no Google entries. The external services it depends on are AimHarder, Resend and the AI apps ([decision](2026-12-28-sign-in-with-the-aimharder-account.md)).
+
 ## Context
 
 When this was decided, the hosted service ran in one environment, created as an isolated test on a `pilot-test` subdomain. The plan was to move it to the same subdomain of `aimdeeper.com` and to set up production separately on the root domain later.

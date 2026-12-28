@@ -16,13 +16,14 @@ Figma is the design source of truth for AimDeeper ([decision](../docs/adr/2026-1
 | [Review sheets](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=2-218) | Sheets prepared for the maintainer's reviews. |
 | [Journey map · Access + portal](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=28-10) | The access and portal journey on one page. |
 | [Portal · Round 2 · Final state](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=41-668) | History, replaced by later rounds. |
-| [Portal · Round 3 · Settings](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=83-5) | Settings index and its notice, AimHarder connection, AI apps, Account, FAQ page (mobile). |
+| [Portal · Round 3 · Settings](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=83-5) | Settings index, AI apps, FAQ page (mobile). Its notice, AimHarder connection and Account are replaced by Round 11. |
 | [Portal · Round 4](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=115-2570) and [Round 5](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=138-10238) · Access + onboarding | History, replaced by Round 6. |
-| [Portal · Round 6 · Access + onboarding](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=173-5) | Mobile: invitation (A), verification (B), sign-in and recovery (C), onboarding and AI apps (D), Settings destinations (E, F). |
+| [Portal · Round 6 · Access + onboarding](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=173-5) | Mobile: onboarding and AI apps (D), Settings destinations (E, F). Invitation, verification, sign-in and recovery (A–C) are replaced by Round 11. |
 | [Portal · Round 7 · Desktop · Access + onboarding](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=207-10011) | The same sections on desktop. |
 | [Administration · Round 8](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=289-12418) | Way in and index, invitations, participants, permissions, no access and errors. |
-| [Emails · Round 9](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=304-13590) | Invitation, verification and recovery emails, dark clients and a long link. |
-| [Portal · Round 10 · Remaining states](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=317-16072) | Connection, AI apps, Account, lifecycle and errors, and the desktop Settings tabs. |
+| [Emails · Round 9](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=304-13590) | Email layout, dark clients and a long link. The invitation's text is in Round 11; the verification and recovery emails no longer exist. |
+| [Portal · Round 10 · Remaining states](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=317-16072) | AI apps, lifecycle and errors. Connection, Account and the three desktop tabs are replaced by Round 11. |
+| [Portal · Round 11 · AimHarder sign-in](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=376-5) | Sign in and its results, invitation, saved password rejected, Account, first setup's gym step, Participants and the invitation email, on mobile and desktop. |
 | [Archive · Discarded directions](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=78-8227) | Directions the maintainer rejected. Not a design. |
 
 The landing and Privacy are not designed yet ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)).
