@@ -7,6 +7,7 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { spawn } from 'node:child_process';
 import { buildWorker } from '../build.mjs';
+import { linkIdentity, signIn } from './sign-in-fixture.js';
 const origin = 'http://localhost:8796';
 const syntheticKey = Buffer.alloc(32, 17).toString('base64');
 let worker: Miniflare;
@@ -32,7 +33,9 @@ const profiles = new Map([
   ['upstream-a@example.invalid', { id: 42, cookie: 'synthetic-a', gyms: [{ role: 'client', gym: 'A gym', centre_url: 'shared-gym.aimharder.es', boid: 200 }] }],
   ['upstream-b@example.invalid', { id: 73, cookie: 'synthetic-b', gyms: [{ role: 'client', gym: 'B gym', centre_url: 'shared-gym.aimharder.es', boid: 200 }] }],
 ]);
+const authSecret = 'synthetic-account-connection-auth-secret-long-enough';
 const portalCookies = new Map<string,string>();
+const enterAgain = async (letter: 'a' | 'b') => { portalCookies.set(letter === 'a' ? 'participant@example.invalid' : 'other@example.invalid', await signIn(worker, origin, `upstream-${letter}@example.invalid`)); };
 function post(path: string, body: unknown, cookie = '', requestOrigin = origin) {
   return worker.dispatchFetch(origin + path, { method: 'POST', headers: { origin: requestOrigin, cookie, 'content-type': 'application/json' }, body: JSON.stringify(body), redirect: 'manual' });
 }
@@ -40,7 +43,7 @@ async function start(keys: Record<string,string> = {first:syntheticKey}, active 
   worker = new Miniflare(convertV4MiniflareOptions({ modules: true, scriptPath: 'dist/account-connection-fixture-worker.js', port: 8796,
     compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'], d1Databases: ['AUTH_DB','RECOVERY_DB'], resourcePersistencePath: directory,
     durableObjects: { ACCOUNT_CONNECTIONS: { className: 'AccountConnection', useSQLite: true } },
-    bindings: { RECOVERY_AUTHORITY_ID:'synthetic-authority', BASE_URL: origin, AUTH_SECRET: 'synthetic-account-connection-auth-secret-long-enough',
+    bindings: { RECOVERY_AUTHORITY_ID:'synthetic-authority', BASE_URL: origin, AUTH_SECRET: authSecret,
       VAULT_KEYS: JSON.stringify(keys), VAULT_ACTIVE_KEY_ID: active,
       LOGNORTH_ENABLED:'true',LOGNORTH_URL:'https://telemetry.example.invalid',LOGNORTH_API_KEY:'lgn-'+ 'a'.repeat(64),LOGNORTH_ENVIRONMENT:'synthetic',LOGNORTH_RELEASE:'review-94' },
     outboundService: async request => {
@@ -109,37 +112,29 @@ beforeAll(async () => {
   for (const file of (await readdir('migrations')).filter(name=>/^\d+.*\.sql$/.test(name)).sort())
     await db.exec((await readFile('migrations/'+file,'utf8')).replaceAll('\n',' '));
   expect((await worker.dispatchFetch(origin+'/__fixture')).status).toBe(200);
-  for (const email of ['participant@example.invalid','other@example.invalid']) {
-    const response = await post('/api/auth/sign-in/email', {email,password:'synthetic-portal-password'});
-    expect(response.status).toBe(200);
-    portalCookies.set(email,response.headers.getSetCookie().map(value=>value.split(';')[0]).join('; '));
-  }
+  await linkIdentity(worker, authSecret, { userId: 'portal-fixture', email: 'upstream-a@example.invalid', id: 42 });
+  await linkIdentity(worker, authSecret, { userId: 'other-participant', email: 'upstream-b@example.invalid', id: 73 });
 });
 afterAll(async()=>{ await worker?.dispose(); if(directory)await rm(directory,{recursive:true,force:true}); });
 
-test('an admitted participant connects a different upstream email and queries only their verified account through HTTP MCP', async () => {
+test('a participant signs in with a different upstream email and queries only their verified account through HTTP MCP', async () => {
+  await enterAgain('a');
   const cookie = portalCookies.get('participant@example.invalid')!;
-  const connect = await post('/api/portal/aimharder', {username:'upstream-a@example.invalid',password:'synthetic-upstream-password'},cookie);
-  expect(connect.status).toBe(200);
-  expect(await connect.json()).toMatchObject({status:'connected',gyms:[{id:'shared-gym',name:'A gym',timeZoneStatus:'assumed'}]});
   const result = await context(cookie);
   expect(result.isError).not.toBe(true);
   expect(result.structuredContent).toMatchObject({account:{authenticated:true},selectedGym:{id:'shared-gym',name:'A gym',timeZoneStatus:'assumed'}});
   for(const secret of ['upstream-a@example.invalid','synthetic-upstream-password','synthetic-a',syntheticKey]) expect(JSON.stringify(result)).not.toContain(secret);
-  expect(logins).toEqual(['upstream-a@example.invalid']);
+  // The portal sign-in, then the account's own.
+  expect(logins).toEqual(['upstream-a@example.invalid','upstream-a@example.invalid']);
 });
 
 test('multiple verified gyms default to the first one, accept an explicit default and preserve confirmed zones without borrowing another participant session', async () => {
-  const cookie = portalCookies.get('other@example.invalid')!;
   profiles.get('upstream-b@example.invalid')!.gyms.push({ role:'client', gym:'Second gym', centre_url:'second-gym.aimharder.es', boid:201 });
-  const credentials = {username:'upstream-b@example.invalid', password:'synthetic-upstream-password'};
-  // Without a default, the first gym AimHarder returns becomes it (the JSON API follows the same rule as the browser).
-  const first = await post('/api/portal/aimharder', credentials, cookie);
-  expect(first.status).toBe(200);
-  expect(await first.json()).toMatchObject({status:'connected',selectedGym:{id:'shared-gym',name:'B gym'},gyms:[{id:'shared-gym'},{id:'second-gym',name:'Second gym'}]});
+  // The first gym AimHarder returns is the default until the person chooses another.
+  await enterAgain('b');
+  const cookie = portalCookies.get('other@example.invalid')!;
   expect((await context(cookie)).structuredContent).toMatchObject({selectedGym:{id:'shared-gym',name:'B gym'}});
-  const connect = await post('/api/portal/aimharder/replace', {...credentials,defaultGym:'second-gym',gymTimeZones:{'shared-gym':'America/New_York','second-gym':'Europe/London'}},cookie);
-  expect(connect.status).toBe(200);
+  expect((await post('/api/portal/aimharder/settings', {defaultGym:'second-gym',gymTimeZones:{'shared-gym':'America/New_York','second-gym':'Europe/London'}},cookie)).status).toBe(200);
   const results = await Promise.all([context(portalCookies.get('participant@example.invalid')!),context(cookie),context(cookie,'shared-gym')]);
   expect(results[0]!.structuredContent).toMatchObject({selectedGym:{id:'shared-gym',name:'A gym',timeZone:'Europe/Madrid',timeZoneStatus:'assumed'}});
   expect(results[1]!.structuredContent).toMatchObject({selectedGym:{id:'second-gym',timeZone:'Europe/London',timeZoneStatus:'user-confirmed'}});
@@ -148,20 +143,13 @@ test('multiple verified gyms default to the first one, accept an explicit defaul
   expect((await context(cookie)).structuredContent).toMatchObject({selectedGym:{id:'shared-gym',name:'B gym',timeZone:'Europe/Madrid',timeZoneStatus:'user-confirmed'}});
 });
 
-test('browser settings show the verified connection and reject foreign origins, invalid zones and replacement without exposing credentials', async () => {
+test('browser settings show the verified connection and reject foreign origins and invalid zones without exposing credentials', async () => {
   const cookie = portalCookies.get('participant@example.invalid')!;
-  expect((await post('/api/portal/aimharder',{})).status).toBe(401);
-  expect((await post('/api/portal/aimharder',{},cookie,'https://attacker.invalid')).status).toBe(403);
-  const before = logins.length;
-  telemetryEvents.length=0;
-  const replacement = await post('/api/portal/aimharder',{username:'upstream-b@example.invalid',password:'private-replacement-canary'},cookie);
-  expect(replacement.status).toBe(409);
-  await denialEvent('/api/portal/aimharder',409,'ALREADY_CONNECTED');
-  expect(await replacement.text()).not.toContain('private-replacement-canary');
-  expect(logins.length).toBe(before);
+  expect((await post('/api/portal/aimharder/settings',{})).status).toBe(401);
+  expect((await post('/api/portal/aimharder/settings',{},cookie,'https://attacker.invalid')).status).toBe(403);
   expect((await post('/api/portal/aimharder/settings',{defaultGym:'foreign-gym',gymTimeZones:{}},cookie)).status).toBe(400);
   expect((await post('/api/portal/aimharder/settings',{defaultGym:'shared-gym',gymTimeZones:{'shared-gym':'Not/AZone'}},cookie)).status).toBe(400);
-  const page = await worker.dispatchFetch(origin+'/aimharder',{headers:{cookie}});
+  const page = await worker.dispatchFetch(origin+'/account',{headers:{cookie}});
   const html = await page.text();
   // One verified gym: nothing to choose, so no default gym select.
   expect(html).not.toContain('name="defaultGym"');
@@ -172,7 +160,7 @@ test('browser settings show the verified connection and reject foreign origins, 
   expect(html).not.toContain('synthetic-upstream-password');
 });
 
-test('a concurrent connection revision change refuses the password update without a classifier issue', async()=>{
+test('a concurrent connection revision change refuses a settings change without a classifier issue', async()=>{
   const cookie=portalCookies.get('participant@example.invalid')!;
   const db=await worker.getD1Database('AUTH_DB');
   const row=await db.prepare('SELECT userId,revision FROM portal_aimharder_connection WHERE userId=(SELECT id FROM user WHERE email=?)').bind('participant@example.invalid').first<{userId:string;revision:string}>();
@@ -181,7 +169,7 @@ test('a concurrent connection revision change refuses the password update withou
   holdIdentityA=new Promise<void>(resolve=>{release=resolve;});
   const held=new Promise<void>(resolve=>{identityHeld=resolve;});
   telemetryEvents.length=0;
-  const pending=post('/api/portal/aimharder/password',{password:'synthetic-upstream-password'},cookie);
+  const pending=post('/api/portal/aimharder/settings',{requireBookingConfirmation:false},cookie);
   await held;
   // Simulate a concurrent persistence revision; production compare-and-swap decides the response.
   await db.prepare('UPDATE portal_aimharder_connection SET revision=? WHERE userId=?').bind('synthetic-concurrent-revision',row.userId).run();
@@ -190,7 +178,7 @@ test('a concurrent connection revision change refuses the password update withou
     const response=await pending;
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({status:'connection-changed'});
-    await denialEvent('/api/portal/aimharder/password',409,'CONNECTION_CHANGED');
+    await denialEvent('/api/portal/aimharder/settings',409,'CONNECTION_CHANGED');
   }finally{
     identityHeld=undefined;
     await db.prepare('UPDATE portal_aimharder_connection SET revision=? WHERE userId=?').bind(row.revision,row.userId).run();
@@ -199,12 +187,8 @@ test('a concurrent connection revision change refuses the password update withou
 
 test('AimHarder down at the first sign-in is not remembered, while a rejected password is not sent again, not even after a restart', async () => {
   const a = portalCookies.get('participant@example.invalid')!;
-  const credentials = {username:'upstream-a@example.invalid',password:'synthetic-upstream-password'};
-  const rejectedNotice = async () => (await (await worker.dispatchFetch(origin+'/',{headers:{cookie:a}})).text()).includes('We could not verify your AimHarder sign-in');
+  const rejectedNotice = async () => (await (await worker.dispatchFetch(origin+'/',{headers:{cookie:a}})).text()).includes('AimHarder didn’t accept your saved password');
   const signIns = () => logins.filter(name=>name==='upstream-a@example.invalid').length;
-  // Its own connection, whatever earlier tests left.
-  expect((await post('/api/portal/aimharder/disconnect',{},a)).status).toBe(200);
-  expect((await post('/api/portal/aimharder',credentials,a)).status).toBe(200);
   try {
     // A restart leaves the account object with no session, so the next query signs in first.
     await worker.dispose();
@@ -228,27 +212,27 @@ test('AimHarder down at the first sign-in is not remembered, while a rejected pa
     expect(JSON.stringify(await context(a))).toContain('AUTHENTICATION_FAILED');
     expect(signIns()).toBe(before+3);
     expect(await rejectedNotice()).toBe(true);
-    // Still remembered after a restart: neither a query nor the AimHarder page sends it again.
+    // Still remembered after a restart: neither a query nor Account sends it again.
     await worker.dispose();
     await start();
     expect(JSON.stringify(await context(a))).toContain('AUTHENTICATION_FAILED');
-    expect(await (await worker.dispatchFetch(origin+'/aimharder',{headers:{cookie:a}})).text()).toContain('AimHarder did not accept your sign-in');
+    expect(await (await worker.dispatchFetch(origin+'/account',{headers:{cookie:a}})).text()).toContain('AimHarder needs attention');
     expect(signIns()).toBe(before+3);
     expect(await rejectedNotice()).toBe(true);
-    // A new password that AimHarder accepts clears it: the query and the page work again.
+    // A sign-in AimHarder accepts clears it, with the same password too: the query and the page work again.
     rejectA = false;
-    expect((await post('/api/portal/aimharder/password',{password:credentials.password},a)).status).toBe(200);
+    await enterAgain('a');
     expect(signIns()).toBe(before+4);
     expect((await context(a)).structuredContent).toMatchObject({selectedGym:{name:'A gym'}});
-    // With one gym the page has no gym to choose; the settings form is back and the dialog is gone.
-    const page = await (await worker.dispatchFetch(origin+'/aimharder',{headers:{cookie:a}})).text();
+    // With one gym the page has no gym to choose; the settings form is back and the notice is gone.
+    const page = await (await worker.dispatchFetch(origin+'/account',{headers:{cookie:a}})).text();
     expect(page).toContain('action="/portal/aimharder/settings"');
-    expect(page).not.toContain('AimHarder did not accept your sign-in');
+    expect(page).not.toContain('AimHarder needs attention');
     expect(await rejectedNotice()).toBe(false);
   } finally {
     rejectA = false; expireA = 0; loginDownA = 0;
     // Leave a working connection and no remembered rejection for the next test.
-    await post('/api/portal/aimharder/password',{password:credentials.password},a);
+    await enterAgain('a');
   }
 });
 
@@ -276,8 +260,8 @@ test('a held account operation, bounded recovery and latched authentication fail
   expect((await context(b)).structuredContent).toMatchObject({selectedGym:{name:'B gym'}});
   expect(logins.length).toBe(afterFailure);
   rejectA = false;
-  // The rejection is remembered across restarts: a new password clears it.
-  expect((await post('/api/portal/aimharder/password',{password:'synthetic-upstream-password'},a)).status).toBe(200);
+  // The rejection is remembered across restarts: signing in clears it.
+  await enterAgain('a');
 });
 
 test('restart restores the encrypted connection but rejects a different upstream identity, a wrong key and copied ciphertext without upstream access', async () => {
@@ -361,7 +345,7 @@ test('independent confirmation switches save checked and unchecked states, persi
  expect((await post('/api/portal/aimharder/settings',settings,cookie)).status).toBe(200);
  const invalid=await worker.dispatchFetch(origin+'/portal/aimharder/settings',{method:'POST',headers:{origin,cookie,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({...fields,requireBookingConfirmation:'invalid'}).toString(),redirect:'manual'});
  expect(invalid.status).toBe(400);
- const html=await(await worker.dispatchFetch(origin+'/aimharder',{headers:{cookie}})).text();
+ const html=await(await worker.dispatchFetch(origin+'/account',{headers:{cookie}})).text();
  expect(html).toContain('Ask for confirmation when making a reservation');
  expect(html).toContain('Ask for confirmation when posting a new workout');
  expect(html).toContain('role="switch" name="requireBookingConfirmation" value="true">');
@@ -373,7 +357,7 @@ test('independent confirmation switches save checked and unchecked states, persi
  expect((await post('/api/portal/aimharder/settings',{...settings,requireBookingConfirmation:true},cookie)).status).toBe(200);
 });
 
-test('stored zones survive portal and API saves, restarts and password updates until the API clears them, and replacement starts without them', async () => {
+test('stored zones survive portal and API saves, restarts and sign-ins until the API clears them', async () => {
   const cookie = portalCookies.get('participant@example.invalid')!;
   const form = (fields: Record<string,string>) => worker.dispatchFetch(origin+'/portal/aimharder/settings',{method:'POST',headers:{origin,cookie,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(fields).toString(),redirect:'manual'});
   const newYork = {id:'shared-gym',timeZone:'America/New_York',timeZoneStatus:'user-confirmed'};
@@ -385,15 +369,12 @@ test('stored zones survive portal and API saves, restarts and password updates u
   expect((await form({defaultGym:'shared-gym','zone:shared-gym':'Europe/London',bookingConfirmationPresent:'1',publicationConfirmationPresent:'1',requireBookingConfirmation:'true',requirePublicationConfirmation:'true'})).status).toBe(200);
   await worker.dispose(); await start({second:Buffer.alloc(32,33).toString('base64')},'second');
   expect((await context(cookie)).structuredContent).toMatchObject({selectedGym:newYork,writeConfirmationPolicy:{bookingCreation:true}});
-  const html = await (await worker.dispatchFetch(origin+'/aimharder',{headers:{cookie}})).text();
+  const html = await (await worker.dispatchFetch(origin+'/account',{headers:{cookie}})).text();
   expect(html).toContain('action="/portal/aimharder/settings"');
   expect(html).not.toMatch(/zone|America\/New_York|Europe\/Madrid|assumed|user-confirmed/i);
-  expect((await post('/api/portal/aimharder/password',{password:'synthetic-upstream-password'},cookie)).status).toBe(200);
+  await enterAgain('a');
   expect((await context(cookie)).structuredContent).toMatchObject({selectedGym:newYork});
   expect((await post('/api/portal/aimharder/settings',{defaultGym:'shared-gym',gymTimeZones:{}},cookie)).status).toBe(200);
-  expect((await context(cookie)).structuredContent).toMatchObject({selectedGym:madrid});
-  expect((await post('/api/portal/aimharder/settings',{defaultGym:'shared-gym',gymTimeZones:{'shared-gym':'America/New_York'}},cookie)).status).toBe(200);
-  expect((await post('/api/portal/aimharder/replace',{username:'upstream-a@example.invalid',password:'synthetic-upstream-password'},cookie)).status).toBe(200);
   expect((await context(cookie)).structuredContent).toMatchObject({selectedGym:madrid});
 });
 
@@ -411,7 +392,7 @@ test('membership changes leave verified choices available so the owner can repai
   const status = await worker.dispatchFetch(origin+'/api/portal/aimharder',{headers:{cookie}});
   expect(status.status).toBe(200);
   expect(await status.json()).toMatchObject({status:'selection-required',gyms:[{id:'new-gym',name:'New membership'},{id:'third-gym',name:'Third membership'}]});
-  const page = await worker.dispatchFetch(origin+'/aimharder',{headers:{cookie}});
+  const page = await worker.dispatchFetch(origin+'/account',{headers:{cookie}});
   const html = await page.text();
   expect(html).toContain('action="/portal/aimharder/settings"');
   expect(html).toContain('value="new-gym"');
@@ -425,10 +406,10 @@ test('membership changes leave verified choices available so the owner can repai
   const retry = await missing.text();
   expect(retry).toContain('action="/portal/aimharder/settings"');
   expect(retry).not.toContain('value="synthetic-upstream-password"');
-  // Language and Theme on this answer lead back to the connection page, where the gym is chosen again.
-  expect(retry).toContain('href="/lang/es?next=%2Faimharder"');
-  expect(retry).toContain('<input type="hidden" name="next" value="/aimharder">');
-  const spanish = await (await worker.dispatchFetch(origin+'/aimharder',{headers:{cookie:`${cookie}; portal_lang=es`}})).text();
+  // Language and Theme on this answer lead back to Account, where the gym is chosen again.
+  expect(retry).toContain('href="/lang/es?next=%2Faccount"');
+  expect(retry).toContain('<input type="hidden" name="next" value="/account">');
+  const spanish = await (await worker.dispatchFetch(origin+'/account',{headers:{cookie:`${cookie}; portal_lang=es`}})).text();
   expect(spanish).toContain('action="/portal/aimharder/settings"');
   expect(spanish).toContain('Elige un gimnasio');
   expect(spanish).toContain('Vuelve a elegir tu gimnasio predeterminado');
@@ -443,5 +424,4 @@ test('membership changes leave verified choices available so the owner can repai
   profiles.get('upstream-a@example.invalid')!.gyms = [{role:'client',gym:'Third membership',centre_url:'third-gym.aimharder.es',boid:201},...formerMembership];
   expect((await context(cookie,'shared-gym')).structuredContent).toMatchObject({selectedGym:{id:'shared-gym',name:'A gym',timeZone:'America/New_York',timeZoneStatus:'user-confirmed'}});
   expect((await context(portalCookies.get('other@example.invalid')!)).structuredContent).toMatchObject({selectedGym:{id:'shared-gym',name:'B gym'}});
-  expect((await post('/api/portal/aimharder',{username:'upstream-b@example.invalid',password:'private-replacement-canary'},cookie)).status).toBe(409);
 });
