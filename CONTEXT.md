@@ -53,7 +53,7 @@ The one public OAuth client an AI app uses in an environment (`aimdeeper-chatgpt
 _Avoid_: A client per participant or per installation; calling the client ID a secret.
 
 **Self-registered app**:
-An OAuth client an AI app registers for itself on its first connection, with only the service's address (client IDs start with `app.`). Its name is the app's own and unverified; the consent page names it by the address it returns to. It is removed when nobody authorized it within 7 days, or when its last authorization is revoked.
+An OAuth client an AI app registers for itself on its first connection, with only the service's address (client IDs start with `app.`). Its name is the app's own and unverified; the consent page names it by the address it returns to. It is removed when nobody authorized it within 7 days of its registration; once authorized it stays while any of its grants does, revoked or not, because the app keeps its client ID.
 _Avoid_: Calling it a shared client, or trusting the name it gives.
 
 **AimHarder password**:

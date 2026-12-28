@@ -18,7 +18,14 @@ export default { fetch(request: Request, env: HostedEnvironment, ctx?: Execution
   else if (identityKey) env = { ...env, IDENTITY_KEY: identityKey };
   if (new URL(request.url).pathname === '/__fixture') return setup.fetch(request, env);
   // The scheduled maintenance, run now (its outcome as the status).
-  if (new URL(request.url).pathname === '/__fixture/scheduled') return production.scheduled({ cron: '*/5 * * * *', scheduledTime: Date.now(), noRetry() {} } as ScheduledController, env, ctx ?? { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext)
-    .then(() => new Response(null, { status: 204 }), () => new Response(null, { status: 503 }));
+  if (new URL(request.url).pathname === '/__fixture/scheduled') {
+    // `?days=8` runs the maintenance as if that many days had passed: time is the one thing faked.
+    const days = Number(new URL(request.url).searchParams.get('days') ?? 0);
+    const realNow = Date.now;
+    Date.now = () => realNow() + days * 24 * 60 * 60_000;
+    return production.scheduled({ cron: '*/5 * * * *', scheduledTime: Date.now(), noRetry() {} } as ScheduledController, env, ctx ?? { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext)
+      .then(() => new Response(null, { status: 204 }), () => new Response(null, { status: 503 }))
+      .finally(() => { Date.now = realNow; });
+  }
   return production.fetch(request, request.headers.has('x-fixture-hold-admission') ? { ...env, AUTH_DB: holdBeforeBatch(env.AUTH_DB) } : env, ctx);
 } };

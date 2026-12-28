@@ -108,7 +108,8 @@ type Authorized = { clientId: string; shown: Presentation; authorizedAt: unknown
  */
 async function authorizedApps(env: HostedEnvironment, userId: string): Promise<Authorized[]> {
   const rows = await env.AUTH_DB.prepare(`SELECT c.clientId,c.name,c.redirectUris,MAX(o.updatedAt) AS authorizedAt,
-    (SELECT l.callback FROM portal_mcp_grant l WHERE l.userId=o.userId AND l.clientId=c.clientId AND l.revokedAt IS NULL ORDER BY l.rowid DESC LIMIT 1) AS callback
+    (SELECT l.callback FROM portal_mcp_grant l WHERE l.userId=o.userId AND l.clientId=c.clientId AND l.revokedAt IS NULL
+      AND l.revocationGeneration=COALESCE((SELECT r.generation FROM portal_mcp_revocation r WHERE r.userId=l.userId AND r.clientId=l.clientId),0) ORDER BY l.rowid DESC LIMIT 1) AS callback
     FROM oauthConsent o
     JOIN oauthClient c ON c.clientId=o.clientId
     JOIN portal_mcp_grant g ON g.userId=o.userId AND g.clientId=o.clientId
@@ -155,7 +156,7 @@ function unavailablePage(request: Request): Response {
   const t = aiApps(preferencesOf(request).locale);
   // Two paragraphs under the title, 8 px below it as the frame sets them: the shell's `description` holds one line of text.
   return page(request, { title: t.cantConnectTitle, heading: false,
-    body: `<div class="page-head">${pageTitle(t.cantConnectTitle)}<div class="prose text-secondary"><p>${escape(t.cantConnectBody)}</p><p>${escape(t.writeTo)} <a href="mailto:${escape(brand.supportEmail)}">${escape(brand.supportEmail)}</a></p></div></div>` });
+    body: `<div class="page-head">${pageTitle(t.cantConnectTitle)}<div class="prose text-secondary"><p>${escape(t.cantConnectBody(brand.name))}</p><p>${escape(t.writeTo)} <a href="mailto:${escape(brand.supportEmail)}">${escape(brand.supportEmail)}</a></p></div></div>` });
 }
 
 /** D12: the authorization request expired before a decision. */
@@ -185,7 +186,7 @@ function consentPage(request: Request, url: URL, shown: Presentation, callback: 
     title: t.allowQuestion(shown.kind === 'unknown' ? shown.host : named), heading: false,
     // The form may lead only to this request's callback, after this portal.
     mcpCallback: formActionSource(callback),
-    body: `<div class="stack stack--tight">${presentedMark(shown, { large: true })}<h1 class="page-title">${escape(title)}</h1></div>${notice}${abilities.length ? settingsGroup({ title: shown.kind === 'app' ? t.appCan(shown.name) : t.itCan, content: textRows(abilities), plain: true }) : ''}<p class="text-secondary">${escape(t.neverSeesPassword)}</p>${decision}`,
+    body: `<div class="stack stack--tight">${presentedMark(shown, { large: true })}${pageTitle(title)}</div>${notice}${abilities.length ? settingsGroup({ title: shown.kind === 'app' ? t.appCan(shown.name) : t.itCan, content: textRows(abilities), plain: true }) : ''}<p class="text-secondary">${escape(t.neverSeesPassword)}</p>${decision}`,
   });
 }
 

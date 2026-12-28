@@ -35,6 +35,9 @@ export const knownWebApps: Record<KnownWebApp, { name: string; callback: string 
  * closed. The scheduled maintenance deletes only clients with it.
  */
 export const selfRegisteredPrefix = 'app.';
+
+/** The hosts of a loopback callback (RFC 8252, section 7.3), as `URL.hostname` gives them. */
+export const loopbackHosts = new Set(['127.0.0.1', '[::1]', 'localhost']);
 export const aiAppClients: Record<AiApp, { clientId: string; name: string; callback: string; applicationType: 'web' | 'native' }> = {
   // ChatGPT's stable callback: it uses it because this authorization server identifies itself (RFC 9207).
   chatgpt: { clientId: 'aimdeeper-chatgpt', name: 'ChatGPT', callback: knownWebApps.chatgpt.callback, applicationType: 'web' },

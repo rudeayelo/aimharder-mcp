@@ -65,7 +65,8 @@ async function settingsIndex(request: Request, env: HostedEnvironment, actor: { 
   const earned = celebration(request);
   const app = !signInRejected && earned.clientId ? await authorizedAppName(env, actor.userId, earned.clientId, locale) : null;
   const response = page(request, {
-    title: app ? s.appConnected(app) : c.settings, heading: false, layout: 'settings',
+    // The document title is plain text: the break points of a long host are only for the page.
+    title: app ? s.appConnected(app.replaceAll('\u200B', '')) : c.settings, heading: false, layout: 'settings',
     // On wide screens Settings is the Account tab; the index opens it before drawing.
     // Not under the celebration, which shows over the index in every width.
     scripts: app ? ['celebration.js'] : ['settings-wide.js'],

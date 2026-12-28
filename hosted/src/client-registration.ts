@@ -14,11 +14,13 @@
 import type { HostedEnvironment } from './auth.js';
 import { callerAddress } from './caller-address.js';
 import { keyedDigest, usableIdentityKey } from './identity-digest.js';
-import { selfRegisteredPrefix } from './ai-app-clients.js';
+import { loopbackHosts, selfRegisteredPrefix } from './ai-app-clients.js';
 
 const bodyLimit = 16 * 1024;
 /** How much of a larger body is read and dropped before answering, rather than resetting the connection. */
 const readLimit = 1024 * 1024;
+/** A consent this recent keeps its client: its code may be unexchanged, or consumed with its grant not yet written. */
+const exchangeWindow = 60 * 60_000;
 const registrationWindow = 60 * 60_000;
 const registrationsPerAddress = 30;
 const maxCallbacks = 10;
@@ -75,6 +77,8 @@ async function reserveRegistration(env: HostedEnvironment, identityKey: string, 
   return { retryAfter: Math.max(1, Math.ceil(((oldest ?? now) + registrationWindow - now) / 1000)) };
 }
 
+const minutes = (seconds: number) => { const count = Math.ceil(seconds / 60); return count === 1 ? '1 minute' : `${count} minutes`; };
+
 const isStringList = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === 'string');
 
 /**
@@ -123,14 +127,13 @@ export async function checkRegistration(request: Request, env: HostedEnvironment
   }
   const limited = await reserveRegistration(env, identityKey, request);
   if (limited) return refusal('too_many_registrations',
-    `This network address has made ${registrationsPerAddress} registrations in the last hour, the most this service accepts. Try again in ${Math.ceil(limited.retryAfter / 60)} minutes.`,
+    `This network address has sent ${registrationsPerAddress} registration requests in the last hour, the most this service accepts. Try again in ${minutes(limited.retryAfter)}.`,
     429, { 'retry-after': String(limited.retryAfter) });
   let input: unknown;
   try { input = JSON.parse(text); } catch { return refusal('invalid_client_metadata', 'The registration is not valid JSON.'); }
   return registrationBody(input);
 }
 
-const loopbackHosts = new Set(['127.0.0.1', '[::1]', 'localhost']);
 
 /**
  * Whether `uri` is one of the registered callbacks: exactly, or with another
@@ -153,25 +156,25 @@ export function callbackRegistered(registered: readonly string[], uri: string): 
 }
 
 /**
- * Deletes the self-registered clients nobody uses: one nobody authorized 7
- * days after its registration, and one whose last authorization was removed.
- * Each deletion is one statement that also checks that no current grant and no
- * unexpired authorization code exists, so a code exchange in progress keeps its
- * client. A consent page still open for a deleted client ends in an error
- * when Allow is pressed, never in a grant. Shared clients and operator
- * registrations never have the prefix, so they are never deleted.
+ * Deletes the self-registered clients nobody authorized, 7 days or more after
+ * their registration. A client with any grant stays, revoked or not: the app
+ * keeps its client ID after a revocation and comes back with it. One statement,
+ * which also keeps a client with a consent from the last hour: that covers
+ * every unexpired authorization code (they last 10 minutes and are issued on
+ * Allow) and the moment when the exchange has consumed the code but not yet
+ * written the grant. A consent page still open for a
+ * deleted client ends in an error when Allow is pressed, never in a grant.
+ * Shared clients and operator registrations never have the prefix, so they are
+ * never deleted.
  */
 export async function removeUnusedRegistrations(env: HostedEnvironment, now: number) {
   const createdAt = "CASE WHEN typeof(c.createdAt)='integer' THEN c.createdAt ELSE CAST(strftime('%s',c.createdAt) AS INTEGER)*1000 END";
-  const codeExpiry = "CASE WHEN typeof(v.expiresAt)='integer' THEN v.expiresAt ELSE CAST(strftime('%s',v.expiresAt) AS INTEGER)*1000 END";
+  const consentedAt = "CASE WHEN typeof(o.updatedAt)='integer' THEN o.updatedAt ELSE CAST(strftime('%s',o.updatedAt) AS INTEGER)*1000 END";
   await env.AUTH_DB.batch([
     env.AUTH_DB.prepare(`DELETE FROM oauthClient AS c WHERE substr(c.clientId,1,?1)=?2
-      AND NOT EXISTS (SELECT 1 FROM portal_mcp_grant g WHERE g.clientId=c.clientId AND g.revokedAt IS NULL
-        AND g.revocationGeneration=COALESCE((SELECT generation FROM portal_mcp_revocation r WHERE r.userId=g.userId AND r.clientId=g.clientId),0))
-      AND NOT EXISTS (SELECT 1 FROM verification v WHERE ${codeExpiry}>?3 AND json_valid(v.value)
-        AND json_extract(v.value,'$.type')='authorization_code' AND json_extract(v.value,'$.query.client_id')=c.clientId)
-      AND (EXISTS (SELECT 1 FROM portal_mcp_grant g WHERE g.clientId=c.clientId) OR ${createdAt}<=?4)`)
-      .bind(selfRegisteredPrefix.length, selfRegisteredPrefix, now, now - unusedLifetime),
+      AND ${createdAt}<=?3 AND NOT EXISTS (SELECT 1 FROM portal_mcp_grant g WHERE g.clientId=c.clientId)
+      AND NOT EXISTS (SELECT 1 FROM oauthConsent o WHERE o.clientId=c.clientId AND ${consentedAt}>?4)`)
+      .bind(selfRegisteredPrefix.length, selfRegisteredPrefix, now - unusedLifetime, now - exchangeWindow),
     env.AUTH_DB.prepare('DELETE FROM portal_client_registration WHERE createdAt<=?').bind(now - registrationWindow),
   ]);
 }

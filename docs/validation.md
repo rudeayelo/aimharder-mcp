@@ -2,6 +2,40 @@
 
 Retired host note (2026-11-25): `ahmcp.link` in entries dated before this note is the retired host, kept as it was observed or decided at the time. The service moves to `askharder.com`, with the isolated test environment at `pilot-test.askharder.com`, in [#142](https://github.com/rudeayelo/aimharder-mcp/issues/142). There is no redirect, and the old hosts are removed once the switch is verified. Superseded, 2026-12-27: that switch was deployed, and the product is now AimDeeper on `aimdeeper.com` ([decision](adr/2026-12-27-product-name-aimdeeper.md)).
 
+## AI apps register themselves (part of #151, 2026-12-28)
+
+[Part of #151](https://github.com/rudeayelo/aimharder-mcp/issues/151), implementing [AI apps register themselves](adr/2026-12-28-ai-apps-register-themselves.md). Everything here was checked locally, with a synthetic AimHarder, a synthetic participant and the real Worker, Better Auth, D1, workerd and MCP SDK. Nothing was deployed and no production or AimHarder request was made.
+
+### Local evidence
+
+- `hosted/tests/self-registration.test.ts`, at the Worker's HTTP boundary:
+  - An app with only the address registers itself, sees the device consent, is allowed, lists and calls the tools in 2026-07-28 and in 2025-11-25, is named in Settings as on its consent page, and is revoked there: its token and refresh stop working. Its name and callback never reach the Worker's log.
+  - A registration is a public PKCE client whatever it asks for: no secret in the answer or in D1, only `mcp:access offline_access`, no logout address, consent never skipped. Names over 80 characters or with control, format or direction characters, more than 10 callbacks, non-loopback HTTP, `javascript:` and callbacks with user info get the standard OAuth error. A body over 16 KB gets 413 and its answer, not a reset connection. A registration with a portal cookie belongs to nobody, and other paths to the provider's registration create nothing.
+  - 40 parallel registrations from one address: 30 answered 201 and 10 answered 429 with `Retry-After` and a text that says what happened. Another address is unaffected.
+  - The callback of the request decides the consent case, never the name: «Claude» registered on another domain is shown as that domain, with the warning. Claude's exact callback is shown as Claude, and a changed path, query or port is unknown. Punycode hosts are shown as the browser sends them, and private schemes and an IPv6 loopback get the `form-action` Chromium matches. The celebration and Settings name each app as its consent page did.
+  - A loopback callback may use another port, and nothing else of it may differ.
+  - Two people authorizing the same self-registered client cannot see, use or revoke each other's authorization. Ana authorizes it again after Ben's revocation and her own revocations alone count.
+  - The maintenance deletes a client nobody authorized 8 days after registration. It keeps one registered 6 days ago, one authorized and revoked, one in use, one whose code is not exchanged, one whose code was consumed before its grant was written, the shared clients and an earlier operator client. The kept ones still work.
+  - An app revoked in Settings keeps its client ID: the maintenance runs as if 8 days had passed (only the clock is faked), the app authorizes again with the same ID and calls a tool.
+  - A consent page left open while the maintenance deleted its client ends in D11, which says to remove the service from the AI app and add it again, never in a grant.
+  - Existing ChatGPT and Hermes grants survive migration `0011` (applied to a database migrated up to `0010` with a grant in it), the maintenance and a refresh, and Hermes keeps today's consent page.
+  - Every client and consent management endpoint of Better Auth answers 404, with a session or without; introspection still needs a client secret.
+- A deliberate break turned each of those tests red: forcing no public client, a non-atomic limit, a known app matched by name, a host in a private-scheme source, a free loopback path, revocations read across people, each maintenance condition (including the earlier rule that deleted a revoked client), the pending-consent mapping, shared clients treated as self-registered, a reopened `get-clients`, `legacy: 'reject'`, and a name written to the log.
+- Chromium (`/usr/sbin/chromium`), through the real Worker: Allow reaches `https://claude.ai/api/mcp/auth_callback`, an unknown HTTPS host with a port, ChatGPT's stable callback, `http://127.0.0.1:27890/callback` and `http://[::1]:27891/callback` (real listeners received the code), `com.example.synthetic:/oauth/callback` and `raycast://oauth/callback`. A control page with `form-action 'self'` is blocked, so the check can fail.
+- Real clients against the local Worker, each with its own empty configuration folder and only the address: Hermes Agent (2026.9.24 workspace build), OpenClaw 2026.12.22, Claude Code 2.1.358 and Codex CLI 0.180.0. Each registered itself as a public native client with a loopback callback, saw the device consent with its own name, connected, listed 18 tools (Hermes, OpenClaw and Claude Code themselves; Codex lists them only in a model session) and answered `get_account_context` with its own token. After a revoke in Settings each got 401 and its refresh was refused. Claude Code also authorized again with the same client ID after the maintenance ran 8 days later, and called a tool.
+- Raycast's eight published callbacks ([client metadata](https://www.raycast.com/.well-known/oauth-client-metadata/raycast.json), read on 2026-12-28): the whole list is refused with `invalid_redirect_uri`, because the library refuses `raycast://mcp-oauth-callback`. Each of the other seven registers alone and reaches the device consent and a code.
+- A synthetic 2025-11-25 client with Muse's callback registered, saw «Allow Muse?», exchanged its code and initialized, listed and called a tool in 2025-11-25.
+- Screenshots of the three consent cases, the generic guide, onboarding's «Connect an app» and the AI apps list with one app of each kind, at 390 px Light and Dark in Spanish, 1280 px Light, and 390 px in English, were compared by eye with the design mocks. They include an 80-character name and a long domain with a port, and no page scrolls sideways.
+- Final code: root `pnpm typecheck`, `pnpm test` (21 files, 582 tests), `pnpm build` and `pnpm test:package` passed. Hosted `pnpm typecheck` and `pnpm build` passed. `pnpm exec vitest run --no-file-parallelism --testTimeout=30000` inside `unshare -rn` passed 35 files: 331 tests, 5 skipped.
+
+### Not verified here
+
+- No real ChatGPT without a client ID, Claude on the web, Muse or Raycast connected. Muse's callback comes from a third-party report, and Claude's has not been observed against this service.
+- Whether Raycast sends all eight callbacks when it registers.
+- `form-action` in Firefox and Safari.
+- The rollback against the previous Worker; its behavior is reasoned from its code.
+- Deployment and the rollout steps in [hosted MCP authorization](hosted-mcp-authorization.md#rollout-of-self-registered-apps).
+
 ## Sign in with the AimHarder account (#203, 2026-12-28)
 
 [Issue #203](https://github.com/rudeayelo/aimharder-mcp/issues/203) implements the [AimHarder sign-in decision](adr/2026-12-28-sign-in-with-the-aimharder-account.md). Everything here was checked locally, with synthetic AimHarder and Resend answers, except the deployment at the end.

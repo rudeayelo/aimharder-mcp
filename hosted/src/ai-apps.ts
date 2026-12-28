@@ -9,7 +9,7 @@
  * title, under the step indicator when there is a count.
  */
 import type { Step } from './setup-step.js';
-import { aiAppClients, clientScopes, knownWebApps, selfRegisteredPrefix, type AiApp, type KnownWebApp } from './ai-app-clients.js';
+import { aiAppClients, clientScopes, knownWebApps, loopbackHosts, selfRegisteredPrefix, type AiApp, type KnownWebApp } from './ai-app-clients.js';
 import { brand } from './brand.js';
 import { aiApps } from './messages/ai-apps.js';
 import { escape } from './ui/html.js';
@@ -55,7 +55,6 @@ export type Presentation =
 
 /** Muse has no mark here: the right to show it is not settled. */
 const knownMarks: Record<KnownWebApp, MarkName | null> = { chatgpt: 'chatgpt', claude: 'claude', muse: null };
-const loopbackHosts = new Set(['127.0.0.1', '[::1]', 'localhost']);
 
 export function presentation(client: { clientId: string; name: string | null }, callback: string): Presentation | null {
   const name = client.name?.trim() || null;

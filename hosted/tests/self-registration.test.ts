@@ -30,7 +30,8 @@ const submit = (path: string, session: string) => fetch(origin + path, { method:
 const register = (body: unknown, from = nextAddress(), headers: Record<string, string> = {}) => fetchFrom(from)(origin + '/api/auth/oauth2/register', {
   method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
 const database = () => portal.worker.getD1Database('AUTH_DB');
-const scheduled = async () => expect((await fetch(origin + '/__fixture/scheduled')).status).toBe(204);
+/** Runs the maintenance, as if `days` had passed since now. */
+const scheduled = async (days = 0) => expect((await fetch(`${origin}/__fixture/scheduled?days=${days}`)).status).toBe(204);
 
 /** An AI app that registers itself on its first connection, as the MCP SDK does without a client ID. `redirectUrl` is the callback it uses next. */
 class SelfRegisteringApp implements OAuthClientProvider {
@@ -204,7 +205,7 @@ test('parallel registrations from one address cannot pass the hourly limit toget
   expect(refused).toHaveLength(10);
   const body = await refused[0]!.json() as { error: string; error_description: string };
   expect(body.error).toBe('too_many_registrations');
-  expect(body.error_description).toMatch(/^This network address has made 30 registrations in the last hour, the most this service accepts\. Try again in \d+ minutes\.$/);
+  expect(body.error_description).toMatch(/^This network address has sent 30 registration requests in the last hour, the most this service accepts\. Try again in (1 minute|\d+ minutes)\.$/);
   expect(Number(refused[0]!.headers.get('retry-after'))).toBeGreaterThan(0);
   expect(await (await database()).prepare("SELECT COUNT(*) AS n FROM oauthClient WHERE name LIKE 'Burst %'").first<number>('n')).toBe(30);
   // Another address is not affected.
@@ -326,7 +327,7 @@ test('two people authorize the same self-registered client: neither can see, use
   expect((await accountContext(anaApp)).structuredContent).toMatchObject({ selectedGym: { name: 'North Training' } });
 });
 
-test('the maintenance deletes self-registered clients nobody uses, and never one in use, being exchanged, shared or registered by the operator', async () => {
+test('the maintenance deletes self-registered clients nobody authorized, and never one authorized, being exchanged, shared or registered by the operator', async () => {
   const db = await database();
   const make = async (name: string) => { const answer = await register({ client_name: name, redirect_uris: ['http://127.0.0.1:7100/callback'] }); return (await answer.json() as { client_id: string }).client_id; };
   const unused = await make('Unused for 8 days');
@@ -343,6 +344,11 @@ test('the maintenance deletes self-registered clients nobody uses, and never one
   const exchanging = new SelfRegisteringApp('Exchanging its code', ['http://127.0.0.1:7103/callback']);
   const decided = await pressInConsent(portal, (await consentFor(exchanging, ana)).html, 'Allow', ana);
   await registeredAgo(exchanging.id, 8 * days);
+  // Allowed, its code just consumed by the exchange and its grant not written yet.
+  const consumed = new SelfRegisteringApp('Between code and grant', ['http://127.0.0.1:7104/callback']);
+  await pressInConsent(portal, (await consentFor(consumed, ana)).html, 'Allow', ana);
+  await db.prepare("DELETE FROM verification WHERE json_extract(value,'$.query.client_id')=?").bind(consumed.id).run();
+  await registeredAgo(consumed.id, 8 * days);
   // An operator registration from before, never authorized.
   await db.prepare(`INSERT INTO oauthClient (id,clientId,name,redirectUris,tokenEndpointAuthMethod,createdAt) VALUES ('operatorAbcdefghijklmnopqrstuvwxyz','operatorAbcdefghijklmnopqrstuvwxyz','Earlier operator client','["http://127.0.0.1:8765/callback"]','none',?)`)
     .bind(Date.now() - 90 * days).run();
@@ -351,13 +357,28 @@ test('the maintenance deletes self-registered clients nobody uses, and never one
   await scheduled();
   const remaining = new Set((await db.prepare('SELECT clientId FROM oauthClient').all<{ clientId: string }>()).results.map(row => row.clientId));
   expect(remaining.has(unused), 'unused for 8 days').toBe(false);
-  expect(remaining.has(revoked.id), 'last authorization revoked').toBe(false);
-  for (const kept of [recent, current.id, exchanging.id, chatgpt.id, hermes.id, 'operatorAbcdefghijklmnopqrstuvwxyz']) expect(remaining.has(kept), kept).toBe(true);
+  for (const kept of [recent, revoked.id, current.id, exchanging.id, consumed.id, chatgpt.id, hermes.id, 'operatorAbcdefghijklmnopqrstuvwxyz']) expect(remaining.has(kept), kept).toBe(true);
   expect(await db.prepare("SELECT id FROM portal_client_registration WHERE id='old-count'").first()).toBeNull();
   // The one in use still works, and the code being exchanged still exchanges.
   expect((await accountContext(current)).structuredContent).toMatchObject({ account: { authenticated: true } });
   await new StreamableHTTPClientTransport(new URL(origin + '/mcp'), { authProvider: exchanging, fetch }).finishAuth(new URL(decided.headers.get('location')!).searchParams);
   expect((await accountContext(exchanging)).structuredContent).toMatchObject({ account: { authenticated: true } });
+});
+
+test('an app revoked in Settings keeps its client ID: 8 days later it authorizes again with it and calls a tool', async () => {
+  const app = new SelfRegisteringApp('Comes back', ['http://127.0.0.1:7300/callback']);
+  await allow(app, ana);
+  const clientId = app.id;
+  expect((await submit(`/portal/connections/${clientId}/revoke`, ana)).status).toBe(303);
+  expect((await probe(app.savedTokens!.access_token)).status).toBe(401);
+  await scheduled(8);
+  // The app keeps the client ID it registered and asks with it again; only its tokens were dropped.
+  delete app.savedTokens;
+  const { title } = await consentFor(app, ana);
+  expect(title).toBe('Allow “Comes back”?');
+  await allow(app, ana);
+  expect(app.id).toBe(clientId);
+  expect((await accountContext(app)).structuredContent).toMatchObject({ selectedGym: { name: 'North Training' } });
 });
 
 test('a pending consent whose client the maintenance deleted ends in a clear error, never in a grant', async () => {
@@ -368,7 +389,9 @@ test('a pending consent whose client the maintenance deleted ends in a clear err
   expect(await clientRow(app.id)).toBeNull();
   const decided = await pressInConsent(portal, html, 'Allow', ana);
   expect([decided.status, decided.headers.get('location')]).toEqual([303, '/consent/unavailable']);
-  expect(decode(await (await fetch(origin + '/consent/unavailable')).text())).toContain('This service doesn’t know this app, or the address it asked to return to. Start again from your AI app.');
+  // The way out that works: the app registers again when it is added again.
+  expect(decode(await (await fetch(origin + '/consent/unavailable')).text())).toContain('This service doesn’t know this app, or the address it asked to return to. Remove AimDeeper from your AI app and add it again.');
+  expect(decode(await (await fetch(origin + '/consent/unavailable', { headers: { 'accept-language': 'es' } })).text())).toContain('Elimina AimDeeper de tu app de IA y vuelve a añadirlo.');
   expect(await (await database()).prepare('SELECT COUNT(*) AS n FROM portal_mcp_grant WHERE clientId=?').bind(app.id).first<number>('n')).toBe(0);
 });
 
