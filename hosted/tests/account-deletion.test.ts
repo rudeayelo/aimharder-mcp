@@ -17,6 +17,8 @@ let directory: string;
 const logins: string[] = [];
 const identities: string[] = [];
 let rejectA = false;
+/** Holds AimHarder's answer to a sign-in. */
+let holdLogin:(()=>Promise<void>)|undefined;
 type MaintenanceEvent={trace_id:string;duration_ms:number;context:{event_type:string;outcome:string;code?:string}};
 const maintenanceBatches:MaintenanceEvent[][]=[];
 const telemetryWarnings:string[]=[];
@@ -37,9 +39,19 @@ const refreshes=new Map<string,string>();
 function post(path: string, body: unknown, cookie = '', requestOrigin = origin) {
   return worker.dispatchFetch(origin + path, { method: 'POST', headers: { origin: requestOrigin, cookie, 'content-type': 'application/json' }, body: JSON.stringify(body), redirect: 'manual' });
 }
+/** Calls the service and goes away as soon as the request waits for AimHarder. workerd then cancels that request, as Cloudflare
+ * does when a client disconnects; closing a connection to Miniflare's own port cancels nothing. */
+let waiting:Promise<void>=Promise.resolve();
+const departingClient={ name:'departing-client', modules:true, compatibilityDate:'2026-10-12',
+  serviceBindings:{ SERVICE:'service', WAITING:async()=>{await waiting;return new Response(null);} },
+  script:`export default{async fetch(request,env){
+    const client=new AbortController();env.SERVICE.fetch(new Request(request,{signal:client.signal})).catch(()=>undefined);
+    await env.WAITING.fetch('https://waiting.invalid/');client.abort();return new Response('gone');
+  }}` };
 async function start(keys: Record<string,string> = {first:syntheticKey}, active = 'first') {
-  worker = new Miniflare(convertV4MiniflareOptions({ handleStructuredLogs:entry=>telemetryWarnings.push(entry.message), modules: true, scriptPath: 'dist/account-deletion-fixture-worker.js', port: 8805,
-    compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'], d1Databases: ['AUTH_DB','RECOVERY_DB'], resourcePersistencePath: directory,
+  worker = new Miniflare(convertV4MiniflareOptions({ handleStructuredLogs:entry=>telemetryWarnings.push(entry.message), port: 8805, resourcePersistencePath: directory, workers: [{
+    name: 'service', modules: true, scriptPath: 'dist/account-deletion-fixture-worker.js',
+    compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'], d1Databases: ['AUTH_DB','RECOVERY_DB'],
     durableObjects: { ACCOUNT_CONNECTIONS: { className: 'AccountConnection', useSQLite: true } },
     bindings: { RECOVERY_AUTHORITY_ID:'synthetic-authority', BASE_URL: origin, AUTH_SECRET: secret,
       IDENTITY_KEY: identityKey, VAULT_KEYS: JSON.stringify(keys), VAULT_ACTIVE_KEY_ID: active },
@@ -49,6 +61,7 @@ async function start(keys: Record<string,string> = {first:syntheticKey}, active 
       if (request.url === 'https://login.aimharder.es/api/login' && request.method === 'POST') {
         const body = await request.json() as { username: string; password: string };
         logins.push(body.username);
+        await holdLogin?.();
         const profile = profiles.get(body.username);
         if (!profile || body.password !== passwords.get(body.username) || rejectA && profile.cookie === 'synthetic-a') return Response.json({ data: { auth: { authOK: false } } });
         return Response.json({ data: { userData: { id: profile.id }, auth: { authOK: true } } }, {
@@ -66,7 +79,7 @@ async function start(keys: Record<string,string> = {first:syntheticKey}, active 
       requests.push({url:new URL(request.url),cookie:request.headers.get('cookie') ?? ''});
       return synthetic(request);
     },
-  }));
+  }, departingClient] }));
   await worker.ready; await initializeTestRecovery(worker);
 }
 async function token(cookie: string) {
@@ -119,7 +132,7 @@ const b = () => portalCookies.get('other@example.invalid')!;
 const session = (extra: Record<string,unknown> = {}) => ({id:501,time:'07:00 - 08:00',timeid:'0700_60',classId:10,className:'Metcon Ñ',ocupation:8,limit:20,limitc:20,enabled:1,resadmin:0,cancelledId:null,bookState:null,privateCoach:'private-canary',...extra});
 const daily = (rows: unknown[] = [session()]) => ({clasesDisp:'Clases disponibles',day:'Source label',bookings:rows,timetable:[{id:'0700_60',time:'07:00 - 08:00'}],seminars:[]});
 afterEach(()=>expect(unexpected.splice(0)).toEqual([]));
-beforeEach(()=>{requests.length=0;writes=[];booked=new Set();synthetic=()=>{return failOutbound();};});
+beforeEach(()=>{holdLogin=undefined;requests.length=0;writes=[];booked=new Set();synthetic=()=>{return failOutbound();};});
 
 
 const target={date:'2026-10-25',className:'Metcon Ñ',startTime:'07:00',endTime:'08:00'};
@@ -165,6 +178,21 @@ test('a closed restore gate denies cached sessions and sign-in while an admitted
  release();await reading;
  expect((await worker.dispatchFetch(origin+'/__fixture/recovery/seal')).status).toBe(200);
  expect((await worker.dispatchFetch(origin+'/__fixture/recovery/open')).status).toBe(409);
+});
+
+test.each(['/portal/sign-in','/mcp'])('a client that disconnects while its request to %s holds a lease leaves none behind',async path=>{
+ const recovery=await worker.getD1Database('RECOVERY_DB');
+ const leases=async()=>(await recovery.prepare('SELECT COUNT(*) AS n FROM recovery_lease').first<{n:number}>())!.n;
+ const init=path==='/mcp'
+  ?{method:'POST',headers:{authorization:`Bearer ${await token(a())}`,'content-type':'application/json',accept:'application/json, text/event-stream'},
+   body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'get_class_sessions',arguments:{startDate:'2026-10-25',endDate:'2026-10-25'}}})}
+  :{method:'POST',headers:{origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({email:'upstream-a@example.invalid',password:passwords.get('upstream-a@example.invalid')!}).toString()};
+ let release!:()=>void;let entered!:()=>void;const held=new Promise<void>(r=>release=r);waiting=new Promise<void>(r=>entered=r);
+ const hold=async()=>{entered();await held;};
+ if(path==='/mcp')synthetic=async request=>{await hold();return bookingSource(request);};else holdLogin=hold;
+ expect(await (await (await worker.getWorker('departing-client')).fetch(origin+path,{...init,redirect:'manual'})).text()).toBe('gone');
+ expect(await leases()).toBeGreaterThan(0);release();
+ await expect.poll(leases,{timeout:3000}).toBe(0);
 });
 
 test('deletion fences held preflight immediately while original possible sends finish read-back without replay',async()=>{

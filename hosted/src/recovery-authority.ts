@@ -16,14 +16,32 @@ export async function recoveryAvailable(env: HostedEnvironment): Promise<boolean
   if (!env.RECOVERY_DB || !env.RECOVERY_AUTHORITY_ID) return false;
   return Boolean(await env.RECOVERY_DB.prepare('SELECT authorityId FROM recovery_head WHERE authorityId=?').bind(env.RECOVERY_AUTHORITY_ID).first());
 }
-export async function acquireRecoveryLease(env: HostedEnvironment,parent:string|null=env.RECOVERY_LEASE===undefined?null:env.RECOVERY_LEASE): Promise<string | null> {
+async function acquireRecoveryLease(env: HostedEnvironment,parent:string|null): Promise<string | null> {
   if (!env.RECOVERY_DB || !env.RECOVERY_AUTHORITY_ID) return null;
   const id=crypto.randomUUID();
   const inserted=await env.RECOVERY_DB.prepare(`INSERT INTO recovery_lease(id,epoch,startedAt) SELECT ?,epoch,? FROM recovery_head WHERE authorityId=? AND ((? IS NULL AND gate='open') OR EXISTS(SELECT 1 FROM recovery_lease parent WHERE parent.id=? AND parent.epoch=recovery_head.epoch))`).bind(id,Date.now(),env.RECOVERY_AUTHORITY_ID,parent,parent).run();
   return inserted.meta.changes ? id : null;
 }
-export async function releaseRecoveryLease(env: HostedEnvironment, id: string) {
-  await env.RECOVERY_DB!.prepare('DELETE FROM recovery_lease WHERE id=?').bind(id).run();
+/**
+ * Runs `work` under its own lease; null when no lease is granted. The platform stops a request
+ * whose client disconnects, so all of it, from taking the lease to releasing it, is also given to
+ * `waitUntil`: it finishes and leaves no lease behind. A failed release never replaces the result
+ * of the work, which may be a completed write; the operator can discard a lease left that way.
+ */
+export async function withRecoveryLease<T>(env: HostedEnvironment, parent: string | null, work: (lease: string) => Promise<T>): Promise<T | null> {
+  // Starts before anything is awaited: a streamed answer ends the parent lease as soon as its headers
+  // leave, and a child asked for after that is refused.
+  const leased = (async () => {
+    const lease = await acquireRecoveryLease(env, parent);
+    if (!lease) return null;
+    try { return await work(lease); }
+    finally { await env.RECOVERY_DB!.prepare('DELETE FROM recovery_lease WHERE id=?').bind(lease).run().catch(() => undefined); }
+  })();
+  const settled = leased.catch(() => undefined);
+  // Loaded here because the operator scripts and tests import this file under Node, which has no such module.
+  const { waitUntil } = await import('cloudflare:workers');
+  waitUntil(settled);
+  return leased;
 }
 export async function recoveryEpoch(env:HostedEnvironment):Promise<number>{
   const row=await env.RECOVERY_DB!.prepare('SELECT epoch FROM recovery_head WHERE authorityId=?').bind(env.RECOVERY_AUTHORITY_ID).first<{epoch:number}>();
