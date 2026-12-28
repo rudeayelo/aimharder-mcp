@@ -1,8 +1,8 @@
 # ADR: AI apps register themselves
 
-Status: proposed on 2026-12-28 for [#151](https://github.com/rudeayelo/aimharder-mcp/issues/151), under [#103](https://github.com/rudeayelo/aimharder-mcp/issues/103). The maintainer has not accepted it, and nothing here is implemented. Until then the [shared client per AI app](2026-12-25-one-shared-client-per-ai-app.md) stays in force.
+Status: accepted on 2026-12-28 by the maintainer for [#151](https://github.com/rudeayelo/aimharder-mcp/issues/151), under [#103](https://github.com/rudeayelo/aimharder-mcp/issues/103). Until it is deployed, the hosted service keeps the policy of the [shared client per AI app](2026-12-25-one-shared-client-per-ai-app.md).
 
-If accepted, it replaces the closed registration policy (no dynamic registration, operator-reviewed callbacks only) in the [hosted MCP client authorization decision](2026-10-18-hosted-mcp-client-authorization.md) and in the shared client decision. Exact callbacks, PKCE, explicit consent on every authorization, and grants per person stay.
+It replaces the closed registration policy (no dynamic registration, operator-reviewed callbacks only) in the [hosted MCP client authorization decision](2026-10-18-hosted-mcp-client-authorization.md) and in the shared client decision. Exact callbacks, PKCE, explicit consent on every authorization, and grants per person stay.
 
 ## Context
 
@@ -12,7 +12,7 @@ MCP offers two ways for an app to introduce itself. With Dynamic Client Registra
 
 In both, the name is only what the app says. What can be trusted is the callback: a code sent to `https://claude.ai/...` reaches only whoever controls claude.ai. An app on the person's own device returns to a loopback address or a private scheme, which proves nothing about which app it is.
 
-## Proposed decision
+## Decision
 
 - **Open DCR, without CIMD for now.** The documentation of the six target apps offers DCR or automatic registration, so one mechanism is enough. CIMD would make our server fetch addresses chosen by strangers, which on Workers needs a protected transport of our own. It is recorded as a later addition, for when an app needs it or DCR is withdrawn.
 - **Self-registered apps are public clients.** PKCE is required, no client secret is ever issued, and they get only the scopes `mcp:access` and `offline_access`.
@@ -35,7 +35,7 @@ In both, the name is only what the app says. What can be trusted is the callback
 
 - **CIMD only.** Raycast, OpenClaw and Muse document DCR, so they would still need a fixed ID.
 - **A fixed ID for each new app.** It keeps the work with the operator and the copied ID with the person.
-- **Only web apps from our list, plus apps on the device.** It removes the unknown-domain case and its phishing risk, but every new web app waits for us. This is the main alternative put to the maintainer.
+- **Only web apps from our list, plus apps on the device.** It removes the unknown-domain case and its phishing risk, but every new web app waits for us. The maintainer chose to let them connect with the warning.
 
 ## Consequences
 
