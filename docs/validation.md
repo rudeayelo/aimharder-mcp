@@ -4,7 +4,7 @@ Retired host note (2026-11-25): `ahmcp.link` in entries dated before this note i
 
 ## Sign in with the AimHarder account (#203, 2026-12-28)
 
-[Issue #203](https://github.com/rudeayelo/aimharder-mcp/issues/203) implements the [AimHarder sign-in decision](adr/2026-12-28-sign-in-with-the-aimharder-account.md). Everything here was checked locally, with synthetic AimHarder and Resend answers.
+[Issue #203](https://github.com/rudeayelo/aimharder-mcp/issues/203) implements the [AimHarder sign-in decision](adr/2026-12-28-sign-in-with-the-aimharder-account.md). Everything here was checked locally, with synthetic AimHarder and Resend answers, except the deployment at the end.
 
 `hosted/tests/aimharder-sign-in.test.ts`, `hosted/tests/account-pages.test.ts` and `hosted/tests/account-deletion.test.ts` go through the real Worker, D1 and Durable Objects over HTTP. They cover:
 
@@ -29,7 +29,9 @@ Some rules were broken on purpose, and their tests failed for the expected reaso
 
 `hosted/tests/aimharder-sign-in-browser.test.ts` opens every Round 11 state in Chromium at phone and desktop width, in light and dark, in English and Spanish, and with the text at 200%.
 
-**Not verified:** the deployed service, a real AimHarder sign-in through the hosted Worker, real email clients, and ChatGPT and Hermes after a password change. The [rollout](hosted-test-environment.md#rollout-of-the-aimharder-sign-in) lists the checks that remain for the deployment.
+**Deployed on 2026-12-28.** The smoke run passes its 17 checks, the service logs show one successful real sign-in and no errors, and the maintainer reports that the requested test works. The [rollout result](hosted-test-environment.md#result-of-the-sign-in-rollout-2026-12-28) has the exact version and the source of each observation.
+
+**Not verified:** a real invitation accepted with the new sign-in, real email clients, and ChatGPT and Hermes after a real password change.
 
 ## Hosted chat texts (#115, 2026-12-25)
 
