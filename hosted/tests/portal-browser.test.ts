@@ -79,7 +79,7 @@ async function open(path: string, options: Options = {}): Promise<{ page: Page; 
   return { page, context };
 }
 
-const pages = ['/sign-in', '/faq', '/__something-went-wrong', '/gallery', '/consent/unavailable', '/consent/expired'];
+const pages = ['/sign-in', '/faq', '/privacy', '/__something-went-wrong', '/gallery', '/consent/unavailable', '/consent/expired'];
 /** Administration pages, seen by the fixture participant as an administrator; the last one is a confirmation layer. */
 const administrationPages = ['/admin', '/admin/invitations', '/admin/participants', '/admin/permissions', '/admin/participants?suspend=other-participant'];
 
@@ -233,7 +233,7 @@ test('the invitation email keeps its width and contrast at 600 and 390, Light an
 
 test.runIf(Boolean(shots))('review screenshots', async () => {
   for (const [name, path] of [
-    ['faq', '/faq'], ['something-went-wrong', '/__something-went-wrong'],
+    ['faq', '/faq'], ['privacy', '/privacy'], ['something-went-wrong', '/__something-went-wrong'],
   ] as const)
     for (const locale of ['en', 'es'] as const) for (const theme of ['light', 'dark'] as const) for (const width of [390, 1440]) {
       const { page, context } = await open(path, { locale, theme, width });

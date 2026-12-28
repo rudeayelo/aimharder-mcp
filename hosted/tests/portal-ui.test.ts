@@ -72,6 +72,7 @@ test('each kind of page has its complete CSP, and pages where a password is type
     // An unknown invitation shows why it cannot be used.
     ['/accept-invitation?token=synthetic', false, false],
     ['/faq', false, false],
+    ['/privacy', false, false],
     ['/account', true, 'pending'],
     ['/account/delete', true, false],
     // First setup, the Settings index and the celebration need a state of their own: tests/first-setup.test.ts.
@@ -177,6 +178,26 @@ test('theme is a form that cycles System, Light and Dark, is rendered by the ser
 test('the FAQ links AI apps only for participants', async () => {
   expect(await (await get('/faq')).text()).not.toContain('href="/connections"');
   expect(await (await get('/faq', { cookie: session })).text()).toContain('<a class="link" href="/connections">Go to AI apps');
+});
+
+test('anyone can read Privacy, in their language, from the footer of any page, and get back to where they were', async () => {
+  for (const [path, cookie] of [['/sign-in', ''], ['/connections', session]] as const) {
+    const footer = /<footer[\s\S]*<\/footer>/.exec(await (await get(path, { cookie })).text())![0];
+    const href = /<a href="(\/privacy[^"]*)">Privacy<\/a>/.exec(footer)![1]!;
+    const response = await get(href, { cookie });
+    expect(response.status, path).toBe(200);
+    const html = await response.text();
+    expect(html).toContain('<h1 class="page-title">Privacy</h1>');
+    expect(/<a class="[^"]*\bback\b[^"]*" href="([^"]*)"/.exec(html)?.[1]).toBe(path);
+    // The FAQ and Privacy lead to each other without losing that page.
+    expect(html).toContain(`<a href="/faq?next=${encodeURIComponent(path)}">`);
+  }
+  const spanish = await (await get('/privacy', { 'accept-language': 'es' })).text();
+  expect(spanish).toContain('<h1 class="page-title">Privacidad</h1>');
+  // Every entry of the contents leads to its section.
+  const entries = [...spanish.matchAll(/<a href="#([^"]+)">([^<]+)<\/a>/g)];
+  expect(entries.map(([, , title]) => title)).toEqual(['Quién es responsable de tus datos', 'Qué guardamos', 'Para qué y con qué base', 'Quién más los recibe', 'Registros técnicos', 'Cookies', 'Cuánto tiempo y cómo borrarlo', 'Tus derechos', 'Cambios']);
+  for (const [, id, title] of entries) expect(spanish).toContain(`<section id="${id}"><h2 class="section-title">${title}</h2>`);
 });
 
 /** Every address a portal form posts to, and the page a reader who opens it is taken to. */

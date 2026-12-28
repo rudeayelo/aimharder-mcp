@@ -11,6 +11,7 @@ export const portalPages: Readonly<Record<string, PageArea>> = {
   '/': 'settings',
   '/sign-in': 'access',
   '/faq': 'access',
+  '/privacy': 'access',
   '/accept-invitation': 'access',
   '/consent': 'access',
   '/consent/unavailable': 'access',
