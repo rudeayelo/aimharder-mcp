@@ -6,19 +6,26 @@ Retired host note (2026-11-25): `ahmcp.link` in entries dated before this note i
 
 [Issue #203](https://github.com/rudeayelo/aimharder-mcp/issues/203) implements the [AimHarder sign-in decision](adr/2026-12-28-sign-in-with-the-aimharder-account.md). Everything here was checked locally, with synthetic AimHarder and Resend answers.
 
-`hosted/tests/aimharder-sign-in.test.ts` and `hosted/tests/account-pages.test.ts` go through the real Worker, D1 and Durable Objects over HTTP. They cover:
+`hosted/tests/aimharder-sign-in.test.ts`, `hosted/tests/account-pages.test.ts` and `hosted/tests/account-deletion.test.ts` go through the real Worker, D1 and Durable Objects over HTTP. They cover:
 
 - **A changed AimHarder password,** both when the AI app finds out first and when the person signs in first. The new password works, the saved one is replaced, and the AI app works again with the same authorization. The old password is refused.
 - **An invitation:** it creates the account in one step, is used once, and is kept when the attempt fails.
 - **Who is refused:** an unknown email, without asking AimHarder; a suspended person; an email that now belongs to a different AimHarder account.
 - **The attempt limit,** also with parallel requests.
 - **Two people using one invitation, or one person using two, at the same moment.**
-- **Account:** saving the default gym and the confirmations, and an unavailable default gym.
+- **Something else happening while AimHarder answers:** a delayed sign-in does not undo a newer password, and a suspension leaves no session and the invitation unused.
+- **A missing or short `IDENTITY_KEY`:** nobody signs in, the answer is technical, and AimHarder is not asked.
+- **Account:** saving the default gym and the confirmations, an unavailable default gym, and where somebody without a usable gym lands.
+- **The rollout command:** it links people from an export, names the connections that repeat by revision, and its SQL replaces every earlier link.
+- **A restore:** the administrator and a participant whose passwords changed after the restore point sign in to their own accounts once the exported links are back, and the link of a person deleted since does not return.
 
-Two rules were broken on purpose, and their tests failed for the expected reason:
+Some rules were broken on purpose, and their tests failed for the expected reason:
 
 - **Attempt limit:** counting first and inserting afterwards let nine parallel failures all through to AimHarder, instead of five.
-- **Two invitations for one AimHarder account:** without the second look at the identity, one of the two sign-ins failed. Without the condition on the identity in the write, two accounts were created.
+- **The count after a success:** without the reset, the next wrong password got the limit answer instead of the refusal.
+- **Two invitations for one AimHarder account:** without the second look at the identity, one of the two sign-ins was refused. Without the condition on the identity in the write, one of them failed with an error.
+- **A suspension in the middle:** ignoring the answer of the session step sent the person in as if signed in.
+- **A restore** without putting the links back: the sign-in was refused.
 
 `hosted/tests/aimharder-sign-in-browser.test.ts` opens every Round 11 state in Chromium at phone and desktop width, in light and dark, in English and Spanish, and with the text at 200%.
 

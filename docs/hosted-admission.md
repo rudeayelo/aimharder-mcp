@@ -23,7 +23,7 @@ AimHarder's numeric account ID says who the person is. The [decision](adr/2026-1
 | «AimHarder is limiting access» | 503 | AimHarder answered 403 or 429 |
 | «AimHarder is not responding» | 503 | No answer, or a 5xx |
 | «No gym we can use» | 403 | A new person whose AimHarder account has no active membership this service supports |
-| «Something went wrong» | 503 | An answer we do not understand, or a failure in the service after AimHarder accepted the details. Signing in again completes what was left |
+| «Something went wrong» | 503 | An answer we do not understand; a failure in the service after AimHarder accepted the details; a newer password saved while this sign-in waited; or a missing or short `IDENTITY_KEY`. Except for the last one, signing in again works |
 
 The email stays in the field after a failure and the password never does. Only «We couldn’t sign you in» counts as a failed attempt. A successful sign-in clears the email's count.
 
@@ -46,7 +46,7 @@ The preview starts the production entry at `http://127.0.0.1:8787` with disposab
 
 ## Required runtime and sender setup
 
-Supply `AUTH_DB`, a platform-secret `AUTH_SECRET`, a fixed HTTPS-origin `BASE_URL`, and the [account object and vault keys](hosted-aimharder-connection.md#runtime-setup). Apply every file of `hosted/migrations/` in order to the intended database, only after environment authorization. `AUTH_SECRET` also keys the digests that tell people apart: after rotating it, run `identity:prepare` again as the [rollout](hosted-test-environment.md#rollout-of-the-aimharder-sign-in) describes.
+Supply `AUTH_DB`, a platform-secret `AUTH_SECRET`, a fixed HTTPS-origin `BASE_URL`, and the [account object and vault keys](hosted-aimharder-connection.md#runtime-setup). Apply every file of `hosted/migrations/` in order to the intended database, only after environment authorization. Signing in also needs `IDENTITY_KEY`, a platform secret of at least 32 characters that keys the digests that tell people apart. Generate it with a cryptographically secure source and keep a copy next to the vault keys, because the offline command needs it. After changing it, run `identity:prepare` again as the [rollout](hosted-test-environment.md#rollout-of-the-aimharder-sign-in) describes.
 
 Selected delivery method: Resend's maintained [send-email HTTP API](https://resend.com/docs/api-reference/emails/send-email). Supply `RESEND_API_KEY` as a platform secret and `MAIL_FROM` as the verified sending address. Restrict the key to sending from the selected domain when supported by the existing account. The production code has one fixed `https://api.resend.com/emails` destination and no native-mail or console fallback. Missing, blank or partial configuration makes sending an invitation answer that email is unavailable; signing in needs no email. There is no public mail-inspection route.
 
@@ -106,7 +106,7 @@ Preparation has no network side effects, applies no SQL and sends no email. Re-r
 
 HTML forms use `/portal/*` POST routes with same-origin checks. `/` without a session redirects to `/sign-in`; there is no public home. `/faq` is public. Every page is in English and Spanish, with Light, Dark and System themes, chosen through `GET /lang/<code>` and `POST /preferences/theme` (see [portal shell, static files, page CSP, language and theme](adr/2026-12-25-portal-shell-assets-csp-and-preferences.md)). After a failed sign-in started by an AI app, the page keeps naming the app, and Language and Theme return to the same authorization request, so signing in still finishes it. The maintained authorize endpoint checks the registered client and redirect but not the request's signature; the consent page, which always asks, is what protects the person. A signed-out GET to a settings page redirects (303) to `/sign-in?next=<page>`, and back after sign-in; `/consent` redirects with the AI app's request. A portal page or form that fails in the Worker shows «Something went wrong» with its status; API, MCP, OAuth and `.well-known` routes keep their own answers. Email matching lowercases strings without alias expansion.
 
-Better Auth's own routes for sessions and OAuth stay under `/api/auth/*`, behind the same admission check. Its sign-in, sign-up, password, verification, linking and social routes answer 404.
+Better Auth's own routes for sessions and OAuth stay under `/api/auth/*`, behind the same admission check. Its sign-in, sign-up, password, verification, linking, social and profile routes answer 404.
 
 | Route | Access / behavior |
 | --- | --- |

@@ -43,8 +43,9 @@
   // restricted RESEND_API_KEY platform secret. Never place that key in this manifest.
 }
 
-// Sign-in stage: apply the D1 migrations, and inject independent VAULT_KEYS
-// and VAULT_ACTIVE_KEY_ID as protected platform secrets. Namespace creation is
+// Sign-in stage: apply the D1 migrations, and inject independent VAULT_KEYS,
+// VAULT_ACTIVE_KEY_ID and IDENTITY_KEY (at least 32 characters, with a copy in
+// operator custody) as protected platform secrets. Namespace creation is
 // an operator deployment action; retain SQLite (not legacy new_classes).
 // See ../docs/hosted-aimharder-connection.md. Never put keys in this manifest.
 

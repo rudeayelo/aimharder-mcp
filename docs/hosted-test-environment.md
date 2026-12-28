@@ -107,8 +107,8 @@ How to deploy the version in which people [sign in with their AimHarder account]
 
 **Before starting**
 
-- **Hold the deployed `AUTH_SECRET`.** Cloudflare does not show a secret again, and step 3 needs the same value the Worker has. If nobody holds it, stop and decide with the maintainer. Replacing it is not a small step: it ends every portal session, and Better Auth encrypts with it the key that signs the AI apps' tokens.
-- Hold `VAULT_KEYS` and `VAULT_ACTIVE_KEY_ID`.
+- Create `IDENTITY_KEY`: at least 32 characters from a cryptographically secure source, in a trusted process. Keep a copy in custody next to the vault keys, because Cloudflare does not show a secret again. Step 3 uses it and step 5 uploads the same value.
+- Hold `VAULT_KEYS` and `VAULT_ACTIVE_KEY_ID`. `AUTH_SECRET` is not needed and does not change.
 - The recovery gate is open and no restoration is in progress. A seal written by the earlier version is refused by the new one.
 - The active administrator has an AimHarder connection saved. Without one they would be locked out.
 - Write down the deployed version ID, for the rollback, and a D1 bookmark.
@@ -124,27 +124,27 @@ How to deploy the version in which people [sign in with their AimHarder account]
    LEFT JOIN portal_aimharder_connection c ON c.userId=p.userId ORDER BY p.userId
    ```
 
-3. **Prepare the links.** With the three secrets in the environment of a trusted process, never in the arguments, pass the rows as a JSON array:
+3. **Prepare the links.** With `IDENTITY_KEY`, `VAULT_KEYS` and `VAULT_ACTIVE_KEY_ID` in the environment of a trusted process, never in the arguments, pass the rows as a JSON array:
 
    ```sh
    cd hosted
    node scripts/prepare-identity-links.ts < /protected/rows.json > /protected/links.json
    ```
 
-   It contacts nothing, applies nothing and prints no email, account ID or password.
+   It contacts nothing, applies nothing and prints no email, account ID or password. Keep the export: step 5 compares with it.
    *Check:* `activeAdministrators` is at least 1, `links` plus `withoutConnection` plus the people in `repeated` equals `participants`, and `repeated` is empty.
-   - `repeated` lists rows of the export, counted from 1, that saved the same AimHarder account or email. None of them is linked. The earlier version allowed this, and test accounts have done it. Show it to the maintainer, who decides which account keeps the connection. The other person disconnects AimHarder or deletes the account in the deployed version; if that account is suspended, the operator removes its saved connection, which is what disconnecting does, with `n` the row number: `DELETE FROM portal_aimharder_connection WHERE userId=(SELECT userId FROM portal_participant ORDER BY userId LIMIT 1 OFFSET n-1)`. Then start again at step 2.
+   - `repeated` lists the people who saved the same AimHarder account or email, each with the row of the export, counted from 1, and the `revision` of the saved connection. None of them is linked. The earlier version allowed this, and test accounts have done it. Show it to the maintainer, who decides which account keeps the connection. The other person disconnects AimHarder or deletes the account in the deployed version; if that account is suspended, the operator removes its saved connection, which is what disconnecting does, by its revision: `DELETE FROM portal_aimharder_connection WHERE revision='<revision>'`. Never delete by row number: the list may have changed since the export. If it deletes nothing, the connection changed; do not look for another one. Then start again at step 2.
    - `withoutConnection` counts people who will not be able to sign in. Either they save their connection in the deployed version first, or they will need a new invitation to another address, which gives them a new account.
-4. **Apply** the `sql` of that output to `AUTH_DB`. It finds people by connection revision, so a connection that changed since the export gets no link.
-   *Check:* `SELECT COUNT(*) FROM portal_aimharder_identity` equals `links`, and this equals `activeAdministrators`:
+4. **Apply** the `sql` of that output to `AUTH_DB`, whole and in one request. It replaces the whole table: it deletes every link and inserts the new ones. It finds people by connection revision, so a connection that changed since the export gets no link.
+   *Check,* two separate comparisons with that output:
 
-   ```sql
-   SELECT COUNT(*) FROM portal_participant p JOIN portal_aimharder_identity i ON i.userId=p.userId
-   WHERE p.role='admin' AND p.status='active'
-   ```
+   | Query | Must equal |
+   | --- | --- |
+   | `SELECT COUNT(*) FROM portal_aimharder_identity` | `links` |
+   | `SELECT COUNT(*) FROM portal_participant p JOIN portal_aimharder_identity i ON i.userId=p.userId WHERE p.role='admin' AND p.status='active'` | `activeAdministrators` |
 
-   If a count is short, repeat steps 2 to 4: applying the output again is safe.
-5. **Deploy** the new version, with the same settings and secrets. Leave the two Google secrets in place; the new version does not read them.
+   The two numbers differ from each other as soon as there is an ordinary participant. If one does not match its own field, repeat steps 2 to 4.
+5. **Deploy** the new version. Right before, repeat the export of step 2 and compare it with the one the links came from: the same people and the same revisions. If anything differs, repeat steps 2 to 4 and compare again. Deploy with the same settings and secrets plus `IDENTITY_KEY`, in the [secrets file](#standard-pinned-deployment-setup), with the value of step 3. Leave the two Google secrets in place; the new version does not read them.
    *Check:* the [smoke script](#anonymous-smoke-checks) passes.
 6. **Verify with real use,** by the maintainer: sign in with AimHarder, see the same account with its Administration, default gym and AI apps, and ask one question from ChatGPT and one from Hermes without authorizing them again. Send one invitation. Look at LogNorth for errors.
 
@@ -157,7 +157,7 @@ Invitations sent before the deploy still work; their email names the earlier way
 - People from before sign in with their portal password or Google again, because the new version deletes neither. The exception is a [restoration](hosted-account-deletion.md) done meanwhile: it erases both, and then this rollback leaves nobody able to sign in.
 - People who joined with the new version have no portal password or Google link, so they cannot sign in to it. Their AI apps keep working, and they sign in again once the new version is back.
 
-Before deploying the new version again, repeat steps 2 to 4, because people may have connected or replaced an account meanwhile. After the cleanup below this rollback is no longer usable: nobody could sign in.
+Before deploying the new version again, repeat steps 2 to 5 with the same `IDENTITY_KEY`, because people may have connected, replaced or disconnected an account meanwhile. The links are replaced whole, so none from the first deployment is left over. After the cleanup below this rollback is no longer usable: nobody could sign in.
 
 **Cleanup, later.** Only when the maintainer decides that the earlier version will not come back. It is a separate operator step and there is no migration file for it, so nobody applies it by accident.
 
@@ -173,7 +173,7 @@ Before deploying the new version again, repeat steps 2 to 4, because people may 
 2. Delete the Worker secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 3. In Google's console remove the redirect, the JavaScript origin and the authorized domain of `aimdeeper.com`, or delete the client if nothing else uses it. The maintainer does this; there is no public API for it.
 
-**After rotating `AUTH_SECRET`,** or restoring a D1 point from before this rollout, nobody can sign in until steps 2 to 4 are done again with the current secret (after step 1, for a restoration). Failed attempts counted under the old secret expire on their own.
+**Changing `IDENTITY_KEY`.** Nobody can sign in until steps 2 to 4 are done with the new key and it is uploaded, so do both in one sitting. Failed attempts counted under the old key expire on their own. Rotating `AUTH_SECRET` does not touch the links. A restoration does not use `identity:prepare` either: it [puts the exported links back](hosted-account-deletion.md#trusted-restore-protocol).
 
 ## Complex prescription code-only rollout (2026-10-21)
 
@@ -243,7 +243,7 @@ Future upgrades must preserve the independent authority/history, keys, exact app
 | Entry | The production `hosted/dist/worker.js`, never a fixture entry |
 | Runtime | Compatibility date `2026-10-12`, `nodejs_compat` |
 | Secret | Fresh `AUTH_SECRET`, injected securely by the operator; never a repository value |
-| Email / vault | No `RESEND_API_KEY`, `MAIL_FROM`, vault keys or owner bootstrap in the anonymous stage |
+| Email / vault | No `RESEND_API_KEY`, `MAIL_FROM`, vault keys, `IDENTITY_KEY` or owner bootstrap in the anonymous stage |
 | Alternate public origins | `workers_dev: false`, `preview_urls: false` |
 | Logging | Library logger and telemetry remain disabled; Worker observability disabled |
 
@@ -287,7 +287,7 @@ Deploy with the fixed configuration only after the database is ready:
 WRANGLER_SEND_METRICS=false pnpm exec wrangler deploy --config "$TEST_WORKER_CONFIG" --secrets-file "$TEST_WORKER_SECRETS_FILE" --strict --upload-source-maps=false --autoconfig=false
 ```
 
-Keep binding types as they are deployed. Plain-text settings such as `BASE_URL` and `MAIL_FROM` belong in the private config's `vars`, which replaces the deployed plain-text set, so the private config must list every var. The secrets file carries only platform secrets: a fresh `AUTH_SECRET` on first installation, or a replacement secret such as `RESEND_API_KEY`.
+Keep binding types as they are deployed. Plain-text settings such as `BASE_URL` and `MAIL_FROM` belong in the private config's `vars`, which replaces the deployed plain-text set, so the private config must list every var. The secrets file carries only platform secrets: a fresh `AUTH_SECRET` on first installation, or a new or replacement secret such as `IDENTITY_KEY` or `RESEND_API_KEY`.
 
 This avoids activating a first version without its authentication secret. The secrets file applies additively; omitted existing secrets are preserved. For later rotation, use the platform-secret path and preserve the secret binding instead of replacing it with a plain-text variable.
 
