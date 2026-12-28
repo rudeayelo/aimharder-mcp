@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { buildWorker } from '../build.mjs';
+import { enter, signIn } from './sign-in-fixture.js';
 import { savePermission } from './permissions-form.js';
 let telemetryMode: 'off'|'success'|'reject'|'timeout' = 'success';
 const telemetryEvents: Array<{trace_id:string;context:Record<string,unknown>}> = [];
@@ -29,6 +30,7 @@ const profiles = new Map([
   ['upstream-a@example.invalid', { id: 42, cookie: 'synthetic-a', gyms: [{ role: 'client', gym: 'A gym', centre_url: 'shared-gym.aimharder.es', boid: 200 }] }],
   ['upstream-b@example.invalid', { id: 73, cookie: 'synthetic-b', gyms: [{ role: 'client', gym: 'B gym', centre_url: 'shared-gym.aimharder.es', boid: 200 }] }],
 ]);
+const authSecret = 'synthetic-account-connection-auth-secret-long-enough';
 const portalCookies = new Map<string,string>();
 function post(path: string, body: unknown, cookie = '', requestOrigin = origin) {
   return worker.dispatchFetch(origin + path, { method: 'POST', headers: { origin: requestOrigin, cookie, 'content-type': 'application/json' }, body: JSON.stringify(body), redirect: 'manual' });
@@ -37,7 +39,7 @@ async function start(keys: Record<string,string> = {first:syntheticKey}, active 
   worker = new Miniflare(convertV4MiniflareOptions({ handleStructuredLogs:entry=>telemetryWarnings.push(entry.message), modules: true, scriptPath: 'dist/activity-deletion-fixture-worker.js', port: 8804,
     compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'], d1Databases: ['AUTH_DB','RECOVERY_DB'], resourcePersistencePath: directory,
     durableObjects: { ACCOUNT_CONNECTIONS: { className: 'AccountConnection', useSQLite: true } },
-    bindings: { RECOVERY_AUTHORITY_ID:'synthetic-authority', BASE_URL: origin, AUTH_SECRET: 'synthetic-account-connection-auth-secret-long-enough',
+    bindings: { RECOVERY_AUTHORITY_ID:'synthetic-authority', BASE_URL: origin, AUTH_SECRET: authSecret,
       LOGNORTH_ENABLED:telemetryMode==='off'?'false':'true', LOGNORTH_URL:'https://telemetry.synthetic.invalid', LOGNORTH_API_KEY:'lgn-'+'a'.repeat(64), LOGNORTH_ENVIRONMENT:'synthetic', LOGNORTH_RELEASE:'ticket100', VAULT_KEYS: JSON.stringify(keys), VAULT_ACTIVE_KEY_ID: active },
     outboundService: async request => {
       if(new URL(request.url).origin==='https://telemetry.synthetic.invalid'){const body=await request.json() as {events:typeof telemetryEvents};telemetryEvents.push(...body.events);if(telemetryMode==='timeout')return new Promise(()=>{});return Response.json({created:body.events.length},{status:telemetryMode==='reject'?503:201});}
@@ -114,13 +116,9 @@ beforeAll(async () => {
   for (const file of (await readdir('migrations')).filter(name=>/^\d+.*\.sql$/.test(name)).sort())
     await db.exec((await readFile('migrations/'+file,'utf8')).replaceAll('\n',' '));
   expect((await worker.dispatchFetch(origin+'/__fixture')).status).toBe(200);
-  for (const email of ['participant@example.invalid','other@example.invalid']) {
-    const response = await post('/api/auth/sign-in/email', {email,password:'synthetic-portal-password'});
-    expect(response.status).toBe(200);
-    portalCookies.set(email,response.headers.getSetCookie().map(value=>value.split(';')[0]).join('; '));
-  }
-  for (const [email,username] of [['participant@example.invalid','upstream-a@example.invalid'],['other@example.invalid','upstream-b@example.invalid']]) {
-    expect((await post('/api/portal/aimharder',{username,password:'synthetic-upstream-password',gymTimeZones:{'shared-gym':'Europe/Madrid'}},portalCookies.get(email!)!)).status).toBe(200);
+  for (const [email,userId,username] of [['participant@example.invalid','portal-fixture','upstream-a@example.invalid'],['other@example.invalid','other-participant','upstream-b@example.invalid']] as const) {
+    portalCookies.set(email,await enter(worker,origin,authSecret,{userId,email:username,id:profiles.get(username)!.id}));
+    expect((await post('/api/portal/aimharder/settings',{gymTimeZones:{'shared-gym':'Europe/Madrid'}},portalCookies.get(email)!)).status).toBe(200);
   }
 });
 afterAll(async()=>{ await worker?.dispose(); if(directory)await rm(directory,{recursive:true,force:true}); });
@@ -320,8 +318,7 @@ test('fresh authorization after reactivation cannot reuse a warm deletion prepar
  const prepared=await call(b(),'prepare_activity_deletion',target);expect(prepared.structuredContent?.status).toBe('ready');
  expect((await post('/api/portal/participants/other-participant/suspend',{},a())).status).toBe(204);
  expect((await post('/api/portal/participants/other-participant/reactivate',{},a())).status).toBe(204);
- const signIn=await post('/api/auth/sign-in/email',{email:'other@example.invalid',password:'synthetic-portal-password'});expect(signIn.status).toBe(200);
- portalCookies.set('other@example.invalid',signIn.headers.getSetCookie().map(value=>value.split(';')[0]).join('; '));
+ portalCookies.set('other@example.invalid',await signIn(worker,origin,'upstream-b@example.invalid'));
  const result=await call(b(),'execute_activity_deletion',{actionReference:prepared.structuredContent!.actionReference,sourceActivityId:501,confirmed:true});
  expect(result.isError).toBe(true);expect(JSON.stringify(result)).toContain('ACTIVITY_REFERENCE_INVALID');expect(writes).toHaveLength(0);
  await policy('user',false);
@@ -337,7 +334,7 @@ test('suspension during a possibly sent deletion preserves original read-back an
  const boundary=requests.length;release();expect((await pending).structuredContent).toMatchObject({status:'observed-absent',observedState:'absent'});
  const readBack=requests.slice(boundary).filter(value=>value.url.host==='aimharder.es');expect(readBack.map(value=>value.url.pathname)).toContain('/api/activityCalendar');expect(readBack.every(value=>value.cookie==='amhrdrauth=synthetic-b')).toBe(true);expect(writes).toEqual(['amhrdrauth=synthetic-b']);
  await worker.dispose();await start();expect((await post('/api/portal/participants/other-participant/reactivate',{},a())).status).toBe(204);
- const signIn=await post('/api/auth/sign-in/email',{email:'other@example.invalid',password:'synthetic-portal-password'});expect(signIn.status).toBe(200);portalCookies.set('other@example.invalid',signIn.headers.getSetCookie().map(value=>value.split(';')[0]).join('; '));
+ portalCookies.set('other@example.invalid',await signIn(worker,origin,'upstream-b@example.invalid'));
  synthetic=deletionSource;requests.length=0;
  expect((await call(b(),'execute_activity_deletion',{actionReference,sourceActivityId:501,confirmed:true})).structuredContent).toMatchObject({status:'observed-absent',observedState:'absent'});
  const recovered=requests.filter(value=>value.url.host==='aimharder.es');expect(recovered.map(value=>value.url.pathname)).toContain('/api/activityCalendar');expect(recovered.every(value=>value.cookie==='amhrdrauth=synthetic-b')).toBe(true);expect(writes).toEqual(['amhrdrauth=synthetic-b']);

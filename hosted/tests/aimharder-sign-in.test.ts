@@ -5,9 +5,9 @@
 import { spawnSync } from 'node:child_process';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { secret, startPortal, SyntheticAimHarder, vault, type Portal } from './aimharder-portal-fixture.js';
+import { secret, startPortal, SyntheticAimHarder, type Portal } from './aimharder-portal-fixture.js';
 import { allowApp, App, chatgpt, pressInConsent, registerApps, workerFetch } from './ai-apps-fixture.js';
-import { cookieOf, invite, postSignIn } from './sign-in-fixture.js';
+import { cookieOf, invite, postSignIn, vault } from './sign-in-fixture.js';
 import { encryptConnection } from '../src/vault.js';
 
 const origin = 'http://localhost:8821';

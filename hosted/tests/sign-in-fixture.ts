@@ -5,6 +5,10 @@ import { createHash } from 'node:crypto';
 import type { Miniflare } from 'miniflare';
 import { emailDigest, identityDigest } from '../src/identity-digest.js';
 
+/** What a Worker needs to keep connections: the account object, and a synthetic vault key for its bindings. */
+export const accountObjects = { ACCOUNT_CONNECTIONS: { className: 'AccountConnection', useSQLite: true } };
+export const vault = { VAULT_KEYS: JSON.stringify({ first: Buffer.alloc(32, 23).toString('base64') }), VAULT_ACTIVE_KEY_ID: 'first' };
+
 export const upstreamPassword = 'synthetic-upstream-password';
 
 /** Links a provisioned person to the AimHarder account they sign in with. */
@@ -34,4 +38,10 @@ export async function signIn(worker: Miniflare, origin: string, email: string, p
   const response = await postSignIn(worker, origin, { email, password });
   if (response.status !== 303) throw new Error(`Sign-in answered ${response.status}`);
   return cookieOf(response);
+}
+
+/** A provisioned person signs in with the AimHarder account they are linked to, which also saves the connection; answers the session cookie. */
+export async function enter(worker: Miniflare, origin: string, secret: string, person: { userId: string; email: string; id: number }): Promise<string> {
+  await linkIdentity(worker, secret, person);
+  return signIn(worker, origin, person.email);
 }

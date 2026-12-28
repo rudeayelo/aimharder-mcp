@@ -5,11 +5,10 @@ import { readFile, readdir } from 'node:fs/promises';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { buildWorker } from '../build.mjs';
 import { initializeTestRecovery } from './recovery-fixture.js';
-import { linkIdentity, signIn } from './sign-in-fixture.js';
+import { accountObjects, linkIdentity, signIn, vault } from './sign-in-fixture.js';
 
 export const origin = 'http://localhost:8813';
 export const secret = 'synthetic-connection-pages-secret-long-enough';
-export const vault = { VAULT_KEYS: JSON.stringify({ first: Buffer.alloc(32, 23).toString('base64') }), VAULT_ACTIVE_KEY_ID: 'first' };
 
 export type Membership = { role: string; gym: string; centre_url: string; boid: number };
 export type SyntheticAccount = { id: number; password: string; gyms: Membership[] };
@@ -79,7 +78,7 @@ export async function startPortal(upstream: SyntheticAimHarder, name: string, ba
   const worker = new Miniflare(convertV4MiniflareOptions({
     modules: true, scriptPath: `dist/${name}.js`, compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'],
     assets: { directory: assetsDirectory, routerConfig: { has_user_worker: true } }, d1Databases: ['AUTH_DB', 'RECOVERY_DB'],
-    durableObjects: { ACCOUNT_CONNECTIONS: { className: 'AccountConnection', useSQLite: true } },
+    durableObjects: accountObjects,
     bindings: { RECOVERY_AUTHORITY_ID: 'synthetic-authority', BASE_URL: base, AUTH_SECRET: secret, ...bindings, ...vault },
     handleStructuredLogs: log => logs.push(log.message),
     outboundService: async request => new URL(request.url).origin === base ? worker.dispatchFetch(request) : upstream.answer(request as unknown as Request),

@@ -3,6 +3,7 @@ import { seedRecovery } from './recovery-fixture.js';
 import feasibilityFixture from './fixture-worker.js';
 import { handleHostedRequest } from '../src/worker.js';
 import type { HostedEnvironment } from '../src/auth.js';
+export { AccountConnection } from '../src/account-connection.js';
 function pauseBeforeRevocationBatch(database: D1Database): D1Database {
   return new Proxy(database, { get(target, property) {
     if (property === 'batch') return async (statements: D1PreparedStatement[]) => {
@@ -41,7 +42,6 @@ export default {
       const now = Date.now();
       await env.AUTH_DB.batch([
         env.AUTH_DB.prepare('INSERT INTO user (id,name,email,emailVerified,createdAt,updatedAt) VALUES (?,?,?,?,?,?)').bind('other-participant', 'Other Participant', 'other@example.invalid', 1, now, now),
-        env.AUTH_DB.prepare(`INSERT INTO account (id,accountId,providerId,userId,password,createdAt,updatedAt) SELECT 'other-password','other-participant','credential','other-participant',password,createdAt,updatedAt FROM account WHERE id='fixture-password'`),
         env.AUTH_DB.prepare('INSERT INTO portal_invitation (id,email,tokenDigest,expiresAt,createdAt,acceptedAt,acceptedUserId) VALUES (?,?,?,?,?,?,?)').bind('other-invitation', 'other@example.invalid', 'synthetic-other-invitation', now, now, now, 'other-participant'),
         env.AUTH_DB.prepare('INSERT INTO portal_participant (userId,invitationId,role,admittedAt) VALUES (?,?,?,?)').bind('other-participant', 'other-invitation', 'user', now),
         env.AUTH_DB.prepare(`INSERT INTO oauthClient (id,clientId,name,redirectUris,tokenEndpointAuthMethod,applicationType,grantTypes,responseTypes,requirePKCE,scopes,skipConsent) SELECT 'other-client','other-client','Other synthetic client',redirectUris,tokenEndpointAuthMethod,applicationType,grantTypes,responseTypes,requirePKCE,scopes,skipConsent FROM oauthClient WHERE clientId='fixture-client'`),

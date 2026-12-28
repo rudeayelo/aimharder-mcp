@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { buildWorker } from '../build.mjs';
+import { enter, signIn } from './sign-in-fixture.js';
 
 // What a hosted person reads in the chat: the code stays, the text names the
 // portal page that fixes the problem, and no local-server advice leaks through.
@@ -24,7 +25,9 @@ const unexpected: string[] = [];
 const writes: string[] = [];
 function failOutbound(): never { unexpected.push('Unexpected outbound request'); throw new Error('Unexpected outbound request'); }
 const gyms = [{ role: 'client', gym: 'A gym', centre_url: 'shared-gym.aimharder.es', boid: 200 }];
-const portalCookies = new Map<string,string>();
+const authSecret = 'synthetic-chat-texts-auth-secret-long-enough';
+const aimharderEmail = 'upstream@example.invalid';
+let cookie = '';
 const session = { id: 501, time: '07:00 - 08:00', timeid: '0700_60', classId: 10, className: 'Metcon', ocupation: 8, limit: 20, limitc: 20, enabled: 1, resadmin: 0, cancelledId: null, bookState: null };
 const daily = { clasesDisp: 'Clases disponibles', day: 'Source label', bookings: [session], timetable: [{ id: '0700_60', time: '07:00 - 08:00' }], seminars: [] };
 
@@ -57,7 +60,7 @@ type ToolResult = { isError?: boolean; structuredContent?: Record<string, unknow
 async function withClient<T>(use: (client: Client) => Promise<T>) {
   const client = new Client({ name: 'synthetic-chat-texts', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
   try {
-    await client.connect(new StreamableHTTPClientTransport(new URL(origin + '/mcp'), { requestInit: { headers: { authorization: `Bearer ${await token(participant())}` } } }));
+    await client.connect(new StreamableHTTPClientTransport(new URL(origin + '/mcp'), { requestInit: { headers: { authorization: `Bearer ${await token(cookie)}` } } }));
     return await use(client);
   } finally { await client.close(); }
 }
@@ -68,14 +71,17 @@ function failure(result: ToolResult) {
   expect(result.isError).toBe(true);
   return JSON.parse(result.content[0]!.text) as { status?: string; message?: string; error?: { code: string; message: string } };
 }
-const participant = () => portalCookies.get('participant@example.invalid')!;
-/** Each test sets its own connection state; a save without zones keeps the hosted Madrid default. */
-async function disconnect() { expect((await post('/api/portal/aimharder/disconnect', {}, participant())).status).toBe(200); }
-async function connect(settings: Record<string, unknown> = {}) {
-  await disconnect();
-  expect((await post('/api/portal/aimharder', { username: 'upstream@example.invalid', password: 'synthetic-upstream-password', ...settings }, participant())).status).toBe(200);
+/** Somebody this service admitted before they connected AimHarder: no sign-in is saved. */
+async function withoutConnection() { await (await worker.getD1Database('AUTH_DB')).prepare('DELETE FROM portal_aimharder_connection').run(); }
+/** Each test sets its own connection state; without zones the hosted Madrid default stays. */
+async function connect(settings?: Record<string, unknown>) {
+  await withoutConnection();
+  cookie = await signIn(worker, origin, aimharderEmail);
+  if (settings) expect((await post('/api/portal/aimharder/settings', settings, cookie)).status).toBe(200);
 }
-const connectionPage = () => origin + '/aimharder';
+/** The pages the texts name. */
+const signInPage = () => origin + '/sign-in';
+const accountPage = () => `Settings › Account: ${origin}/account`;
 
 beforeAll(async () => {
   await buildWorker('tests/account-connection-fixture-worker.ts', 'dist/chat-texts-fixture-worker.js');
@@ -85,7 +91,7 @@ beforeAll(async () => {
   worker = new Miniflare(convertV4MiniflareOptions({ modules: true, scriptPath: 'dist/chat-texts-fixture-worker.js', port,
     compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'], d1Databases: ['AUTH_DB', 'RECOVERY_DB'], resourcePersistencePath: directory,
     durableObjects: { ACCOUNT_CONNECTIONS: { className: 'AccountConnection', useSQLite: true } },
-    bindings: { RECOVERY_AUTHORITY_ID: 'synthetic-authority', BASE_URL: origin, AUTH_SECRET: 'synthetic-chat-texts-auth-secret-long-enough',
+    bindings: { RECOVERY_AUTHORITY_ID: 'synthetic-authority', BASE_URL: origin, AUTH_SECRET: authSecret,
       VAULT_KEYS: JSON.stringify({ first: syntheticKey }), VAULT_ACTIVE_KEY_ID: 'first' },
     outboundService: async request => {
       const url = new URL(request.url);
@@ -114,20 +120,19 @@ beforeAll(async () => {
   for (const file of (await readdir('migrations')).filter(name => /^\d+.*\.sql$/.test(name)).sort())
     await db.exec((await readFile('migrations/' + file, 'utf8')).replaceAll('\n', ' '));
   expect((await worker.dispatchFetch(origin + '/__fixture')).status).toBe(200);
-  const signIn = await post('/api/auth/sign-in/email', { email: 'participant@example.invalid', password: 'synthetic-portal-password' });
-  portalCookies.set('participant@example.invalid', signIn.headers.getSetCookie().map(value => value.split(';')[0]).join('; '));
+  cookie = await enter(worker, origin, authSecret, { userId: 'portal-fixture', email: aimharderEmail, id: 42 });
 });
 afterAll(async () => { await worker?.dispose(); if (directory) await rm(directory, { recursive: true, force: true }); });
 beforeEach(() => { rejectSignIn = false; upstreamDown = false; failAfterRetry = 'off'; writes.length = 0; });
 afterEach(() => expect(unexpected.splice(0)).toEqual([]));
 
 test('each connection problem names the portal page that fixes it, never local server advice', async () => {
-  // Not connected: Settings › AimHarder connection.
-  await disconnect();
+  // Nothing saved: sign in.
+  await withoutConnection();
   for (const name of ['get_account_context', 'get_class_sessions']) {
     const answer = failure(await call(name, name === 'get_class_sessions' ? { startDate: '2026-10-25', endDate: '2026-10-25' } : {}));
     expect(answer.status).toBe('not-connected');
-    expect(answer.message).toContain(connectionPage());
+    expect(answer.message).toContain(signInPage());
   }
 
   // Connected without zones: the chat sees no zone setup, the metadata stays truthful.
@@ -141,21 +146,21 @@ test('each connection problem names the portal page that fixes it, never local s
   // Occupancy is still not eligibility.
   expect(JSON.stringify(schedule.structuredContent!.notices)).toMatch(/eligib/i);
 
-  // AimHarder no longer accepts the saved sign-in: reconnect in the AimHarder connection.
+  // AimHarder no longer accepts the saved sign-in: sign in with the new password.
   rejectSignIn = true;
-  const signIn = failure(await call('get_class_sessions', { startDate: '2026-10-25', endDate: '2026-10-25' }));
-  expect(signIn.error?.code).toBe('AUTHENTICATION_FAILED');
-  expect(signIn.error?.message).toContain('reconnect with the new one in Settings › AimHarder connection');
-  expect(signIn.error?.message).toContain(connectionPage());
-  expect(JSON.stringify(signIn)).not.toMatch(localAdvice);
+  const refused = failure(await call('get_class_sessions', { startDate: '2026-10-25', endDate: '2026-10-25' }));
+  expect(refused.error?.code).toBe('AUTHENTICATION_FAILED');
+  expect(refused.error?.message).toContain('sign in to this service with the new one');
+  expect(refused.error?.message).toContain(signInPage());
+  expect(JSON.stringify(refused)).not.toMatch(localAdvice);
   rejectSignIn = false;
-  expect((await post('/api/portal/aimharder/password', { password: 'synthetic-upstream-password' }, participant())).status).toBe(200);
+  cookie = await signIn(worker, origin, aimharderEmail);
 
   // AimHarder does not respond: no page to visit, try later.
   upstreamDown = true;
   const down = failure(await call('get_upcoming_bookings'));
   expect(down.error?.code).toBe('REQUEST_FAILED');
-  expect(down.error?.message).not.toContain(connectionPage());
+  expect(down.error?.message).not.toContain(origin);
   expect(down.error?.message).toMatch(/later/i);
   upstreamDown = false;
 
@@ -166,12 +171,12 @@ test('each connection problem names the portal page that fixes it, never local s
   expect(retried.error?.code).toBe('REQUEST_FAILED');
   expect(retried.error?.message).not.toMatch(/did not retry|no further retry/i);
 
-  // A new membership leaves no default gym: choose it again in Settings › AimHarder connection.
+  // A new membership leaves no default gym: choose it again in Settings › Account.
   gyms.push({ role: 'client', gym: 'Second gym', centre_url: 'second-gym.aimharder.es', boid: 201 });
   try {
     const choose = failure(await call('get_account_context'));
     expect(choose.error?.code).toBe('DEFAULT_GYM_REQUIRED');
-    expect(choose.error?.message).toContain(connectionPage());
+    expect(choose.error?.message).toContain(accountPage());
     expect(JSON.stringify(choose)).not.toMatch(localAdvice);
   } finally { gyms.pop(); }
 });
@@ -182,11 +187,13 @@ test('a saved default gym that is no longer available names the step to choose i
   const invalidated = failure(await call('get_account_context'));
   expect(invalidated.error?.code).toBe('GYM_NOT_ACCESSIBLE');
   expect(invalidated.error?.message).toMatch(/default gym/i);
-  expect(invalidated.error?.message).toContain(connectionPage());
+  expect(invalidated.error?.message).toContain(accountPage());
 });
 
-test('a partial activity read ended by a rejected sign-in names the password step in both representations', async () => {
+test('a partial activity read ended by a rejected sign-in names the sign-in in both representations', async () => {
   await connect();
+  // The session AimHarder opened for this call ends during the next one.
+  expect((await call('get_account_context')).isError).not.toBe(true);
   rejectSignIn = true;
   const partial = await call('get_personal_activity', { startDate: '2026-10-25', endDate: '2026-10-25' });
   rejectSignIn = false;
@@ -194,11 +201,11 @@ test('a partial activity read ended by a rejected sign-in names the password ste
     expect(partial.isError).not.toBe(true);
     expect(partial.structuredContent).toMatchObject({ entries: [], coverage: { status: 'incomplete', completedDates: [] } });
     for (const reason of [(partial.structuredContent!.coverage as { reason: string }).reason, JSON.parse(partial.content[0]!.text).coverage.reason]) {
-      expect(reason).toContain('reconnect with the new one in Settings › AimHarder connection');
-      expect(reason).toContain(connectionPage());
+      expect(reason).toContain('sign in to this service with the new one');
+      expect(reason).toContain(signInPage());
       expect(reason).not.toMatch(localAdvice);
     }
-  } finally { expect((await post('/api/portal/aimharder/password', { password: 'synthetic-upstream-password' }, participant())).status).toBe(200); }
+  } finally { cookie = await signIn(worker, origin, aimharderEmail); }
 });
 
 test('a possibly sent booking whose recovery facts cannot be opened reads as uncertain, never as try later', async () => {
@@ -222,7 +229,7 @@ test('a role that may not publish activity entries reads as a service rule, not 
   expect(denied.status).toBe('unavailable');
   expect(denied.error?.message).toMatch(/service does not allow/i);
   expect(denied.error?.message).not.toMatch(/AimHarder denied/i);
-  expect(denied.error?.message).not.toContain(connectionPage());
+  expect(denied.error?.message).not.toContain(accountPage());
 });
 
 test('a stale booking keeps its no-send outcome without mentioning a time zone', async () => {

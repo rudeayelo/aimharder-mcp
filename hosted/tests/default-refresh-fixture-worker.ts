@@ -1,6 +1,7 @@
 // Disposable time control around the real authorization fixture; never deployed.
 import fixture from './mcp-auth-fixture-worker.js';
 import type { HostedEnvironment } from '../src/auth.js';
+export { AccountConnection } from '../src/account-connection.js';
 
 const nativeDate = Date;
 let offset = 0;
