@@ -4,7 +4,7 @@ Retired host note (2026-11-25): `ahmcp.link` in entries dated before this note i
 
 ## AI apps register themselves (part of #151, 2026-12-28)
 
-[Part of #151](https://github.com/rudeayelo/aimharder-mcp/issues/151), implementing [AI apps register themselves](adr/2026-12-28-ai-apps-register-themselves.md). Everything here was checked locally, with a synthetic AimHarder, a synthetic participant and the real Worker, Better Auth, D1, workerd and MCP SDK. Nothing was deployed and no production or AimHarder request was made.
+[Part of #151](https://github.com/rudeayelo/aimharder-mcp/issues/151), implementing [AI apps register themselves](adr/2026-12-28-ai-apps-register-themselves.md). Everything here was checked locally, with a synthetic AimHarder, a synthetic participant and the real Worker, Better Auth, D1, workerd and MCP SDK. No production or AimHarder request was made for it. It was deployed later that day ([record](hosted-test-environment.md#result-of-the-self-registered-apps-rollout-2026-12-28)); the real apps are still untested.
 
 ### Local evidence
 
