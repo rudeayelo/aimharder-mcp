@@ -3,7 +3,7 @@ const opaque=z.string().min(1).max(256);
 export const securitySnapshotSchema=z.object({
  users:z.array(z.object({userId:opaque,role:z.enum(['admin','user']),status:z.enum(['active','suspended']),accessGeneration:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER-1),revision:opaque.nullable()}).strict()).max(100),
  policies:z.array(z.object({role:z.enum(['admin','user']),publication:z.union([z.literal(0),z.literal(1)]),deletion:z.union([z.literal(0),z.literal(1)])}).strict()).length(2),
- clients:z.array(z.object({clientId:opaque,disabled:z.number().int().nullable()}).strict()).max(100),
+ clients:z.array(z.object({clientId:opaque,disabled:z.number().int().nullable()}).strict()),
 }).strict().superRefine((value,ctx)=>{
  for(const [kind,ids] of [['users',value.users.map(row=>row.userId)],['clients',value.clients.map(row=>row.clientId)],['policies',value.policies.map(row=>row.role)]] as const)if(new Set(ids).size!==ids.length)ctx.addIssue({code:'custom',message:`Duplicate ${kind}`});
 });
@@ -24,7 +24,8 @@ export function projectionPlan(snapshot:SecuritySnapshot,deleted:string[],invite
  for(const row of users)add('UPDATE portal_participant SET role=?,status=?,accessGeneration=? WHERE userId=?',row.role,row.status,row.accessGeneration+1,row.userId);
  for(const row of snapshot.policies)add('UPDATE portal_activity_policy SET publication=?,deletion=? WHERE role=?',row.publication,row.deletion,row.role);
  add('UPDATE oauthClient SET disabled=1');
- for(const row of snapshot.clients)add('UPDATE oauthClient SET disabled=? WHERE clientId=?',row.disabled,row.clientId);
+ // One statement for all of them: apps register themselves, so there is no small limit to their number.
+ add("UPDATE oauthClient SET disabled=sealed.value->>'disabled' FROM json_each(?) AS sealed WHERE oauthClient.clientId=sealed.value->>'clientId'",JSON.stringify(snapshot.clients));
  for(const row of users)add('DELETE FROM portal_aimharder_connection WHERE userId=? AND (? IS NULL OR revision<>?)',row.userId,row.revision,row.revision);
  // Marker is LAST: the application database is one batch and the authority another, and no transaction covers both.
  add('INSERT OR REPLACE INTO portal_recovery_checkpoint(id,epoch,checkpoint,auditId) VALUES (1,?,?,?)',epoch+1,checkpoint,auditId);

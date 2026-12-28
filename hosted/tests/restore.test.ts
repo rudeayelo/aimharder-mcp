@@ -25,7 +25,8 @@ async function copy(db: D1Database): Promise<Copy> {
 }
 async function putBack({ db, tables }: Copy) {
   await db.batch([db.prepare('PRAGMA defer_foreign_keys=ON'), ...tables.map(({ name }) => db.prepare(`DELETE FROM "${name}"`)),
-    ...tables.flatMap(({ name, rows }) => rows.map(row => db.prepare(`INSERT INTO "${name}" (${Object.keys(row).map(key => `"${key}"`).join()}) VALUES (${Object.keys(row).map(() => '?').join()})`).bind(...Object.values(row))))]);
+    ...tables.filter(({ rows }) => rows.length).map(({ name, rows }) => { const columns = Object.keys(rows[0]!);
+      return db.prepare(`INSERT INTO "${name}" (${columns.map(key => `"${key}"`).join()}) SELECT ${columns.map(key => `value->>'${key}'`).join()} FROM json_each(?)`).bind(JSON.stringify(rows)); })]);
 }
 
 beforeAll(async () => {
@@ -55,12 +56,15 @@ async function admit(user: string, role: string) {
 async function seed() {
   restorePoint = Date.now() - 60 * minute;
   for (const [user, role] of [['person-admin', 'admin'], ['person-suspended', 'user'], ['person-deleted', 'user']] as const) await admit(user, role);
+  // Apps register themselves, so there can be many. One of them was disabled later.
+  await real.AUTH_DB.prepare("INSERT INTO oauthClient(id,clientId,redirectUris,disabled) SELECT 'client-'||value,'app.'||value,'[]',0 FROM json_each(?)").bind(JSON.stringify([...Array(101).keys()])).run();
   earlier = await copy(real.AUTH_DB);
   earlier.tables.find(table => table.name === 'd1_migrations')!.rows.pop();
   await admit('person-late', 'user');
   await real.AUTH_DB.batch([
     real.AUTH_DB.prepare("UPDATE portal_aimharder_identity SET emailDigest='new-email' WHERE userId='person-admin'"),
     real.AUTH_DB.prepare("UPDATE portal_participant SET status='suspended',accessGeneration=1 WHERE userId='person-suspended'"),
+    real.AUTH_DB.prepare("UPDATE oauthClient SET disabled=1 WHERE clientId='app.7'"),
     real.AUTH_DB.prepare("DELETE FROM portal_participant WHERE userId='person-deleted'"), real.AUTH_DB.prepare("DELETE FROM user WHERE id='person-deleted'"),
   ]);
   const deletedAt = Date.now() - 30 * minute;
@@ -121,6 +125,7 @@ async function expectRestored() {
   expect((await real.AUTH_DB.prepare('SELECT userId,emailDigest FROM portal_aimharder_identity ORDER BY userId').all()).results).toEqual([
     { userId: 'person-admin', emailDigest: 'new-email' }, { userId: 'person-suspended', emailDigest: 'old-email-person-suspended' }]);
   expect((await real.AUTH_DB.prepare('SELECT id FROM session').all()).results).toEqual([]);
+  expect((await real.AUTH_DB.prepare('SELECT clientId FROM oauthClient WHERE disabled').all()).results).toEqual([{ clientId: 'app.7' }]);
   expect((await real.AUTH_DB.prepare('SELECT name FROM d1_migrations').all()).results).toHaveLength((await readdir('migrations')).length);
   // It reopened only after the deployed Worker erased the deleted person's memory.
   expect(memoryErased).toBe(true);

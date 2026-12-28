@@ -94,6 +94,9 @@ export async function restoreService({ env, targetAt, linksFile, timeTravel, mig
   const restore = (await authorized())!;
   if (restore.targetAt !== targetAt) throw new Stop(`The restore that was started goes back to ${moment(restore.targetAt)}. Run this command again with that time.`);
 
+  const saved = await savedLinks();
+  if (saved?.checkpoint !== checkpoint) throw new Stop('The file with the saved identity links is missing. The service stays closed. See «The identity links were lost» in docs/hosted-operations.md.');
+
   const notRestored = () => new Stop([
     'Cloudflare was asked once to restore the database, and the database still has its later data. This command never asks twice. The service stays closed.',
     'Look at Time Travel of that database in the Cloudflare dashboard. If no restore is running there, do it by hand, and then run this command again:',
@@ -109,8 +112,6 @@ export async function restoreService({ env, targetAt, linksFile, timeTravel, mig
     if (uncertain) throw new Stop('Cloudflare did not confirm the restore, but the database already has its earlier data. Look at Time Travel of that database in the Cloudflare dashboard and, when no restore is running, run this command again to continue.');
   }
   say(`The database has its data from ${moment(targetAt)}.`);
-  const saved = await savedLinks();
-  if (saved?.checkpoint !== checkpoint) throw new Stop('The file with the saved identity links is missing. The service stays closed. See «The identity links were lost» in docs/hosted-operations.md.');
 
   const pending = await pendingMigrations(async sql => (await application.prepare(sql).all<Record<string, unknown>>()).results);
   if (!pending) throw new Stop('The restored data is from before the migration ledger. Follow «Adopt the migration ledger» in docs/hosted-operations.md and run this command again.');

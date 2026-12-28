@@ -1,5 +1,26 @@
 # Hosted pilot operating cost and capacity
 
+**The hosted service costs about EUR 7.20 a month, under the EUR 10 target.**
+
+| Item | USD a month |
+| --- | --- |
+| Cloudflare Workers Paid, shared with other projects of the account | 5.00 |
+| Domain `aimdeeper.com`, USD 11.17 a year | 0.93 |
+| **Total before tax** | **5.93** |
+
+The euro figure adds 21% tax and counts one euro per dollar. No invoice was inspected. AimHarder and Resend add nothing.
+
+From 2026-11-30 to 2026-12-27 (28 days) everything was far inside what Workers Paid includes:
+
+| Resource | Used |
+| --- | --- |
+| Worker | 17,260 requests and 268 s of CPU |
+| `AUTH_DB` | 2.5 million rows read and 9,880 written |
+| `RECOVERY_DB` | 103,000 rows read and 61,000 written |
+| Account objects | 31.5 GB-s on the heaviest day |
+
+The rest of this page is historical: the measurements, assumptions and open questions of each date, in their own words.
+
 Sign-in change, 2026-12-28: people [sign in with the AimHarder account](adr/2026-12-28-sign-in-with-the-aimharder-account.md). Portal passwords and the verification and recovery emails no longer exist, so the figures below about password hashing and those emails describe the earlier service. Signing in now waits for one AimHarder request, and an invitation is the only email.
 
 The accepted target is **20 invited participants and at most EUR 10/month in service operating cost**. These measurements and assumptions were collected on 2026-10-19 for [ticket #84](https://github.com/rudeayelo/aimharder-mcp/issues/84). Sustainable full-runtime capacity and an all-in cost conclusion remain **unverified**. No purchases or plan changes are authorized. Functional success above a nominal CPU allowance does not establish a reliable free service.
