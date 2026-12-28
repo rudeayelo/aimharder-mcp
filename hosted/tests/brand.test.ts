@@ -11,7 +11,9 @@ import { build, type Plugin } from 'esbuild';
 import { buildWorker } from '../build.mjs';
 import { brand, type Brand } from '../src/brand.js';
 import { brand as fixtureBrand } from './brand-fixture.js';
+import { SyntheticAimHarder } from './aimharder-portal-fixture.js';
 import { initializeTestRecovery } from './recovery-fixture.js';
+import { accountObjects, enter, upstreamPassword, vault } from './sign-in-fixture.js';
 
 // Names and hosts that earlier iterations showed to users. None may reach a user again.
 // (`[h]` keeps this file itself out of the repository check below.)
@@ -67,6 +69,10 @@ const retiredRecords: Record<string, 'whole file' | string[]> = {
     '## Rename to AimDeeper, repository and design (2026-12-27)'],
 };
 const origin = 'http://localhost:8787';
+const secret = 'synthetic-auth-secret-with-at-least-thirty-two-characters';
+const person = { userId: 'portal-fixture', email: 'ana.synthetic@example.invalid', id: 5101 };
+const upstream = new SyntheticAimHarder();
+upstream.accounts.set(person.email, { id: person.id, password: upstreamPassword, gyms: [{ role: 'client', gym: 'North Training', centre_url: 'north-training.aimharder.es', boid: 301 }] });
 const brandSource = fileURLToPath(new URL('../src/brand.ts', import.meta.url));
 const workers: Miniflare[] = [];
 afterAll(async () => { await Promise.all(workers.map(worker => worker.dispose())); });
@@ -109,8 +115,8 @@ async function renderSurfaces(variant: string, brandModule?: string): Promise<Su
   const mail: Mail[] = [];
   const worker: Miniflare = new Miniflare(convertV4MiniflareOptions({ modules: true, scriptPath: script,
     assets: { directory: assetsDirectory, routerConfig: { has_user_worker: true } },
-    compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'], d1Databases: ['AUTH_DB', 'RECOVERY_DB'],
-    bindings: { RECOVERY_AUTHORITY_ID: 'synthetic-authority', AUTH_SECRET: 'synthetic-auth-secret-with-at-least-thirty-two-characters',
+    compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'], d1Databases: ['AUTH_DB', 'RECOVERY_DB'], durableObjects: accountObjects,
+    bindings: { ...vault, RECOVERY_AUTHORITY_ID: 'synthetic-authority', AUTH_SECRET: secret,
       BASE_URL: origin, MAIL_FROM: 'noreply@example.invalid', RESEND_API_KEY: 'synthetic-resend-key' },
     outboundService: async request => {
       if (new URL(request.url).origin === origin) return worker.dispatchFetch(request);
@@ -119,7 +125,7 @@ async function renderSurfaces(variant: string, brandModule?: string): Promise<Su
         mail.push({ to: message.to[0]!, subject: message.subject, text: message.text, html: message.html });
         return Response.json({ id: 'synthetic-message' });
       }
-      throw new Error('Unexpected external request');
+      return upstream.answer(request as unknown as Request);
     } }));
   workers.push(worker);
   await worker.ready; await initializeTestRecovery(worker);
@@ -130,15 +136,13 @@ async function renderSurfaces(variant: string, brandModule?: string): Promise<Su
   const post = (path: string, body: unknown, headers: Record<string, string> = {}) => fetch(origin + path, { method: 'POST',
     headers: { origin, 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
   expect((await fetch(origin + '/__fixture')).status).toBe(200);
-  const signIn = await post('/api/auth/sign-in/email', { email: 'participant@example.invalid', password: 'synthetic-portal-password' });
-  expect(signIn.status).toBe(200);
-  const cookie = signIn.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+  const cookie = await enter(worker, origin, secret, person);
   const pages: Record<string, string> = {};
   // There is no public home: signed out, the portal starts at Sign in.
   const signedOutHome = await fetch(origin + '/', { redirect: 'manual' });
   expect([signedOutHome.status, signedOutHome.headers.get('location')], '/ signed out').toEqual([303, '/sign-in']);
-  for (const [path, signedIn] of [['/sign-in', false], ['/accept-invitation?token=synthetic', false], ['/recover', false],
-    ['/setup', true], ['/account', true], ['/connections', true], ['/connect-clients', true],
+  for (const [path, signedIn] of [['/sign-in', false], ['/accept-invitation?token=synthetic', false],
+    ['/account', true], ['/connections', true], ['/connect-clients', true],
     ['/connect-clients/chatgpt', true], ['/connect-clients/hermes', true]] as const) {
     const response = await fetch(origin + path, signedIn ? { headers: { cookie } } : {});
     // An unknown invitation token is answered with «This invitation can’t be used».
@@ -174,15 +178,10 @@ async function renderSurfaces(variant: string, brandModule?: string): Promise<Su
   // The label Better Auth seeds for the MCP resource, as stored after real authorization traffic.
   const resourceLabel = (await database.prepare('SELECT name FROM oauthResource WHERE identifier=?').bind(origin + '/mcp').first<{ name: string }>())?.name;
 
-  // Emails: an invitation from an administrator, the invitee's verification, and a password reset.
+  // The one email: an administrator's invitation.
   await database.prepare("UPDATE portal_participant SET role='admin' WHERE userId='portal-fixture'").run();
   expect((await post('/api/portal/invitations', { email: 'invitee@example.invalid' }, { cookie })).status).toBe(201);
-  const invitation = new URL(mail.find(message => message.to === 'invitee@example.invalid')!.text.match(/http\S+/)![0]!).searchParams.get('token')!;
-  expect((await post('/api/auth/sign-up/email', { email: 'invitee@example.invalid', password: 'synthetic-invitee-password', name: 'Synthetic Invitee',
-    callbackURL: origin + '/verification-result' }, { 'x-portal-invitation': invitation })).status).toBe(200);
-  expect((await post('/api/auth/request-password-reset', { email: 'participant@example.invalid', redirectTo: origin + '/reset-password' })).status).toBe(200);
-  // The recovery email is sent after the answer.
-  await expect.poll(() => mail.length).toBe(3);
+  expect(mail).toHaveLength(1);
   return { pages, stylesheet, server, resourceLabel, mail };
 }
 
@@ -242,17 +241,12 @@ function expectBranded(surfaces: Surfaces, b: Brand, other: Brand) {
   expect(surfaces.pages['/connect-clients/chatgpt (signed in)'], 'ChatGPT name').toContain(`Enter ${b.name} as the name.`);
   expect(surfaces.server, 'MCP server info').toMatchObject({ name: b.slug, title: b.name });
   expect(surfaces.resourceLabel, 'seeded OAuth resource label').toBe(b.name);
-  const [invitation, verification] = surfaces.mail.filter(message => message.to === 'invitee@example.invalid');
-  const recovery = surfaces.mail.find(message => message.to === 'participant@example.invalid');
-  for (const [kind, message, subject] of [['invitation', invitation, `Your ${b.name} invitation`], ['verification', verification, `Verify your email for ${b.name}`],
-    ['recovery', recovery, `Reset your ${b.name} password`]] as const) {
-    expect(message, `${kind} email`).toBeDefined();
-    expect(message!.subject, `${kind} email subject`).toBe(subject);
-    expect(message!.text, `${kind} email text footer`).toContain(`Questions? Write to ${b.supportEmail}\n\n${b.name} · ${b.domain}\n`);
-    expect(message!.html, `${kind} email footer`).toContain(`${b.name}</span> · ${b.domain}`);
-    expect(message!.html, `${kind} email support link`).toContain(`<a class="link" href="mailto:${b.supportEmail}"`);
-    expect(message!.html.match(/alt="[^"]*"/g), `${kind} email logo alt`).toEqual([`alt="${b.name}"`, `alt="${b.name}"`]);
-  }
+  const [invitation] = surfaces.mail;
+  expect(invitation!.subject, 'email subject').toBe(`Your ${b.name} invitation`);
+  expect(invitation!.text, 'email text footer').toContain(`Questions? Write to ${b.supportEmail}\n\n${b.name} · ${b.domain}\n`);
+  expect(invitation!.html, 'email footer').toContain(`${b.name}</span> · ${b.domain}`);
+  expect(invitation!.html, 'email support link').toContain(`<a class="link" href="mailto:${b.supportEmail}"`);
+  expect(invitation!.html.match(/alt="[^"]*"/g), 'email logo alt').toEqual([`alt="${b.name}"`, `alt="${b.name}"`]);
   const everything = JSON.stringify(surfaces);
   expect(everything).not.toContain(other.name);
 }

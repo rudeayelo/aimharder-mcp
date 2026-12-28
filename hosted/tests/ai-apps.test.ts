@@ -1,7 +1,7 @@
 // AI apps through the public Worker HTTP boundary, with the real MCP SDK, a
 // real account store and a synthetic AimHarder: choosing an app and its
 // guide, consent, the list, and revoking one app without touching the other,
-// the portal account or the AimHarder connection. Then the ways an
+// the account. Then the ways an
 // authorization request ends without consent (D11, D12, Deny).
 import { get as httpGet } from 'node:http';
 import { afterAll, afterEach, beforeAll, expect, test } from 'vitest';
@@ -71,7 +71,7 @@ beforeAll(async () => {
 afterAll(async () => { await portal?.dispose(); });
 afterEach(() => { expect(upstream.unexpected.splice(0)).toEqual([]); });
 
-test('a participant chooses an app, follows its guide, allows two apps and revokes one without touching the other, the portal account or the AimHarder connection', async () => {
+test('a participant chooses an app, follows its guide, allows two apps and revokes one without touching the other or the account', async () => {
   // E13 empty, then D5 and the two guides, with this deployment's address.
   const empty = await (await get('/connections')).text();
   expect(empty).toContain('No AI apps yet.');
@@ -130,7 +130,7 @@ test('a participant chooses an app, follows its guide, allows two apps and revok
   expect(confirm.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
   const confirmHtml = decode(await confirm.text());
   expect(confirmHtml).toContain('Revoke ChatGPT?');
-  expect(confirmHtml).toContain('ChatGPT can no longer use your account. Your AimHarder connection and your other AI apps stay.');
+  expect(confirmHtml).toContain('ChatGPT can no longer use your account. Your other AI apps stay.');
   expect(confirmHtml).toContain(`action="/portal/connections/${chatgpt.id}/revoke"`);
   expect(confirmHtml).not.toContain('<script');
   const revoked = await submit(`/portal/connections/${chatgpt.id}/revoke`, {});

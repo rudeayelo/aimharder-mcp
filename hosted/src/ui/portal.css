@@ -137,10 +137,6 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
 .button[aria-busy=true] { cursor: progress; transform: none; }
 .button[aria-busy=true] .button-label { opacity: 0; }
 .button[aria-busy=true] .spinner { position: absolute; inset: 0; margin: auto; }
-/* Button State=Success (D1 success): solid green with the check, flat, in the action text color (white in Light, dark in Dark). */
-.button--success, .button--success:hover {
-  color: var(--color-action-primary-text); background: var(--color-text-success); border-color: transparent; box-shadow: none;
-}
 .button-label { display: inline-flex; align-items: center; gap: var(--space-2); }
 .back { padding-left: var(--space-2); padding-right: var(--space-4); gap: var(--space-0-5); align-self: flex-start; }
 .spinner { width: var(--size-icon); height: var(--size-icon); animation: spin 0.8s linear infinite; }

@@ -146,7 +146,7 @@ test('SDK discovery, browser consent, PKCE callback, protected MCP and refresh w
     await client.connect(new StreamableHTTPClientTransport(new URL(origin + '/mcp'), { authProvider: sdk }));
     expect((await client.listTools()).tools.map(tool => tool.name)).toEqual(['get_account_context']);
     const result = await client.callTool({ name: 'get_account_context', arguments: {} });
-    expect(result).toMatchObject({ isError: true, content: [{ type: 'text', text: 'No AimHarder connection is configured for this portal account.' }] });
+    expect(result).toMatchObject({ isError: true, content: [{ type: 'text', text: expect.stringContaining('No AimHarder sign-in is saved for this account.') }] });
   } finally { await client.close(); }
   let requestedRefresh = false;
   expect(await authorizeSdk(sdk, { serverUrl: origin + '/mcp', fetchFn: async (input, init) => {

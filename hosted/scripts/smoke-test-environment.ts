@@ -10,8 +10,6 @@ if (target.username || target.password || target.pathname !== '/' || target.sear
   throw new Error('Smoke target must be the hosted HTTPS origin or a local HTTP loopback origin.');
 
 const results: { check: string; status: number; result: 'passed' | 'skipped' }[] = [];
-const mailStage = process.env.HOSTED_SMOKE_MAIL_STAGE ?? 'disabled';
-if (!['disabled', 'configured'].includes(mailStage)) throw new Error('Smoke mail stage must be disabled or configured.');
 const fail = (label: string, reason: string): never => { throw new Error(`Anonymous smoke check failed: ${label}: ${reason}`); };
 /** One anonymous request; the label never carries a query string, and the body is only matched, never printed. */
 async function check(path: string, expected: number, contains?: string, init?: RequestInit) {
@@ -34,8 +32,9 @@ function redirectsTo(response: Response, label: string): URL {
 }
 
 if (redirectsTo((await check('/', 303)).response, 'GET /').pathname !== '/sign-in') fail('GET /', 'does not redirect to /sign-in');
-const signIn = await check('/sign-in', 200, 'Portal password');
-await check('/recover', 200, 'Reset your portal password');
+const signIn = await check('/sign-in', 200, 'AimHarder password');
+// Sign-in pages and endpoints that no longer exist.
+for (const path of ['/recover', '/aimharder']) await check(path, 404);
 const admin = redirectsTo((await check('/admin/invitations', 303)).response, 'GET /admin/invitations');
 if (admin.pathname !== '/sign-in' || admin.searchParams.get('next') !== '/admin/invitations')
   fail('GET /admin/invitations', 'does not redirect to sign-in with its return path');
@@ -80,16 +79,12 @@ for (const [app, client] of Object.entries(aiAppClients)) {
   results.push({ check: label, status: response.status, result: 'passed' });
 }
 
-// Never probe enrollment/recovery when mail is configured: those are delivery-capable writes.
-if (mailStage === 'disabled') {
-  for (const path of ['/api/auth/sign-up/email', '/api/auth/request-password-reset'])
-    await check(path, 503, 'Email delivery is unavailable.', {
-      method: 'POST', headers: { origin: target.origin, 'content-type': 'application/json' },
-      body: JSON.stringify({ email: 'smoke@example.invalid', name: 'Anonymous Smoke', password: 'synthetic-unused-password' }),
-    });
-}
-await check('/portal/recovery', 403, 'Your request was not completed.', {
+// Better Auth's own ways in stay closed, and the sign-in form refuses another origin before reading it.
+await check('/api/auth/sign-in/email', 404, undefined, {
+  method: 'POST', headers: { origin: target.origin, 'content-type': 'application/json' }, body: JSON.stringify({ email: 'smoke@example.invalid', password: 'synthetic-unused-password' }),
+});
+await check('/portal/sign-in', 403, 'Your request was not completed.', {
   method: 'POST', headers: { origin: 'https://untrusted.example.invalid', 'content-type': 'application/x-www-form-urlencoded' },
   body: 'email=smoke%40example.invalid',
 });
-console.info(JSON.stringify({ target: loopback ? 'local-loopback' : 'hosted-service', mailStage, checks: results }));
+console.info(JSON.stringify({ target: loopback ? 'local-loopback' : 'hosted-service', checks: results }));

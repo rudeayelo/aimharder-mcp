@@ -6,7 +6,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { buildWorker } from '../build.mjs';
+import { enter, postSignIn, signIn, upstreamPassword } from './sign-in-fixture.js';
 const origin = 'http://localhost:8807';
+const secret = 'synthetic-account-connection-auth-secret-long-enough';
 const syntheticKey = Buffer.alloc(32, 17).toString('base64');
 let worker: Miniflare;
 let directory: string;
@@ -33,7 +35,7 @@ async function start(keys: Record<string,string> = {first:syntheticKey}, active 
   worker = new Miniflare(convertV4MiniflareOptions({ modules: true, scriptPath: 'dist/participants-fixture-worker.js', port: 8807,
     compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'], d1Databases: ['AUTH_DB','RECOVERY_DB'], resourcePersistencePath: directory,
     durableObjects: { ACCOUNT_CONNECTIONS: { className: 'AccountConnection', useSQLite: true } },
-    bindings: { RECOVERY_AUTHORITY_ID:'synthetic-authority', BASE_URL: origin, AUTH_SECRET: 'synthetic-account-connection-auth-secret-long-enough',
+    bindings: { RECOVERY_AUTHORITY_ID:'synthetic-authority', BASE_URL: origin, AUTH_SECRET: secret,
       VAULT_KEYS: JSON.stringify(keys), VAULT_ACTIVE_KEY_ID: active },
     outboundService: async request => {
       if(new URL(request.url).origin==='https://synthetic-scheduler.invalid'){if(scheduled?.path===new URL(request.url).pathname){scheduled.entered();await scheduled.release;}const matches=new URL(request.url).pathname===interrupt;const hit=matches&&interruptSkip--<=0;if(hit){interrupt=undefined;interruptSkip=0;}return new Response(null,{status:hit?503:204});}
@@ -77,7 +79,6 @@ function exchange(code:string,clientId='fixture-client') {
 }
 async function tokens(cookie:string){const response=await exchange(await code(cookie));expect(response.status).toBe(200);return await response.json() as {access_token:string;refresh_token:string};}
 async function token(cookie:string){return(await tokens(cookie)).access_token;}
-async function sessionCookie(email:string){const response=await post('/api/auth/sign-in/email',{email,password:'synthetic-portal-password'});expect(response.status).toBe(200);return response.headers.getSetCookie().map(value=>value.split(';')[0]).join('; ');}
 function probe(bearer:string){return worker.dispatchFetch(origin+'/mcp',{method:'POST',headers:{authorization:`Bearer ${bearer}`,'content-type':'application/json',accept:'application/json, text/event-stream','mcp-protocol-version':'2026-07-28'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list',params:{}})});}
 function refresh(value:string){return worker.dispatchFetch(origin+'/api/auth/oauth2/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',client_id:'fixture-client',refresh_token:value,resource:origin+'/mcp'}).toString()});}
 async function call(cookie: string, name: string, args: Record<string, unknown> = {}) {
@@ -97,14 +98,8 @@ beforeAll(async () => {
   for (const file of (await readdir('migrations')).filter(name=>/^\d+.*\.sql$/.test(name)).sort())
     await db.exec((await readFile('migrations/'+file,'utf8')).replaceAll('\n',' '));
   expect((await worker.dispatchFetch(origin+'/__fixture')).status).toBe(200);
-  for (const email of ['participant@example.invalid','other@example.invalid']) {
-    const response = await post('/api/auth/sign-in/email', {email,password:'synthetic-portal-password'});
-    expect(response.status).toBe(200);
-    portalCookies.set(email,response.headers.getSetCookie().map(value=>value.split(';')[0]).join('; '));
-  }
-  for (const [email,username] of [['participant@example.invalid','upstream-a@example.invalid'],['other@example.invalid','upstream-b@example.invalid']]) {
-    expect((await post('/api/portal/aimharder',{username,password:'synthetic-upstream-password',gymTimeZones:{'shared-gym':'Europe/Madrid'}},portalCookies.get(email!)!)).status).toBe(200);
-  }
+  portalCookies.set('participant@example.invalid',await enter(worker,origin,secret,{userId:'portal-fixture',email:'upstream-a@example.invalid',id:42}));
+  portalCookies.set('other@example.invalid',await enter(worker,origin,secret,{userId:'other-participant',email:'upstream-b@example.invalid',id:73}));
 });
 afterAll(async()=>{ await worker?.dispose(); if(directory)await rm(directory,{recursive:true,force:true}); });
 
@@ -116,14 +111,14 @@ afterEach(()=>expect(unexpected.splice(0)).toEqual([]));
 beforeEach(()=>{requests.length=0; synthetic=()=>{return failOutbound();};});
 
 
-test('only the administrator can list minimal participant roles and configured connection status',async()=>{
+test('only the administrator can list participants: address, role and status',async()=>{
  expect((await worker.dispatchFetch(origin+'/api/portal/participants')).status).toBe(401);
  expect((await worker.dispatchFetch(origin+'/api/portal/participants',{headers:{cookie:b()}})).status).toBe(403);
  const response=await worker.dispatchFetch(origin+'/api/portal/participants',{headers:{cookie:a()}});
  expect(response.status).toBe(200);
  expect(await response.json()).toEqual({participants:expect.arrayContaining([
-  {userId:'portal-fixture',name:'Fixture Participant',email:'participant@example.invalid',role:'admin',status:'active',connectionStatus:'configured'},
-  {userId:'other-participant',name:'Other Participant',email:'other@example.invalid',role:'user',status:'active',connectionStatus:'configured'},
+  {userId:'portal-fixture',email:'participant@example.invalid',role:'admin',status:'active'},
+  {userId:'other-participant',email:'other@example.invalid',role:'user',status:'active'},
  ])});
  const page=await worker.dispatchFetch(origin+'/admin/participants',{headers:{cookie:a()}});
  expect(page.status).toBe(200);const html=await page.text();expect(html).toContain('Suspend');expect(html).not.toContain('synthetic-upstream-password');expect(html).not.toContain('private-canary');
@@ -138,14 +133,14 @@ test('suspension denies cached portal and MCP access across restart while reacti
  expect((await worker.dispatchFetch(origin+'/portal/participants/other-participant/suspend',{method:'POST',headers:{origin,cookie:a(),'content-type':'application/x-www-form-urlencoded'},body:'',redirect:'manual'})).status).toBe(303);
  expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:original},redirect:'manual'})).status).toBe(303);
  expect(await (await worker.dispatchFetch(origin+'/api/auth/get-session',{headers:{cookie:original}})).json()).toBeNull();
- expect((await post('/api/auth/sign-in/email',{email:'other@example.invalid',password:'synthetic-portal-password'})).status).toBe(403);
+ expect((await postSignIn(worker,origin,{email:'upstream-b@example.invalid',password:upstreamPassword})).status).not.toBe(303);
  expect((await probe(old.access_token)).status).toBe(401);expect((await refresh(old.refresh_token)).status).toBe(400);
  await worker.dispose();await start();
  expect((await probe(old.access_token)).status).toBe(401);
  const suspended=await worker.dispatchFetch(origin+'/admin/participants',{headers:{cookie:a()}});expect(await suspended.text()).toContain('Reactivate');
  expect((await post('/api/portal/participants/other-participant/reactivate',{},a())).status).toBe(204);
  expect((await probe(old.access_token)).status).toBe(401);expect((await refresh(old.refresh_token)).status).toBe(400);expect((await exchange(pending,'other-client')).status).toBe(400);
- const cookie=await sessionCookie('other@example.invalid');portalCookies.set('other@example.invalid',cookie);
+ const cookie=await signIn(worker,origin,'upstream-b@example.invalid');portalCookies.set('other@example.invalid',cookie);
  expect((await worker.dispatchFetch(origin+'/api/portal/connections',{headers:{cookie}})).status).toBe(200);
  const before=logins.length;expect((await call(cookie,'get_account_context')).structuredContent).toMatchObject({selectedGym:{id:'shared-gym'}});expect(logins.length).toBe(before+1);
  expect((await post('/api/portal/participants/portal-fixture/suspend',{},a())).status).toBe(409);
@@ -169,7 +164,7 @@ test('suspension commits during held preflight and invalidates every unused refe
  expect((await call(a(),'get_account_context')).structuredContent).toMatchObject({selectedGym:{id:'shared-gym'}});
  release();expect((await pending).isError).toBe(true);expect(writes).toHaveLength(0);
  expect((await post('/api/portal/participants/other-participant/reactivate',{},a())).status).toBe(204);
- portalCookies.set('other@example.invalid',await sessionCookie('other@example.invalid'));synthetic=bookingSource;
+ portalCookies.set('other@example.invalid',await signIn(worker,origin,'upstream-b@example.invalid'));synthetic=bookingSource;
  expect((await call(b(),'execute_booking_creation',{actionReference:unused.actionReference,confirmed:true})).isError).toBe(true);expect(writes).toHaveLength(0);
 });
 
@@ -184,7 +179,7 @@ test('a possibly sent operation finishes fresh original-account read-back while 
  expect(writes).toEqual(['amhrdrauth=synthetic-b']);expect(requests.slice(boundary).map(value=>({path:value.url.pathname,cookie:value.cookie}))).toEqual(expect.arrayContaining([{path:'/api/bookings',cookie:'amhrdrauth=synthetic-b'},{path:'/api/nextBookings',cookie:'amhrdrauth=synthetic-b'}]));
  expect((await call(a(),'get_account_context')).structuredContent).toMatchObject({selectedGym:{id:'shared-gym'}});
  await worker.dispose();await start();
- expect((await post('/api/portal/participants/other-participant/reactivate',{},a())).status).toBe(204);portalCookies.set('other@example.invalid',await sessionCookie('other@example.invalid'));synthetic=bookingSource;
+ expect((await post('/api/portal/participants/other-participant/reactivate',{},a())).status).toBe(204);portalCookies.set('other@example.invalid',await signIn(worker,origin,'upstream-b@example.invalid'));synthetic=bookingSource;
  expect((await call(b(),'execute_booking_creation',{actionReference:prepared.actionReference,confirmed:true})).structuredContent).toMatchObject({status:'confirmed',target});expect(writes).toEqual(['amhrdrauth=synthetic-b']);
  expect((await call(b(),'execute_booking_creation',{actionReference:prepared.actionReference,confirmed:true})).isError).toBe(true);
 });
@@ -197,7 +192,7 @@ test('an issuer paused before storing a code cannot adopt the later reactivation
  expect((await post('/api/portal/participants/other-participant/reactivate',{},a())).status).toBe(204);
  release();const stale=await pending;scheduled=undefined;
  expect((await exchange(stale,'other-client')).status).toBe(400);
- portalCookies.set('other@example.invalid',await sessionCookie('other@example.invalid'));
+ portalCookies.set('other@example.invalid',await signIn(worker,origin,'upstream-b@example.invalid'));
  expect((await call(b(),'get_account_context')).structuredContent).toMatchObject({selectedGym:{id:'shared-gym'}});
 });
 
@@ -210,6 +205,6 @@ test('authorization admission cannot combine an old portal session with a later 
  expect((await post('/api/portal/participants/other-participant/suspend',{},a())).status).toBe(204);
  expect((await post('/api/portal/participants/other-participant/reactivate',{},a())).status).toBe(204);
  release();expect((await pending).status).toBe(403);scheduled=undefined;
- portalCookies.set('other@example.invalid',await sessionCookie('other@example.invalid'));
+ portalCookies.set('other@example.invalid',await signIn(worker,origin,'upstream-b@example.invalid'));
  expect((await call(b(),'get_account_context')).structuredContent).toMatchObject({selectedGym:{id:'shared-gym'}});
 });

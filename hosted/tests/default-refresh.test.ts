@@ -146,7 +146,7 @@ test.each([false, true])('a public grant refreshes after default access expiry w
     }));
     expect((await mcp.listTools()).tools.map(tool => tool.name)).toEqual(['get_account_context']);
     expect(await mcp.callTool({ name: 'get_account_context', arguments: {} })).toMatchObject({ isError: true,
-      content: [{ type: 'text', text: 'No AimHarder connection is configured for this portal account.' }] });
+      content: [{ type: 'text', text: expect.stringContaining('No AimHarder sign-in is saved for this account.') }] });
   } finally { await mcp.close(); }
   const replay = () => fetch(origin + '/api/auth/oauth2/token', { method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({

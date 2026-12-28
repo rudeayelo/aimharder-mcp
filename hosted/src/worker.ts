@@ -99,15 +99,7 @@ async function dispatchHostedRequest(
                 const connection = await resolveConnection(claims.sub);
                 if (!connection) {
                   outcome={outcome:'denied',code:'NOT_CONNECTED'};
-                  return {
-                    isError: true,
-                    content: [
-                      {
-                        type: 'text',
-                        text: 'No AimHarder connection is configured for this portal account.',
-                      },
-                    ],
-                  };
+                  return { isError: true, content: [{ type: 'text', text: JSON.stringify(chatFailure(env, { status: 'not-connected' })) }] };
                 }
                 const result = await new AimHarderClient(connection).getAccountContext(gymId);
                 outcome={outcome:'success'};

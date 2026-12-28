@@ -1,6 +1,6 @@
 // The portal in a real Chromium: text contrast in Light and Dark, a visible
 // focus indicator on every focusable element, and 200% text on a small phone;
-// and the three emails at email widths, Light, Dark and with images blocked.
+// and the invitation email at email widths, Light, Dark and with images blocked.
 // Chromium's requests are answered by the local Worker runtime (no port).
 // With PORTAL_SCREENSHOTS=<directory> it also saves the review screenshots.
 import { existsSync } from 'node:fs';
@@ -13,8 +13,13 @@ import { initializeTestRecovery } from './recovery-fixture.js';
 import { brand } from '../src/brand.js';
 import { focusWalk, lowContrast, overflowProblems } from './browser-checks.js';
 import { seedAdministration } from './administration-seed.js';
+import { SyntheticAimHarder } from './aimharder-portal-fixture.js';
+import { accountObjects, enter, upstreamPassword, vault } from './sign-in-fixture.js';
 
 const origin = 'http://localhost:8787';
+const secret = 'synthetic-browser-secret-with-at-least-32-characters';
+const upstream = new SyntheticAimHarder();
+const person = { userId: 'portal-fixture', email: 'ana.synthetic@example.invalid', id: 5101 };
 const shots = process.env.PORTAL_SCREENSHOTS;
 const candidates = ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable'];
 let worker: Miniflare;
@@ -27,20 +32,18 @@ beforeAll(async () => {
   const { assetsDirectory } = await buildWorker('tests/portal-browser-worker.ts', 'dist/portal-browser-worker.js');
   worker = new Miniflare(convertV4MiniflareOptions({
     modules: true, scriptPath: 'dist/portal-browser-worker.js', compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'],
-    assets: { directory: assetsDirectory, routerConfig: { has_user_worker: true } }, d1Databases: ['AUTH_DB', 'RECOVERY_DB'],
-    bindings: { RECOVERY_AUTHORITY_ID: 'synthetic-authority', BASE_URL: origin, AUTH_SECRET: 'synthetic-browser-secret-with-at-least-32-characters',
-      GOOGLE_CLIENT_ID: 'synthetic-google-client', GOOGLE_CLIENT_SECRET: 'synthetic-google-secret' },
-    outboundService: () => { throw new Error('Unexpected external request'); },
+    assets: { directory: assetsDirectory, routerConfig: { has_user_worker: true } }, d1Databases: ['AUTH_DB', 'RECOVERY_DB'], durableObjects: accountObjects,
+    bindings: { ...vault, RECOVERY_AUTHORITY_ID: 'synthetic-authority', BASE_URL: origin, AUTH_SECRET: secret },
+    outboundService: request => upstream.answer(request as unknown as Request),
   }));
   await worker.ready; await initializeTestRecovery(worker);
   const database = await worker.getD1Database('AUTH_DB');
   for (const name of (await readdir('migrations')).filter(name => /^\d+.*\.sql$/.test(name)).sort())
     await database.exec((await readFile(`migrations/${name}`, 'utf8')).replaceAll('\n', ' '));
   await worker.dispatchFetch(`${origin}/__fixture`);
-  const signIn = await worker.dispatchFetch(`${origin}/api/auth/sign-in/email`, { method: 'POST', headers: { origin, 'content-type': 'application/json' },
-    body: JSON.stringify({ email: 'participant@example.invalid', password: 'synthetic-portal-password' }) });
+  upstream.accounts.set(person.email, { id: person.id, password: upstreamPassword, gyms: [{ role: 'client', gym: 'North Training', centre_url: 'north-training.aimharder.es', boid: 301 }] });
   await seedAdministration(database);
-  session = signIn.headers.getSetCookie().map(cookie => { const [name, ...value] = cookie.split(';')[0]!.split('='); return { name: name!, value: value.join('=') }; });
+  session = (await enter(worker, origin, secret, person)).split('; ').map(cookie => { const [name, ...value] = cookie.split('='); return { name: name!, value: value.join('=') }; });
   browser = await chromium.launch({ executablePath });
   if (shots) await mkdir(shots, { recursive: true });
 }, 60_000);
@@ -81,7 +84,7 @@ const pages = ['/sign-in', '/faq', '/__something-went-wrong', '/gallery', '/cons
 const administrationPages = ['/admin', '/admin/invitations', '/admin/participants', '/admin/permissions', '/admin/participants?suspend=other-participant'];
 
 test('text meets WCAG AA contrast on every page and component, in Light and Dark', async () => {
-  for (const theme of ['light', 'dark'] as const) for (const path of [...pages, '/account', '/account/change-password', '/account/delete', ...administrationPages]) {
+  for (const theme of ['light', 'dark'] as const) for (const path of [...pages, '/account', '/account/delete', ...administrationPages]) {
     const { page, context } = await open(path, { theme, signedIn: true });
     await page.evaluate(() => { for (const details of document.querySelectorAll('details')) details.open = true; });
     expect(await lowContrast(page), `${theme} ${path}`).toEqual([]);
@@ -107,7 +110,7 @@ test('every focusable element shows a focus indicator, different from its restin
 }, 120_000);
 
 test('a Settings section shows Back to Settings and its title on a phone and the tab bar on a wide screen; a page inside a section keeps its own Back and title', async () => {
-  for (const [path, inside] of [['/account', false], ['/connections', false], ['/account/change-password', true]] as const) for (const width of [375, 1440]) {
+  for (const [path, inside] of [['/account', false], ['/connections', false], ['/connect-clients', true]] as const) for (const width of [375, 1440]) {
     const { page, context } = await open(path, { signedIn: true, width });
     const wide = width > 600;
     const shown = await page.evaluate(() => {
@@ -118,7 +121,7 @@ test('a Settings section shows Back to Settings and its title on a phone and the
         back: [...document.querySelectorAll('.back')].filter(visible).map(element => element.getAttribute('href')),
       };
     });
-    expect(shown, `${path} ${width}`).toEqual({ title: inside || !wide, tabs: wide, back: inside ? ['/account'] : wide ? [] : ['/'] });
+    expect(shown, `${path} ${width}`).toEqual({ title: inside || !wide, tabs: wide, back: inside ? ['/connections'] : wide ? [] : ['/'] });
     // One h1, which assistive technology reads in both sizes.
     expect(await page.getByRole('heading', { level: 1 }).count(), `${path} ${width}`).toBe(1);
     await context.close();
@@ -126,7 +129,7 @@ test('a Settings section shows Back to Settings and its title on a phone and the
 }, 120_000);
 
 test('the page title sits 24 px under Back, as the frames draw it, on a phone and on a wide screen', async () => {
-  for (const path of ['/account', '/account/change-password', '/admin/permissions', '/admin/participants']) for (const width of [375, 1440]) {
+  for (const path of ['/account', '/connect-clients', '/admin/permissions', '/admin/participants']) for (const width of [375, 1440]) {
     // A section's own page shows Back only on a phone.
     if (path === '/account' && width > 600) continue;
     const { page, context } = await open(path, { signedIn: true, width });
@@ -147,7 +150,7 @@ test('rows and titles keep the frames\' measures: row names, row heights, separa
     const weight = (selector: string) => getComputedStyle(document.querySelector(selector)!).fontWeight;
     const navigating = [...document.querySelectorAll('.list-row')].find(row => !row.querySelector('.row-description'))!;
     const action = [...document.querySelectorAll('.action-row')].find(row => row.querySelector('.row-title--regular') && row.querySelector('.button'))!;
-    const lines = (count: number) => [...document.querySelectorAll('.action-row')].find(row => row.querySelectorAll('.row-description').length === count - 1 && row.querySelector('.row-title')!.getClientRects().length === 1 && box(row.querySelector('.row-title')!).height < 30)!;
+    const twoLines = [...document.querySelectorAll('.action-row')].find(row => row.querySelectorAll('.row-description').length === 1 && row.querySelector('.row-title')!.getClientRects().length === 1 && box(row.querySelector('.row-title')!).height < 30)!;
     const separated = document.querySelector('.group-body > * + *')!;
     const head = document.querySelector('.page-head')!;
     const layerText = [...document.querySelectorAll('.layer-text')].find(text => text.querySelector('p'))!;
@@ -155,7 +158,7 @@ test('rows and titles keep the frames\' measures: row names, row heights, separa
       singleLineName: weight('.action-row .row-title--regular'), secondLineName: weight('.action-row .row-title:not(.row-title--regular)'),
       detailName: weight('.detail-row dt'), navigatingName: weight('.list-row .row-title'),
       navigatingRow: Math.round(box(navigating).height), actionRow: Math.round(box(action).height),
-      twoLineRow: Math.round(box(lines(2)).height), threeLineRow: Math.round(box(lines(3)).height),
+      twoLineRow: Math.round(box(twoLines).height),
       actionEnd: Math.round(box(action).right - box(action.querySelector('.button')!).right),
       separatorStart: Math.round(parseFloat(getComputedStyle(separated, '::before').left)),
       underTitle: Math.round(box(head.querySelector('.page-description')!).top - box(head.querySelector('.page-title')!).bottom),
@@ -163,41 +166,32 @@ test('rows and titles keep the frames\' measures: row names, row heights, separa
     };
   });
   expect(measured).toEqual({ singleLineName: '400', secondLineName: '500', detailName: '400', navigatingName: '500',
-    navigatingRow: 64, actionRow: 64, twoLineRow: 62, threeLineRow: 84, actionEnd: 16, separatorStart: 16, underTitle: 8, underLayerTitle: 12 });
+    navigatingRow: 64, actionRow: 64, twoLineRow: 62, actionEnd: 16, separatorStart: 16, underTitle: 8, underLayerTitle: 12 });
   await context.close();
 }, 60_000);
 
 test('a confirmation layer keeps the keyboard inside it: the page beneath is inert and focus starts in the layer', async () => {
-  const database = await worker.getD1Database('AUTH_DB');
-  const cookie = session.map(item => `${item.name}=${item.value}`).join('; ');
-  const userId = (await (await worker.dispatchFetch(`${origin}/api/auth/get-session`, { headers: { cookie } })).json() as { user: { id: string } }).user.id;
-  // Unlinking Google needs it next to the password.
-  await database.prepare("INSERT INTO account (id,accountId,providerId,userId,createdAt,updatedAt) VALUES ('browser-google','browser-google-subject','google',?,?,?)").bind(userId, Date.now(), Date.now()).run();
-  try {
-    for (const [path, controls] of [['/account/delete', ['checkbox', 'Delete account', 'Cancel']], ['/account/unlink-google', ['Unlink Google', 'Cancel']]] as const) {
-      const { page, context } = await open(path, { signedIn: true, width: 375 });
-      // The browser applies autofocus at its next rendering step, not at load: wait for it (no page script is involved).
-      await page.waitForFunction(() => Boolean(document.activeElement?.closest('.layer')), undefined, { timeout: 5000 });
-      const reached: string[] = [];
-      for (let step = 0; step < 8; step++) {
-        await page.keyboard.press('Tab');
-        const focused = await page.evaluate(() => {
-          const element = document.activeElement;
-          if (!element || element === document.body) return null;
-          return { inLayer: Boolean(element.closest('.layer')), name: element instanceof HTMLInputElement ? element.type : element.textContent!.trim() };
-        });
-        if (!focused) continue;
-        expect(focused.inLayer, `${path} reached ${focused.name}`).toBe(true);
-        reached.push(focused.name);
-      }
-      expect([...new Set(reached)], path).toEqual(controls);
-      await context.close();
-    }
-  } finally { await database.prepare("DELETE FROM account WHERE id='browser-google'").run(); }
-}, 120_000);
+  const { page, context } = await open('/account/delete', { signedIn: true, width: 375 });
+  // The browser applies autofocus at its next rendering step, not at load: wait for it (no page script is involved).
+  await page.waitForFunction(() => Boolean(document.activeElement?.closest('.layer')), undefined, { timeout: 5000 });
+  const reached: string[] = [];
+  for (let step = 0; step < 8; step++) {
+    await page.keyboard.press('Tab');
+    const focused = await page.evaluate(() => {
+      const element = document.activeElement;
+      if (!element || element === document.body) return null;
+      return { inLayer: Boolean(element.closest('.layer')), name: element instanceof HTMLInputElement ? element.type : element.textContent!.trim() };
+    });
+    if (!focused) continue;
+    expect(focused.inLayer, `reached ${focused.name}`).toBe(true);
+    reached.push(focused.name);
+  }
+  expect([...new Set(reached)]).toEqual(['checkbox', 'Delete account', 'Cancel']);
+  await context.close();
+}, 60_000);
 
 test('200% text on a 320px phone keeps every page readable: no sideways scrolling, no clipped controls', async () => {
-  for (const path of [...pages, '/account', '/account/change-password', ...administrationPages]) {
+  for (const path of [...pages, '/account', ...administrationPages]) {
     const { page, context } = await open(path, { width: 320, textScale: 2, locale: 'es', signedIn: path.startsWith('/account') || path.startsWith('/admin') });
     expect(await page.evaluate(() => getComputedStyle(document.body).fontSize), path).toBe('32px');
     const problems = await overflowProblems(page);
@@ -207,10 +201,10 @@ test('200% text on a 320px phone keeps every page readable: no sideways scrollin
   }
 }, 120_000);
 
-test('the three emails keep their width and contrast at 600 and 390, Light and Dark, English and Spanish, and with images blocked', async () => {
-  for (const kind of ['invitation', 'verification', 'recovery'] as const) for (const locale of ['en', 'es'] as const)
+test('the invitation email keeps its width and contrast at 600 and 390, Light and Dark, English and Spanish, and with images blocked', async () => {
+  for (const locale of ['en', 'es'] as const)
     for (const width of [600, 390]) for (const scheme of ['light', 'dark', 'blocked'] as const) {
-      const name = `email-${kind}-${width}-${locale}-${scheme}`;
+      const name = `email-${width}-${locale}-${scheme}`;
       // Email clients show the email at their own width; dark is the reader's system setting.
       const context = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: scheme === 'dark' ? 'dark' : 'light' });
       await context.route('**/*', async route => {
@@ -219,7 +213,7 @@ test('the three emails keep their width and contrast at 600 and 390, Light and D
         await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) });
       });
       const page = await context.newPage();
-      expect((await page.goto(`${origin}/gallery/email/${kind}/${locale}`))?.ok(), name).toBe(true);
+      expect((await page.goto(`${origin}/gallery/email/${locale}`))?.ok(), name).toBe(true);
       await page.waitForLoadState('load');
       const result = await page.evaluate(() => {
         const visible = [...document.images].filter(image => image.getClientRects().length);
@@ -238,33 +232,21 @@ test('the three emails keep their width and contrast at 600 and 390, Light and D
 }, 300_000);
 
 test.runIf(Boolean(shots))('review screenshots', async () => {
-  for (const [name, path, options] of [
-    ['sign-in', '/sign-in', {}], ['faq', '/faq', {}], ['something-went-wrong', '/__something-went-wrong', {}], ['account', '/account', { signedIn: true }],
+  for (const [name, path] of [
+    ['faq', '/faq'], ['something-went-wrong', '/__something-went-wrong'],
   ] as const)
     for (const locale of ['en', 'es'] as const) for (const theme of ['light', 'dark'] as const) for (const width of [390, 1440]) {
-      const { page, context } = await open(path, { ...options, locale, theme, width });
+      const { page, context } = await open(path, { locale, theme, width });
       if (name === 'faq') await page.locator('details.faq-item').first().evaluate(details => { (details as HTMLDetailsElement).open = true; });
       await page.screenshot({ path: `${shots}/${name}-${width < 600 ? 'mobile' : 'desktop'}-${locale}-${theme}.png`, fullPage: true });
       await context.close();
     }
-  // Sign in with a wrong password (C3), and the footer's Language menu open.
-  for (const width of [375, 1440]) {
-    const { page, context } = await open('/sign-in', { width });
-    await page.fill('#field-email', 'participant@example.invalid');
-    await page.fill('#field-password', 'not-the-password');
-    await page.click('button.button--primary');
-    await page.waitForSelector('.message--error');
-    await page.screenshot({ path: `${shots}/sign-in-error-${width < 600 ? 'mobile' : 'desktop'}-en-light.png`, fullPage: true });
-    await page.click('.language summary');
-    await page.locator('.shell-footer').screenshot({ path: `${shots}/footer-language-open-${width < 600 ? 'mobile' : 'desktop'}.png` });
-    await context.close();
-  }
   for (const locale of ['en', 'es'] as const) for (const theme of ['light', 'dark'] as const) {
     const { page, context } = await open('/gallery', { locale, theme, width: 1440 });
     await page.screenshot({ path: `${shots}/gallery-${locale}-${theme}.png`, fullPage: true });
     await context.close();
   }
-  for (const path of ['/setup', '/account', '/connections', '/connect-clients']) {
+  for (const path of ['/connections', '/connect-clients']) {
     const { page, context } = await open(path, { signedIn: true, width: 1440 });
     await page.screenshot({ path: `${shots}/existing${path.replaceAll('/', '-')}-desktop-en-light.png`, fullPage: true });
     await context.close();

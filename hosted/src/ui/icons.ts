@@ -53,8 +53,7 @@
  * provenance): ChatGPT is the Lobe Icons symbol (MIT; the mark is owned by
  * OpenAI); Hermes is the selfh.st icon (CC BY 4.0, https://selfh.st/icons/;
  * the mark is owned by Nous Research). Both are monochrome in currentColor and
- * show ecosystem relevance only. The Google G keeps Google's literal colors
- * (sign-in branding guidelines) and is used only in the Google sign-in button.
+ * show ecosystem relevance only.
  */
 export const lucide = {
   'arrow-right': '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',

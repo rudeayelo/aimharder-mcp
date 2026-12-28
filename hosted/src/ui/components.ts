@@ -41,7 +41,6 @@ export type ButtonOptions = {
   /** Loading: the label stays for screen readers, a spinner shows instead. */
   busy?: boolean | undefined;
   /** Success: a check and the label, after an action completed. */
-  success?: boolean | undefined;
   leadingIcon?: IconName | undefined;
   trailingIcon?: IconName | undefined;
   ariaLabel?: string | undefined;
@@ -49,9 +48,9 @@ export type ButtonOptions = {
 };
 
 export function button(options: ButtonOptions): string {
-  const { label, tone = 'primary', compact, block, href, newTab, type = 'submit', name, value, disabled, busy, success, leadingIcon, trailingIcon, ariaLabel, className } = options;
-  const classes = ['button', `button--${tone}`, compact && 'button--compact', block && 'button--block', success && 'button--success', className].filter(Boolean).join(' ');
-  const inner = `<span class="button-label">${success ? icon('check') : leadingIcon ? icon(leadingIcon, compact ? 'sm' : 'md') : ''}${escape(label)}${trailingIcon ? icon(trailingIcon, compact ? 'sm' : 'md') : ''}</span>${busy ? spinner() : ''}`;
+  const { label, tone = 'primary', compact, block, href, newTab, type = 'submit', name, value, disabled, busy, leadingIcon, trailingIcon, ariaLabel, className } = options;
+  const classes = ['button', `button--${tone}`, compact && 'button--compact', block && 'button--block', className].filter(Boolean).join(' ');
+  const inner = `<span class="button-label">${leadingIcon ? icon(leadingIcon, compact ? 'sm' : 'md') : ''}${escape(label)}${trailingIcon ? icon(trailingIcon, compact ? 'sm' : 'md') : ''}</span>${busy ? spinner() : ''}`;
   if (href) return `<a${attributes({ class: classes, href, target: newTab ? '_blank' : undefined, rel: newTab ? 'noreferrer' : undefined, 'aria-label': ariaLabel })}>${inner}</a>`;
   return `<button${attributes({ class: classes, type, name, value, disabled: disabled || busy, 'aria-busy': busy ? 'true' : undefined, 'aria-label': ariaLabel })}>${inner}</button>`;
 }

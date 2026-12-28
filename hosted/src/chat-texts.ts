@@ -46,7 +46,7 @@ export function chatFailure(env: HostedEnvironment, envelope: Record<string, unk
     return { ...envelope, message: `No AimHarder sign-in is saved for this account. Sign in with AimHarder: ${signIn(env)}` };
   // Reached before any AimHarder request of this call; an earlier action is not covered.
   if (envelope.status === 'unavailable')
-    return { ...envelope, message: 'The service could not use this account’s AimHarder connection for this request. Nothing was sent for this request.' };
+    return { ...envelope, message: 'The service could not use this account’s saved AimHarder sign-in for this request. Nothing was sent for this request.' };
   return envelope;
 }
 
