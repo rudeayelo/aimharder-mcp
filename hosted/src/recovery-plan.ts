@@ -26,15 +26,13 @@ export function projectionPlan(snapshot:SecuritySnapshot,deleted:string[],invite
  add('UPDATE oauthClient SET disabled=1');
  for(const row of snapshot.clients)add('UPDATE oauthClient SET disabled=? WHERE clientId=?',row.disabled,row.clientId);
  for(const row of users)add('DELETE FROM portal_aimharder_connection WHERE userId=? AND (? IS NULL OR revision<>?)',row.userId,row.revision,row.revision);
- // Marker is LAST. Sequential native API application is safely resumable while
- // the independent gate remains closed; no cross-database transaction is assumed.
+ // Marker is LAST: the application database is one batch and the authority another, and no transaction covers both.
  add('INSERT OR REPLACE INTO portal_recovery_checkpoint(id,epoch,checkpoint,auditId) VALUES (1,?,?,?)',epoch+1,checkpoint,auditId);
  return statements;
 }
 
-/** Both native and binding operators record deadline evidence before deleting it.
- * SQLite wall time prevents a prepared plan from freezing its audit clock. The
- * completion postlude catches deadline crossings during a staged cleanup. */
+/** The operator records deadline evidence before deleting it. The completion postlude, on SQLite's
+ * own clock, catches a deadline crossed while the cleanup ran. */
 export function retentionAuditPlan(deleted:string[],residual:string[],checkpoint:string,auditId:string,preparedAt:number){
  const clock="MAX(?,CAST(strftime('%s','now') AS INTEGER)*1000+CAST(substr(strftime('%f','now'),4,3) AS INTEGER))";
  const present=new Set(residual);const before:RecoveryStatement[]=[];const after:RecoveryStatement[]=[];

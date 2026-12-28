@@ -4,7 +4,7 @@ import production from '../src/worker.js';
 import {accountOperation} from '../src/account-connection.js';
 import setup from './account-connection-fixture-worker.js';
 import type { HostedEnvironment } from '../src/auth.js';
-import { closeRecovery, sealRecovery, authorizeRestorePoint, reconcileRecovery, openRecovery } from '../src/recovery-operator.js';
+import { closeRecovery, discardAbandonedLeases, sealRecovery, authorizeRestorePoint, reconcileRecovery, restoreIdentityLinks, openRecovery, type IdentityLink } from '../src/recovery-operator.js';
 export { AccountConnection } from '../src/account-connection.js';
 const clockNow=Date.now;let clockOffset=0;Date.now=()=>clockNow()+clockOffset;
 let clockAfterBatch=0;
@@ -42,8 +42,8 @@ export default {async fetch(request:Request,env:HostedEnvironment,ctx:ExecutionC
    const command=path.split('/').at(-1);
    try{
      const target=command==='authorize'?await request.json() as {bookmark:string;targetAt:number}:null;
-     const result=command==='authorize'?await authorizeRestorePoint(env,checkpoint,target!.bookmark,target!.targetAt):command==='close'?await closeRecovery(env,checkpoint):command==='seal'?await sealRecovery(env,checkpoint):command==='reconcile'?await reconcileRecovery(env,checkpoint):command==='open'?await openRecovery(env,checkpoint):null;
-     return Response.json(result);
+     const result=command==='authorize'?await authorizeRestorePoint(env,checkpoint,target!.bookmark,target!.targetAt):command==='close'?await closeRecovery(env,checkpoint):command==='discard'?await discardAbandonedLeases(env):command==='seal'?await sealRecovery(env,checkpoint):command==='reconcile'?await reconcileRecovery(env,checkpoint):command==='links'?await restoreIdentityLinks(env,await request.json() as IdentityLink[]):command==='open'?await openRecovery(env,checkpoint):null;
+     return Response.json(result??null);
    }catch{return Response.json({error:'Recovery precondition failed'},{status:409});}
  }
  return setup.fetch(request,env);

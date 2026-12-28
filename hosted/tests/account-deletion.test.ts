@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process';
 import { initializeTestRecovery } from './recovery-fixture.js';
 import { readFile, readdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -195,6 +194,18 @@ test.each(['/portal/sign-in','/mcp'])('a client that disconnects while its reque
  await expect.poll(leases,{timeout:3000}).toBe(0);
 });
 
+test('discarding abandoned leases needs a closed gate, keeps every lease younger than an hour and reports how many it removed',async()=>{
+ const recovery=await worker.getD1Database('RECOVERY_DB');const minute=60000;
+ for(const [id,age] of [['crashed-in-october',70*86400000],['crashed',61*minute],['recent',59*minute]] as const)
+  await recovery.prepare('INSERT INTO recovery_lease(id,epoch,startedAt) VALUES (?,0,?)').bind(id,Date.now()-age).run();
+ const left=async()=>(await recovery.prepare('SELECT id FROM recovery_lease ORDER BY id').all<{id:string}>()).results.map(row=>row.id);
+ expect((await worker.dispatchFetch(origin+'/__fixture/recovery/discard')).status).toBe(409);
+ expect(await left()).toEqual(['crashed','crashed-in-october','recent']);
+ expect((await worker.dispatchFetch(origin+'/__fixture/recovery/close')).status).toBe(200);
+ const discarded=await worker.dispatchFetch(origin+'/__fixture/recovery/discard');expect(discarded.status).toBe(200);
+ expect(await discarded.json()).toEqual({discarded:2});expect(await left()).toEqual(['recent']);
+});
+
 test('deletion fences held preflight immediately while original possible sends finish read-back without replay',async()=>{
  synthetic=bookingSource;booked=new Set();writes=[];const bearer=await token(a());
  const prepared=(await call(a(),'prepare_booking_creation',target,bearer)).structuredContent as {actionReference:string};
@@ -260,37 +271,7 @@ async function restoreFixture(snapshot:Awaited<ReturnType<typeof backupFixture>>
  for(const table of snapshot)for(const row of table.rows){const keys=Object.keys(row);statements.push(db.prepare(`INSERT INTO "${table.name}" (${keys.map(k=>`"${k}"`).join(',')}) VALUES (${keys.map(()=>'?').join(',')})`).bind(...keys.map(key=>row[key])));}
  await db.batch(statements);
 }
-async function applyNativeRecoveryPlan(clockOffset=0,afterCleanup?:()=>Promise<void>){
- const recovery=await worker.getD1Database('RECOVERY_DB');const db=await worker.getD1Database('AUTH_DB');
- const head=(await recovery.prepare('SELECT authorityId,checkpoint,epoch,closedAt,gate FROM recovery_head').first())!;
- const snapshot=JSON.parse((await recovery.prepare('SELECT value FROM recovery_snapshot WHERE checkpoint=?').bind(head.checkpoint).first<{value:string}>())!.value);
- const restore=(await recovery.prepare('SELECT bookmark,targetAt,authorizedAt FROM recovery_restore WHERE checkpoint=?').bind(head.checkpoint).first())!;
- const intervals=(await recovery.prepare('SELECT closedAt,openedAt FROM recovery_interval').all()).results;
- const deletedUsers=(await recovery.prepare('SELECT userId FROM recovery_deleted').all<{userId:string}>()).results.map(row=>row.userId);
- const deletedInvitations=(await recovery.prepare('SELECT id FROM recovery_invitation').all<{id:string}>()).results.map(row=>row.id);
- const residualDeletedUsers:string[]=[];
- for(const userId of deletedUsers){
-  const owned=(await recovery.prepare('SELECT id FROM recovery_invitation WHERE userId=?').bind(userId).all<{id:string}>()).results;
-  let present=Boolean(await db.prepare('SELECT id FROM user WHERE id=?').bind(userId).first());
-  if(await db.prepare("SELECT id FROM verification WHERE value=? OR (CASE WHEN json_valid(value) THEN json_extract(value,'$.userId') END)=? LIMIT 1").bind(userId,userId).first())present=true;
-  for(const invite of owned)if(await db.prepare('SELECT id FROM portal_invitation WHERE id=?').bind(invite.id).first())present=true;
-  if(present)residualDeletedUsers.push(userId);
- }
- const command=spawn(process.execPath,['--import','./tests/operator-clock.ts','scripts/prepare-recovery.ts'],{cwd:process.cwd(),env:{...process.env,SYNTHETIC_CLOCK_OFFSET:String(clockOffset)}});let output='',errors='';
- command.stdout.on('data',chunk=>output+=String(chunk));command.stderr.on('data',chunk=>errors+=String(chunk));
- command.stdin.end(JSON.stringify({applicationDatabaseId:'00000000-0000-4000-8000-000000000001',recoveryDatabaseId:'00000000-0000-4000-8000-000000000002',...head,leases:0,snapshot,restore,intervals,deletedUsers,residualDeletedUsers,deletedInvitations,backendRecoverableDays:7,copiedDeletedPayloads:false}));
- expect(await new Promise(resolve=>command.on('close',resolve))).toBe(0);expect(errors).toBe('');
- const plan=JSON.parse(output) as {independentAuditBeforeStatements:{sql:string;params:unknown[]}[];authDatabaseStatements:{sql:string;params:unknown[]}[];independentAuditAfterStatements:{sql:string;params:unknown[]}[]};
- for(const statement of plan.independentAuditBeforeStatements)await recovery.prepare(statement.sql).bind(...statement.params).run();
- // Same shape the native REST query API accepts. No cross-request transaction is assumed.
- for(const [n,statement] of plan.authDatabaseStatements.entries()){
-   await db.prepare(statement.sql).bind(...statement.params).run();
-   if(n===3){expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:b()},redirect:'manual'})).status).toBe(503);expect((await worker.dispatchFetch(origin+'/__fixture/recovery/open')).status).toBe(409);}
- }
- expect((await worker.dispatchFetch(origin+'/__fixture/recovery/open')).status).toBe(409);
- await afterCleanup?.();
- for(const statement of plan.independentAuditAfterStatements)await recovery.prepare(statement.sql).bind(...statement.params).run();
-}
+const reconcile=async()=>expect((await worker.dispatchFetch(origin+'/__fixture/recovery/reconcile')).status).toBe(200);
 test('controlled rollback cannot revive deleted identities or old grants and retains only the latest permitted unaffected connection',async()=>{
  synthetic=bookingSource;booked=new Set();writes=[];
  const oldA=await token(a()),oldB=await token(b());
@@ -304,7 +285,7 @@ test('controlled rollback cannot revive deleted identities or old grants and ret
  expect((await post('/__fixture/recovery/authorize',{bookmark:'synthetic-pre-deletion',targetAt:Date.now()-60000})).status).toBe(200);
  await restoreFixture(snapshot);
  expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()},redirect:'manual'})).status).toBe(503);
- await applyNativeRecoveryPlan();
+ await reconcile();
  expect((await worker.dispatchFetch(origin+'/__fixture/recovery/open')).status).toBe(200);
  expect((await worker.dispatchFetch(origin+'/account',{headers:{cookie:a()},redirect:'manual'})).status).toBe(303);
  await expect(call(a(),'get_account_context',{},oldA)).rejects.toThrow();await expect(call(b(),'get_account_context',{},oldB)).rejects.toThrow();
@@ -326,13 +307,13 @@ test('after a restore to before a password change, the links put back let everyb
  expect((await post('/api/portal/account/delete',{confirmed:true},cookieOf(joined))).status).toBe(204);
  expect((await worker.dispatchFetch(origin+'/__fixture/recovery/close')).status).toBe(200);
  expect((await worker.dispatchFetch(origin+'/__fixture/recovery/seal')).status).toBe(200);
- // The two steps docs/hosted-account-deletion.md adds to a restore: export the links before it…
+ // The links are exported before the native restore…
  const links=(await db.prepare('SELECT userId,identityDigest,emailDigest FROM portal_aimharder_identity').all()).results;
  expect((await post('/__fixture/recovery/authorize',{bookmark:'synthetic-before-rollout',targetAt:Date.now()-60000})).status).toBe(200);
  await restoreFixture(snapshot);
- await applyNativeRecoveryPlan();
+ await reconcile();
  // …and put them back before reopening.
- await db.batch([db.prepare('DELETE FROM portal_aimharder_identity'),db.prepare("INSERT INTO portal_aimharder_identity (userId,identityDigest,emailDigest) SELECT value->>'userId',value->>'identityDigest',value->>'emailDigest' FROM json_each(?) WHERE value->>'userId' IN (SELECT userId FROM portal_participant)").bind(JSON.stringify(links))]);
+ expect((await post('/__fixture/recovery/links',links)).status).toBe(200);
  expect((await worker.dispatchFetch(origin+'/__fixture/recovery/open')).status).toBe(200);
  const administrator=await enterA(),other=await enterB();
  const user=async(cookie:string)=>((await (await worker.dispatchFetch(origin+'/api/auth/get-session',{headers:{cookie}})).json()) as {user:{id:string}}).user.id;
@@ -395,7 +376,7 @@ test('a missing independent latest head fails closed across portal, authenticati
 async function rollback(snapshot:Awaited<ReturnType<typeof backupFixture>>){
  expect((await worker.dispatchFetch(origin+'/__fixture/recovery/close')).status).toBe(200);expect((await worker.dispatchFetch(origin+'/__fixture/recovery/seal')).status).toBe(200);
  expect((await post('/__fixture/recovery/authorize',{bookmark:'synthetic-before-restore',targetAt:Date.now()-60000})).status).toBe(200);
- await restoreFixture(snapshot);await applyNativeRecoveryPlan();expect((await worker.dispatchFetch(origin+'/__fixture/recovery/open')).status).toBe(200);
+ await restoreFixture(snapshot);await reconcile();expect((await worker.dispatchFetch(origin+'/__fixture/recovery/open')).status).toBe(200);
 }
 test('a delayed authenticated callback cannot borrow a new lease after natural parent completion and controlled restore reopen',async()=>{
  synthetic=bookingSource;const delayed=await worker.dispatchFetch(origin+'/__fixture/defer-query',{headers:{cookie:b()}});expect(delayed.status).toBe(204);
@@ -445,16 +426,6 @@ test('late full reconciliation before any resumed cron purges but cannot hide th
  expect((await post('/__fixture/recovery/authorize',{bookmark:'synthetic-late-reconcile',targetAt:Date.now()-60000})).status).toBe(200);await restoreFixture(snapshot);
  await worker.dispatchFetch(origin+'/__fixture/clock',{headers:{'x-fixture-ms':String(24*86400000)}});
  expect((await worker.dispatchFetch(origin+'/__fixture/recovery/reconcile')).status).toBe(200);
- expect((await worker.dispatchFetch(origin+'/__fixture/recovery/open')).status).toBe(409);
- expect(await (await worker.dispatchFetch(origin+'/__fixture/watchdog-status')).json()).toMatchObject({status:'overdue',remainingDeletedIdentities:0});expect(writes).toEqual([]);
-});
-
-test('late sequential native reconciliation before resumed cron cannot hide the original deadline incident',async()=>{
- const snapshot=await backupFixture();expect((await post('/api/portal/account/delete',{confirmed:true},a())).status).toBe(204);
- expect((await worker.dispatchFetch(origin+'/__fixture/recovery/close')).status).toBe(200);expect((await worker.dispatchFetch(origin+'/__fixture/recovery/seal')).status).toBe(200);
- expect((await post('/__fixture/recovery/authorize',{bookmark:'synthetic-late-native',targetAt:Date.now()-60000})).status).toBe(200);await restoreFixture(snapshot);
- await worker.dispatchFetch(origin+'/__fixture/clock',{headers:{'x-fixture-ms':String(24*86400000)}});
- await applyNativeRecoveryPlan(24*86400000);
  expect((await worker.dispatchFetch(origin+'/__fixture/recovery/open')).status).toBe(409);
  expect(await (await worker.dispatchFetch(origin+'/__fixture/watchdog-status')).json()).toMatchObject({status:'overdue',remainingDeletedIdentities:0});expect(writes).toEqual([]);
 });
@@ -514,15 +485,10 @@ test('fresh runtime reconciliation retains unfinished purge evidence after a cro
  await restoredDeletedFixture();const recovery=await failCompletionReport();
  await worker.dispatchFetch(origin+'/__fixture/clock-after-auth-batch',{headers:{'x-fixture-ms':String(24*86400000)}});
  expect((await worker.dispatchFetch(origin+'/__fixture/recovery/reconcile')).status).toBe(409);
+ // The application database already has its marker, but the independent audit is not complete.
+ expect((await worker.dispatchFetch(origin+'/__fixture/recovery/open')).status).toBe(409);
  await recovery.exec('DROP TRIGGER synthetic_completion_fault');
  expect((await worker.dispatchFetch(origin+'/__fixture/recovery/reconcile')).status).toBe(200);
- await expectStickyOverdueAfterRetry();
-});
-
-test('a fresh native plan retains unfinished purge evidence after a crossed deadline and failed postlude',async()=>{
- await restoredDeletedFixture();const recovery=await failCompletionReport();
- await expect(applyNativeRecoveryPlan(0,async()=>{await worker.dispatchFetch(origin+'/__fixture/clock',{headers:{'x-fixture-ms':String(24*86400000)}});})).rejects.toThrow('synthetic completion report fault');
- await recovery.exec('DROP TRIGGER synthetic_completion_fault');await applyNativeRecoveryPlan(24*86400000);
  await expectStickyOverdueAfterRetry();
 });
 
