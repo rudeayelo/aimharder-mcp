@@ -13,7 +13,7 @@ Retired host note (2026-11-25): `ahmcp.link` in entries dated before this note i
 - **Who is refused:** an unknown email, without asking AimHarder; a suspended person; an email that now belongs to a different AimHarder account.
 - **The attempt limit,** also with parallel requests.
 - **Two people using one invitation, or one person using two, at the same moment.**
-- **Something else happening while AimHarder answers:** a delayed sign-in does not undo a newer password, and a suspension leaves no session and the invitation unused.
+- **Something else happening while AimHarder answers:** a delayed sign-in does not undo a newer password, the same form sent twice leaves both sessions working, and a suspension leaves no session and the invitation unused.
 - **A missing or short `IDENTITY_KEY`:** nobody signs in, the answer is technical, and AimHarder is not asked.
 - **Account:** saving the default gym and the confirmations, an unavailable default gym, and where somebody without a usable gym lands.
 - **The rollout command:** it links people from an export, names the connections that repeat by revision, and its SQL replaces every earlier link.

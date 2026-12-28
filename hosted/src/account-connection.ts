@@ -18,7 +18,7 @@ import { safeError } from '../../src/errors.js';
 import type { HostedEnvironment } from './auth.js';
 import { ClientAccessInactive, currentGrant } from './oauth-grants.js';
 import { participant } from './admission.js';
-import { decryptConnection, encryptConnection, type ConnectionPayload, type ConnectionRow } from './vault.js';
+import { decryptConnection, encryptConnection, type ConnectionRow } from './vault.js';
 import { aimharderEmail } from './identity-digest.js';
 
 export async function accountOperation(env: HostedEnvironment, subject: string, operation: object) {
@@ -49,9 +49,6 @@ const signInInput = z.object({ username: z.string().min(1).max(512), password: z
 export type AcceptedSignIn = z.infer<typeof signInInput>;
 /** With the revision of the connection it may replace, read before AimHarder was asked; null when there was none. */
 const signInOperation = signInInput.extend({ revision: z.string().nullable() });
-/** Whether a stored connection already holds these credentials of this account. */
-export const sameCredentials = (stored: ConnectionPayload, accepted: Pick<AcceptedSignIn, 'username' | 'password' | 'identity'>) =>
-  stored.identity === accepted.identity && stored.configuration.password === accepted.password && aimharderEmail(stored.configuration.username) === aimharderEmail(accepted.username);
 function configuration(value: z.infer<typeof settingsInput> & { username: string; password: string }): Configuration {
   return readConfiguration({ AIMHARDER_USERNAME: value.username, AIMHARDER_PASSWORD: value.password,
     AIMHARDER_REQUIRE_BOOKING_CONFIRMATION: value.requireBookingConfirmation === undefined ? undefined : String(value.requireBookingConfirmation),
@@ -121,10 +118,10 @@ export class AccountConnection {
         const { username, password, identity, gyms } = parsed.data;
         // A connection this service can no longer read is replaced, not a reason to lock the person out.
         const stored = row ? await decryptConnection(this.env, row).catch(() => undefined) : undefined;
-        if (stored && sameCredentials(stored, parsed.data)) {
+        if (stored?.identity === identity && stored.configuration.password === password && aimharderEmail(stored.configuration.username) === aimharderEmail(username)) {
           // Nothing to save, so what an AI app has prepared stays.
           this.#client?.client.credentialsAccepted();
-          return Response.json({ status: 'signed-in' });
+          return Response.json({ status: 'signed-in', replaced: false });
         }
         // Something else was saved since: this sign-in is not the latest, so it replaces nothing.
         if ((row?.revision ?? null) !== parsed.data.revision) return Response.json({ status: 'connection-changed' }, { status: 409 });
@@ -139,7 +136,7 @@ export class AccountConnection {
         if (!saved.meta.changes) return Response.json({ status: 'connection-changed' }, { status: 409 });
         this.#actions.discardPreparations();
         this.#client = { revision, envelope, client: hostedClient(config, identity) };
-        return Response.json({ status: 'signed-in' });
+        return Response.json({ status: 'signed-in', replaced: Boolean(row) });
       }
       if (!row) {
         this.#client = undefined;

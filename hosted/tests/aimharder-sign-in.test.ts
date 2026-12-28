@@ -224,9 +224,34 @@ test('a sign-in delayed until after a newer password was saved changes nothing a
   expect(await late.text()).toContain('Something went wrong');
   expect(late.headers.getSetCookie().join()).not.toContain('session_token');
   expect(await sessionOf(cookieOf(newer))).not.toBeNull();
-  // The newer password is the saved one: an AI app works after the account object starts again.
+  // The newer password is the saved one: AimHarder ends the earlier session, and an AI app still works.
   upstream.changePassword(athlete.email, 'synthetic-newer-password');
   expect(await askFrom(app)).toMatchObject({ structuredContent: { selectedGym: { id: 'north' } } });
+});
+
+test('the same form sent twice with a new password signs in twice, and neither answer ends the other session', async () => {
+  const athlete = await participant('sent-twice@example.invalid');
+  upstream.changePassword(athlete.email, 'synthetic-sent-twice');
+  upstream.calls.length = 0;
+  // AimHarder has accepted both before either answer arrives.
+  const sent: { arrive: () => void; answer: ReturnType<typeof signIn> }[] = [];
+  for (const nth of [1, 2]) {
+    let arrive = () => {};
+    upstream.hold = new Promise(resolve => { arrive = resolve; });
+    sent.push({ arrive, answer: signIn({ ...athlete, password: 'synthetic-sent-twice' }) });
+    await expect.poll(() => upstream.calls.filter(call => call === 'GET /api/whoami').length).toBe(nth);
+  }
+  upstream.hold = undefined;
+  const cookies: string[] = [];
+  for (const { arrive, answer } of sent) {
+    arrive();
+    const response = await answer;
+    expect(response.status).toBe(303);
+    cookies.push(cookieOf(response));
+  }
+  for (const cookie of cookies) expect((await sessionOf(cookie))?.user.id).toBe(athlete.userId);
+  // The browser from before the change is out.
+  expect(await sessionOf(athlete.cookie)).toBeNull();
 });
 
 test('a suspension in the middle of a sign-in wins: the invitation is kept, and no failure is forgotten', async () => {

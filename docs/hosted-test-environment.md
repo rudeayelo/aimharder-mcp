@@ -144,8 +144,8 @@ How to deploy the version in which people [sign in with their AimHarder account]
    | `SELECT COUNT(*) FROM portal_participant p JOIN portal_aimharder_identity i ON i.userId=p.userId WHERE p.role='admin' AND p.status='active'` | `activeAdministrators` |
 
    The two numbers differ from each other as soon as there is an ordinary participant. If one does not match its own field, repeat steps 2 to 4.
-5. **Deploy** the new version. Right before, repeat the export of step 2 and compare it with the one the links came from: the same people and the same revisions. If anything differs, repeat steps 2 to 4 and compare again. Deploy with the same settings and secrets plus `IDENTITY_KEY`, in the [secrets file](#standard-pinned-deployment-setup), with the value of step 3. Leave the two Google secrets in place; the new version does not read them.
-   *Check:* the [smoke script](#anonymous-smoke-checks) passes.
+5. **Deploy** the new version. Tell the maintainer before starting: from this export until the check after the deployment, nobody connects, replaces or disconnects AimHarder in the portal. Then repeat the export of step 2 and compare it with the one the links came from: the same people and the same revisions. If anything differs, repeat steps 2 to 4 and compare again. Deploy with the same settings and secrets plus `IDENTITY_KEY`, in the [secrets file](#standard-pinned-deployment-setup), with the value of step 3. Leave the two Google secrets in place; the new version does not read them.
+   *Check:* export once more and compare again. If it differs, repeat steps 2 to 4 at once: somebody changed their connection during the deployment and may not be able to sign in. Then the [smoke script](#anonymous-smoke-checks) passes.
 6. **Verify with real use,** by the maintainer: sign in with AimHarder, see the same account with its Administration, default gym and AI apps, and ask one question from ChatGPT and one from Hermes without authorizing them again. Send one invitation. Look at LogNorth for errors.
 
 Invitations sent before the deploy still work; their email names the earlier ways to accept, and the page asks for the AimHarder account.

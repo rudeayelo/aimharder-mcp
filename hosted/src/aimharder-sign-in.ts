@@ -14,12 +14,11 @@
 import { AimHarderClient } from '../../src/client.js';
 import { AimHarderError } from '../../src/errors.js';
 import { getIP } from 'better-auth/api';
-import { accountOperation, sameCredentials, type AcceptedSignIn } from './account-connection.js';
+import { accountOperation, type AcceptedSignIn } from './account-connection.js';
 import { openInvitation, participant, type Invitation } from './admission.js';
 import type { createAuth, HostedEnvironment } from './auth.js';
 import { emailDigest, identityDigest, keyedDigest, aimharderEmail, usableIdentityKey } from './identity-digest.js';
 import { classifyError } from './telemetry.js';
-import { decryptConnection, type ConnectionRow } from './vault.js';
 
 /**
  * Why nobody was signed in. `refused` says no more than that: AimHarder
@@ -157,13 +156,13 @@ async function resolvePerson(env: HostedEnvironment, identityKey: string, token:
 }
 
 /**
- * The saved connections this sign-in may replace, as they are before AimHarder
- * is asked. An invitation may bring anybody back, with an AimHarder email this
+ * The revisions of the connections this sign-in may replace, as they are before
+ * AimHarder is asked. An invitation may bring anybody back, with an AimHarder email this
  * service has not seen, so with one it reads everybody's.
  */
-async function savedBefore(env: HostedEnvironment, owner: string | null, invited: boolean): Promise<Map<string, ConnectionRow>> {
-  const rows = await env.AUTH_DB.prepare('SELECT userId,revision,envelope FROM portal_aimharder_connection WHERE ? OR userId=?').bind(invited ? 1 : 0, owner).all<ConnectionRow>();
-  return new Map(rows.results.map(row => [row.userId, row]));
+async function savedBefore(env: HostedEnvironment, owner: string | null, invited: boolean): Promise<Map<string, string>> {
+  const rows = await env.AUTH_DB.prepare('SELECT userId,revision FROM portal_aimharder_connection WHERE ? OR userId=?').bind(invited ? 1 : 0, owner).all<{ userId: string; revision: string }>();
+  return new Map(rows.results.map(row => [row.userId, row.revision]));
 }
 
 async function enter(request: Request, env: HostedEnvironment, identityKey: string, auth: ReturnType<typeof createAuth>, credentials: Credentials): Promise<SignInResult> {
@@ -176,13 +175,11 @@ async function enter(request: Request, env: HostedEnvironment, identityKey: stri
   if ('failure' in accepted) return accepted;
   const person = await resolvePerson(env, identityKey, credentials.invitation, accepted);
   if ('failure' in person) return person;
-  const connection = saved.get(person.userId);
-  const stored = connection && await decryptConnection(env, connection).catch(() => null);
-  // Other credentials end the person's sessions, before they are saved: stopping here ends too many and never too few.
-  if (connection && !(stored && sameCredentials(stored, accepted))) await (await auth.$context).internalAdapter.deleteUserSessions(person.userId);
   // Saved only over that connection: AimHarder may have accepted a newer password while this request waited.
-  const answer = await accountOperation(env, person.userId, { kind: 'sign-in', input: { ...accepted, revision: connection?.revision ?? null } });
+  const answer = await accountOperation(env, person.userId, { kind: 'sign-in', input: { ...accepted, revision: saved.get(person.userId) ?? null } });
   if (!answer.ok) return { failure: 'not-completed' };
+  // Other credentials end the sessions from before. Stopping in between leaves the person's own older ones open.
+  if ((await answer.json() as { replaced: boolean }).replaced) await (await auth.$context).internalAdapter.deleteUserSessions(person.userId);
   const session = await auth.openSession(request, person.userId);
   return session.ok ? { session, noGym: !accepted.gyms.length } : { failure: 'not-completed' };
 }
