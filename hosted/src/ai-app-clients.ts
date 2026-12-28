@@ -14,8 +14,29 @@ export type AiApp = 'chatgpt' | 'hermes';
 export const clientScopes = ['openid', 'profile', 'offline_access', 'mcp:access'] as const;
 /** The loopback port the Hermes guide's config.yaml pins (docs/hosted-mcp-authorization.md). */
 const hermesPort = 8765;
+/**
+ * The web apps a consent page names (docs/adr/2026-12-28-ai-apps-register-themselves.md):
+ * a self-registered client is shown as one of these only when the callback of
+ * that request is exactly this one, whatever name it registered. A code sent
+ * there reaches only whoever controls the address.
+ */
+export type KnownWebApp = 'chatgpt' | 'claude' | 'muse';
+export const knownWebApps: Record<KnownWebApp, { name: string; callback: string }> = {
+  chatgpt: { name: 'ChatGPT', callback: 'https://chatgpt.com/connector_platform_oauth_redirect' },
+  // Claude's published callback for custom connectors; not yet observed against this service.
+  claude: { name: 'Claude', callback: 'https://claude.ai/api/mcp/auth_callback' },
+  // Muse (Meta): from a third-party report (mcptower.com), not observed by us.
+  muse: { name: 'Muse', callback: 'https://agent.meta.ai/api/hatch/oauth/callback' },
+};
+/**
+ * Every client an app registers itself gets an ID with this prefix, and no other
+ * client can: operator registrations have fixed IDs (`aiAppClients`) or the 32
+ * letters Better Auth generated, and the endpoints that would create one are
+ * closed. The scheduled maintenance deletes only clients with it.
+ */
+export const selfRegisteredPrefix = 'app.';
 export const aiAppClients: Record<AiApp, { clientId: string; name: string; callback: string; applicationType: 'web' | 'native' }> = {
   // ChatGPT's stable callback: it uses it because this authorization server identifies itself (RFC 9207).
-  chatgpt: { clientId: 'aimdeeper-chatgpt', name: 'ChatGPT', callback: 'https://chatgpt.com/connector_platform_oauth_redirect', applicationType: 'web' },
+  chatgpt: { clientId: 'aimdeeper-chatgpt', name: 'ChatGPT', callback: knownWebApps.chatgpt.callback, applicationType: 'web' },
   hermes: { clientId: 'aimdeeper-hermes', name: 'Hermes', callback: `http://127.0.0.1:${hermesPort}/callback`, applicationType: 'native' },
 };

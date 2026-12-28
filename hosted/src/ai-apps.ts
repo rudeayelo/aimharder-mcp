@@ -1,19 +1,20 @@
 /**
- * The AI apps the pilot offers (ChatGPT and Hermes; others wait for #151):
- * which app a registered callback belongs to, choosing an app (D5) and each
- * app's guide (D6).
+ * AI apps: how a client is named for the callback of a request (consent,
+ * Settings, the celebration), the generic guide «Connect an app» with its
+ * step-by-step list (D5), and the ChatGPT and Hermes guides (D6).
  *
- * The chooser and the guides are content that a page places. In Settings
- * they sit under the AI apps tab and the shell shows their title; in
+ * The generic guide and the app guides are content that a page places. In
+ * Settings they sit under the AI apps tab and the shell shows their title; in
  * first setup (#112) the page passes `setup`, and the content carries its own
  * title, under the step indicator when there is a count.
  */
 import type { Step } from './setup-step.js';
-import { aiAppClients, clientScopes, type AiApp } from './ai-app-clients.js';
+import { aiAppClients, clientScopes, knownWebApps, selfRegisteredPrefix, type AiApp, type KnownWebApp } from './ai-app-clients.js';
 import { brand } from './brand.js';
 import { aiApps } from './messages/ai-apps.js';
 import { escape } from './ui/html.js';
-import { button, copyBlock, guideStep, link, listRow, mark, pageHead, pageTitle, stepIndicator } from './ui/components.js';
+import { button, copyBlock, guideStep, iconMark, link, listRow, mark, pageHead, pageTitle, settingsGroup, stepIndicator } from './ui/components.js';
+import type { MarkName } from './ui/icons.js';
 import type { Locale } from './ui/i18n.js';
 
 export const aiAppList: readonly AiApp[] = ['chatgpt', 'hermes'];
@@ -23,7 +24,7 @@ const scopes = clientScopes.join(' ');
 const chatgptPlugins = 'https://chatgpt.com/plugins';
 
 /**
- * The app a registered callback belongs to, by the shapes operator
+ * The app an operator-registered callback belongs to, by the shapes operator
  * registrations have used: ChatGPT's connector callbacks (the stable one
  * `scripts/prepare-mcp-client.ts` registers today, and the per-connector one
  * of earlier registrations), or a Hermes loopback `/callback` with its port.
@@ -38,15 +39,73 @@ export function appOfCallback(uri: string): AiApp | null {
   return null;
 }
 
+/**
+ * How a client is named for the callback of one request: the callback decides,
+ * never the name (docs/adr/2026-12-28-ai-apps-register-themselves.md).
+ * `app`: an operator-registered client as it always was, or a self-registered
+ * one returning to a known web app's exact callback, named by us. `device`: a
+ * loopback address or a private scheme, named by the app. `unknown`: any other
+ * HTTPS address, named by its host as the browser sends it (punycode, with its
+ * port). Null: the portal never shows or follows this callback.
+ */
+export type Presentation =
+  | { kind: 'app'; name: string; mark: MarkName | null }
+  | { kind: 'device'; name: string | null }
+  | { kind: 'unknown'; host: string; name: string | null };
+
+/** Muse has no mark here: the right to show it is not settled. */
+const knownMarks: Record<KnownWebApp, MarkName | null> = { chatgpt: 'chatgpt', claude: 'claude', muse: null };
+const loopbackHosts = new Set(['127.0.0.1', '[::1]', 'localhost']);
+
+export function presentation(client: { clientId: string; name: string | null }, callback: string): Presentation | null {
+  const name = client.name?.trim() || null;
+  if (!client.clientId.startsWith(selfRegisteredPrefix)) {
+    const app = appOfCallback(callback);
+    return app ? { kind: 'app', name: name ?? aiAppNames[app], mark: app } : null;
+  }
+  const known = (Object.keys(knownWebApps) as KnownWebApp[]).find(app => knownWebApps[app].callback === callback);
+  if (known) return { kind: 'app', name: knownWebApps[known].name, mark: knownMarks[known] };
+  let url: URL;
+  try { url = new URL(callback); } catch { return null; }
+  if (url.protocol === 'https:') return { kind: 'unknown', host: url.host, name };
+  if (url.protocol === 'http:' && !loopbackHosts.has(url.hostname)) return null;
+  return { kind: 'device', name };
+}
+
+/** A host that wraps only after its dots on a narrow screen, never hidden or cut short (a zero-width space after each). */
+export const breakableHost = (host: string) => host.replaceAll('.', '.\u200b');
+
+/** The app's name as a list, a question or the celebration shows it. */
+export function presentedName(locale: Locale, shown: Presentation): string {
+  const t = aiApps(locale);
+  return shown.kind === 'app' ? shown.name : shown.kind === 'device' ? shown.name ? t.quoted(shown.name) : t.unnamedApp : breakableHost(shown.host);
+}
+
+/** The mark beside the name: the app's own, a device or a globe. */
+export function presentedMark(shown: Presentation, options: { large?: boolean } = {}): string {
+  if (shown.kind === 'app') return shown.mark ? mark(shown.mark, options) : '';
+  return iconMark(shown.kind === 'device' ? 'monitor' : 'globe', options);
+}
+
 /** First setup, with its place in the count when there is one. */
 type Setup = { step?: Step };
 const indicator = (setup: Setup, locale: Locale) => setup.step ? stepIndicator(setup.step.current, setup.step.total, locale) : '';
 
-/** D5: the apps to choose from. `guideHref` is where each app's guide opens. */
-export function chooseAppContent(locale: Locale, options: { setup?: Setup | undefined; guideHref: (app: AiApp) => string }): string {
+/**
+ * D5: «Connect an app», for any app that registers itself: the address, add
+ * it, sign in. Below, the apps with a guide of their own; `guideHref` is where
+ * each opens.
+ */
+export function connectContent(locale: Locale, options: { setup?: Setup | undefined; serverUrl: string; guideHref: (app: AiApp) => string }): string {
   const t = aiApps(locale);
+  const strong: Strong = text => `<strong>${escape(text)}</strong>`;
+  const steps = [
+    guideStep(1, t.copyAddressTitle, copyBlock({ label: t.serverUrl, value: options.serverUrl, locale })),
+    guideStep(2, t.addItTitle, `<p>${t.addItBody(strong)}</p>`),
+    guideStep(3, t.signInAllowTitle, `<p>${escape(t.signInAllowBody)}</p>`),
+  ].join('');
   const rows = aiAppList.map(app => listRow({ title: aiAppNames[app], href: options.guideHref(app), leadingHtml: mark(app) })).join('');
-  return `${options.setup ? `${indicator(options.setup, locale)}${pageTitle(t.chooseApp)}` : ''}<div class="group-body">${rows}</div>`;
+  return `${options.setup ? `${indicator(options.setup, locale)}${pageTitle(t.connectApp)}` : ''}<div class="guide">${steps}</div>${settingsGroup({ title: t.stepByStep, content: rows })}`;
 }
 
 export type GuideOptions = {
@@ -54,7 +113,7 @@ export type GuideOptions = {
   setup?: Setup | undefined;
   /** This deployment's MCP endpoint. */
   serverUrl: string;
-  /** Where «Use a different app» leads: the chooser. */
+  /** Where «Use a different app» leads: the generic guide. */
   chooseHref: string;
 };
 

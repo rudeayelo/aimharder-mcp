@@ -1,9 +1,10 @@
 import { messages } from '../ui/i18n.js';
 
 /**
- * AI apps: the list and its revoke confirmation (E13, F1), choosing an app
- * (D5), the ChatGPT and Hermes guides (D6), consent (D10) and the two ways an
- * authorization request ends without it (D11, D12). Functions that take
+ * AI apps: the list and its revoke confirmation (E13, F1), the generic guide
+ * «Connect an app» with its step-by-step list (D5), the ChatGPT and Hermes
+ * guides (D6), consent in its cases (D10) and the two ways an authorization
+ * request ends without it (D11, D12). Functions that take
  * `strong` wrap the name of something the reader sees in the app.
  */
 type Strong = (text: string) => string;
@@ -21,7 +22,12 @@ export const aiApps = messages({
     revokeBody: (app: string) => `${app} can no longer use your account. Your other AI apps stay. You can connect it again at any time.`,
     cancel: 'Cancel',
 
-    chooseApp: 'Choose your AI app',
+    copyAddressTitle: 'Copy this address',
+    addItTitle: 'Add it in your AI app',
+    addItBody: (strong: Strong) => `Look for it as ${strong('MCP server')} or ${strong('custom connector')}. If it asks about authentication, choose ${strong('OAuth')}.`,
+    signInAllowTitle: 'Sign in and allow access',
+    signInAllowBody: 'The app opens this portal. You don’t need keys or a client ID.',
+    stepByStep: 'Step by step',
     guideTitle: (app: string) => `Connect ${app}`,
     differentApp: 'Use a different app',
 
@@ -48,13 +54,23 @@ export const aiApps = messages({
 
     allowQuestion: (app: string) => `Allow ${app}?`,
     appCan: (app: string) => `${app} can`,
+    itCan: 'It can',
+    /** An app's own name, which we cannot check. */
+    quoted: (name: string) => `“${name}”`,
+    deviceApp: 'an app on this device',
+    unnamedApp: 'App on this device',
+    deviceTitle: 'This app is on this device',
+    deviceBody: 'The app sets its own name and we can’t check it. Allow access only if you’re connecting it yourself right now.',
+    unknownTitle: 'We don’t know this app',
+    /** `host` is markup: the domain, with its break opportunities. */
+    unknownBody: (name: string | null, host: string) => `${name ? `It calls itself “${name}”, but your data will go to ${host}.` : `Your data will go to ${host}.`} Allow access only if you recognize that address and you’re connecting it yourself right now.`,
     seeData: 'See your classes, bookings, workouts, activity and RMs',
     actForYou: 'Book, cancel and post for you, following your confirmation settings',
     neverSeesPassword: 'It never sees your AimHarder password.',
     allow: 'Allow',
     deny: 'Deny',
-    cantConnectTitle: 'This app can’t connect yet',
-    cantConnectBody: 'It isn’t set up for this service. Ask support to set it up, then start again from your AI app.',
+    cantConnectTitle: 'This app can’t connect',
+    cantConnectBody: 'This service doesn’t know this app, or the address it asked to return to. Start again from your AI app.',
     writeTo: 'Write to',
     expiredTitle: 'This request has expired',
     expiredBody: 'Go back to your AI app and connect again.',
@@ -71,7 +87,12 @@ export const aiApps = messages({
     revokeBody: (app: string) => `${app} ya no podrá usar tu cuenta. Tus otras apps de IA se mantienen. Puedes volver a conectarlo cuando quieras.`,
     cancel: 'Cancelar',
 
-    chooseApp: 'Elige tu app de IA',
+    copyAddressTitle: 'Copia esta dirección',
+    addItTitle: 'Añádela en tu app de IA',
+    addItBody: (strong: Strong) => `Búscalo como ${strong('servidor MCP')} o ${strong('conector personalizado')}. Si pregunta por la autenticación, elige ${strong('OAuth')}.`,
+    signInAllowTitle: 'Inicia sesión y permite el acceso',
+    signInAllowBody: 'La app abre este portal. No hacen falta claves ni ID de cliente.',
+    stepByStep: 'Paso a paso',
     guideTitle: (app: string) => `Conectar ${app}`,
     differentApp: 'Usar otra app',
 
@@ -98,13 +119,21 @@ export const aiApps = messages({
 
     allowQuestion: (app: string) => `¿Permitir el acceso a ${app}?`,
     appCan: (app: string) => `${app} podrá`,
+    itCan: 'Podrá',
+    quoted: (name: string) => `«${name}»`,
+    deviceApp: 'una app de este dispositivo',
+    unnamedApp: 'App de este dispositivo',
+    deviceTitle: 'Es una app de este dispositivo',
+    deviceBody: 'El nombre lo pone la app y no podemos comprobarlo. Permite el acceso solo si la estás conectando tú ahora.',
+    unknownTitle: 'No conocemos esta app',
+    unknownBody: (name: string | null, host: string) => `${name ? `Dice llamarse «${name}», pero tus datos irán a ${host}.` : `Tus datos irán a ${host}.`} Permite el acceso solo si reconoces esa dirección y la estás conectando tú ahora.`,
     seeData: 'Ver tus clases, reservas, entrenamientos, actividad y RM',
     actForYou: 'Reservar, cancelar y publicar por ti, según tus confirmaciones',
     neverSeesPassword: 'Nunca ve tu contraseña de AimHarder.',
     allow: 'Permitir',
     deny: 'Denegar',
-    cantConnectTitle: 'Esta app aún no puede conectarse',
-    cantConnectBody: 'No está configurada para este servicio. Pide a soporte que la configure y vuelve a empezar desde tu app de IA.',
+    cantConnectTitle: 'Esta app no puede conectarse',
+    cantConnectBody: 'Este servicio no conoce esta app, o la dirección a la que pidió volver. Vuelve a empezar desde tu app de IA.',
     writeTo: 'Escribe a',
     expiredTitle: 'Esta solicitud ha caducado',
     expiredBody: 'Vuelve a tu app de IA y conéctala de nuevo.',

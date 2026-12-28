@@ -8,7 +8,8 @@ export class ClientAccessInactive extends AimHarderError {
   constructor() { super('ACCESS_RESTRICTED'); }
 }
 export const grantClaim = 'https://aimdeeper.com/mcp-grant';
-interface Grant { id: string; userId: string; clientId: string; revocationGeneration: number; }
+/** `callback`: where its authorization returned, which names the app in Settings (null for grants from before it was kept). */
+interface Grant { id: string; userId: string; clientId: string; revocationGeneration: number; callback: string | null; }
 function invalidGrant(): never {
   throw new APIError('BAD_REQUEST', { error: 'invalid_grant', error_description: 'Authorization is unavailable. Authorize this client again.' });
 }
@@ -19,15 +20,16 @@ export async function readIssuingGrant(env: HostedEnvironment, body: Record<stri
     const id = await digest(body.code);
     const verification = await env.AUTH_DB.prepare('SELECT value FROM verification WHERE identifier=?').bind(id).first<{ value: string }>();
     if (!verification) invalidGrant();
-    let value: { type?: string; userId?: string; query?: { client_id?: string }; portalMcpGeneration?: number };
+    let value: { type?: string; userId?: string; query?: { client_id?: string; redirect_uri?: string }; portalMcpGeneration?: number };
     try { value = JSON.parse(verification.value); } catch { invalidGrant(); }
     if (value.type !== 'authorization_code' || !value.userId || !value.query?.client_id ||
       !Number.isSafeInteger(value.portalMcpGeneration) || value.portalMcpGeneration! < 0) invalidGrant();
     if (!await participant(env, value.userId)) invalidGrant();
-    return { id, userId: value.userId, clientId: value.query.client_id, revocationGeneration: value.portalMcpGeneration! };
+    return { id, userId: value.userId, clientId: value.query.client_id, revocationGeneration: value.portalMcpGeneration!,
+      callback: typeof value.query.redirect_uri === 'string' ? value.query.redirect_uri : null };
   }
   if (body.grant_type === 'refresh_token' && typeof body.refresh_token === 'string') {
-    const row = await env.AUTH_DB.prepare('SELECT g.id,g.userId,g.clientId,g.revocationGeneration FROM oauthRefreshToken r JOIN portal_mcp_grant g ON g.id=r.authorizationCodeId WHERE r.token=? AND g.revokedAt IS NULL')
+    const row = await env.AUTH_DB.prepare('SELECT g.id,g.userId,g.clientId,g.revocationGeneration,g.callback FROM oauthRefreshToken r JOIN portal_mcp_grant g ON g.id=r.authorizationCodeId WHERE r.token=? AND g.revokedAt IS NULL')
       .bind(await digest(body.refresh_token)).first<Grant>();
     if (row && await participant(env, row.userId)) return row;
   }
@@ -36,9 +38,9 @@ export async function readIssuingGrant(env: HostedEnvironment, body: Record<stri
 export async function issueGrantClaim(env: HostedEnvironment, grant: Grant | undefined, userId: string | undefined) {
   if (!grant || grant.userId !== userId || !await participant(env, grant.userId)) invalidGrant();
   // Never reset an existing tombstone. A refresh retains the original grant ID.
-  await env.AUTH_DB.prepare(`INSERT OR IGNORE INTO portal_mcp_grant (id,userId,clientId,revocationGeneration)
-    SELECT ?,?,?,? WHERE COALESCE((SELECT generation FROM portal_mcp_revocation WHERE userId=? AND clientId=?),0)=?`)
-    .bind(grant.id, grant.userId, grant.clientId, grant.revocationGeneration, grant.userId, grant.clientId, grant.revocationGeneration).run();
+  await env.AUTH_DB.prepare(`INSERT OR IGNORE INTO portal_mcp_grant (id,userId,clientId,revocationGeneration,callback)
+    SELECT ?,?,?,?,? WHERE COALESCE((SELECT generation FROM portal_mcp_revocation WHERE userId=? AND clientId=?),0)=?`)
+    .bind(grant.id, grant.userId, grant.clientId, grant.revocationGeneration, grant.callback, grant.userId, grant.clientId, grant.revocationGeneration).run();
   if (!await currentGrant(env, grant.id, grant.userId, grant.clientId)) invalidGrant();
   return { [grantClaim]: grant.id };
 }

@@ -77,9 +77,16 @@ test('a participant chooses an app, follows its guide, allows two apps and revok
   expect(empty).toContain('No AI apps yet.');
   expect(empty).toContain('href="/connect-clients"');
   expect(empty).toContain('Connect an app');
-  const choose = await (await get('/connect-clients')).text();
-  expect(choose).toContain('Choose your AI app');
+  // «Connect an app»: the address any app needs, and the apps with a guide of their own.
+  const choose = decode(await (await get('/connect-clients')).text());
+  expect(choose).toContain('<h1 class="page-title">Connect an app</h1>');
+  expect(choose).toContain(`<code>${origin}/mcp</code>`);
+  expect(choose).toContain('The app opens this portal. You don’t need keys or a client ID.');
   for (const app of ['chatgpt', 'hermes']) expect(choose).toContain(`href="/connect-clients/${app}"`);
+  expect(choose).not.toContain('Claude');
+  const chooseSpanish = decode(await (await get('/connect-clients', `${cookie}; portal_lang=es`)).text());
+  for (const text of ['Copia esta dirección', 'Búscalo como <strong>servidor MCP</strong> o <strong>conector personalizado</strong>. Si pregunta por la autenticación, elige <strong>OAuth</strong>.', 'Paso a paso'])
+    expect(chooseSpanish).toContain(text);
   // The guides carry the app's shared client ID, ready to copy; nobody asks support for one.
   const chatgptGuide = decode(await (await get('/connect-clients/chatgpt')).text());
   const copied = (html: string) => [...html.matchAll(/<p class="field-label">([^<]*)<\/p><div class="copy-block-box"><code>([^<]*)<\/code>/g)].map(([, label, value]) => [label, value]);
@@ -161,7 +168,8 @@ test('an app that is not set up, an expired request, Deny and a callback no long
   const who = await portal.signIn(benEmail);
   const app = new App(hermes.id, hermes.callback);
   await startAuthorization(app, who);
-  for (const [clientId, redirectUri] of [['synthetic-unknown-client', hermes.callback], [hermes.id, 'http://127.0.0.1:9988/callback']] as const) {
+  // Another loopback port is the same callback (RFC 8252); another path is not.
+  for (const [clientId, redirectUri] of [['synthetic-unknown-client', hermes.callback], [hermes.id, 'http://127.0.0.1:9988/other-callback']] as const) {
     const request = new URL(app.authorizationUrl!);
     request.searchParams.set('client_id', clientId);
     request.searchParams.set('redirect_uri', redirectUri);
@@ -173,7 +181,7 @@ test('an app that is not set up, an expired request, Deny and a callback no long
   const unavailable = await fetch(origin + '/consent/unavailable');
   expect(unavailable.status).toBe(200);
   const unavailableHtml = decode(await unavailable.text());
-  expect(unavailableHtml).toContain('This app can’t connect yet');
+  expect(unavailableHtml).toContain('This app can’t connect');
   expect(unavailableHtml).toContain(`<a href="mailto:${brand.supportEmail}">${brand.supportEmail}</a>`);
 
   // A consent address that names a callback this client has not registered is never shown.
@@ -217,7 +225,7 @@ test('an app that is not set up, an expired request, Deny and a callback no long
   // The callback stops being registered between the page and the decision: the portal does not follow it.
   const database = await portal.worker.getD1Database('AUTH_DB');
   const pending = await consentPage(portal, await startAuthorization(app, who), who);
-  await database.prepare('UPDATE oauthClient SET redirectUris=? WHERE clientId=?').bind(JSON.stringify(['http://127.0.0.1:8766/callback']), hermes.id).run();
+  await database.prepare('UPDATE oauthClient SET redirectUris=? WHERE clientId=?').bind(JSON.stringify(['http://127.0.0.1:8765/other-callback']), hermes.id).run();
   try {
     const unfollowed = await pressInConsent(portal, pending, 'Deny', who);
     expect([unfollowed.status, unfollowed.headers.get('location')]).toEqual([303, '/consent/unavailable']);

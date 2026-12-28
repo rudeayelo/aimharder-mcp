@@ -7,7 +7,7 @@
  */
 
 /** What a digest stands for; the same value gives unrelated digests in two kinds. */
-export type DigestKind = 'identity' | 'email' | 'attempt-email' | 'attempt-address';
+export type DigestKind = 'identity' | 'email' | 'attempt-email' | 'attempt-address' | 'registration-address';
 
 const encode = (value: string) => new TextEncoder().encode(value);
 

@@ -77,7 +77,7 @@ test('each kind of page has its complete CSP, and pages where a password is type
     // First setup, the Settings index and the celebration need a state of their own: tests/first-setup.test.ts.
     // The revoke confirmation needs an authorized app: tests/ai-apps.test.ts.
     ['/connections', true, false],
-    ['/connect-clients', true, false],
+    ['/connect-clients', true, 'copy'],
     ['/connect-clients/chatgpt', true, 'copy'],
     ['/connect-clients/hermes', true, 'copy'],
     // The prompts an authorization ends on, reachable without signing in. Consent itself

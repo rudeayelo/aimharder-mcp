@@ -2,6 +2,8 @@
 
 Status: accepted on 2026-12-25 by the maintainer for [#185](https://github.com/rudeayelo/aimharder-mcp/issues/185), amended on 2026-12-27 by the project manager ([the IDs change once](#amendment-the-ids-change-once-with-the-aimdeeper-host-switch-2026-12-27)), under [#103](https://github.com/rudeayelo/aimharder-mcp/issues/103). It replaces the separate registration per installation in the [hosted MCP client authorization decision](2026-10-18-hosted-mcp-client-authorization.md) and settles how the [self-service onboarding decision](2026-10-28-self-service-invited-onboarding.md) supplies the client configuration.
 
+Partly replaced on 2026-12-28 by [AI apps register themselves](2026-12-28-ai-apps-register-themselves.md) (#151), from its deployment on: the closed registration policy below (no open DCR) and the single exact Hermes port no longer hold. The two shared clients, their IDs, their callbacks and their consent page stay. See the [amendment](#amendment-ai-apps-register-themselves-2026-12-28).
+
 ## Context
 
 The ChatGPT and Hermes guides ([#109](https://github.com/rudeayelo/aimharder-mcp/issues/109), [#110](https://github.com/rudeayelo/aimharder-mcp/issues/110)) started with «Ask support for your client ID». The operator registered a client by hand for each installation, and the person waited. Self-service onboarding requires that nobody depends on an administrator to connect after the invitation. The registration policy (no open DCR, no CIMD, no metadata fetching, exact callbacks, PKCE, explicit consent) must stay.
@@ -31,3 +33,12 @@ Decided by the project manager while delivering the [product name AimDeeper](202
 - This is a one-time exception to the rule that a rebrand does not rename them. The rule exists because a new ID disconnects everyone who uses the app. Here the host switch already does that: the issuer, the MCP resource and the grant claim change, so every earlier connection has to be authorized again whatever its client ID is. Only the maintainer uses the service (corrected later that day: another person has an active account and also has to reconnect once), and participants would otherwise see the previous product's name in the guides.
 - From now on the rule stands: a later rebrand does not rename the IDs.
 - The operator registered both clients again with `client:prepare` during the switch. The new rows have their own keys, so the earlier registrations are not overwritten; they stay in the database and no longer give access on the new host.
+
+## Amendment: AI apps register themselves (2026-12-28)
+
+The [decision of 2026-12-28](2026-12-28-ai-apps-register-themselves.md) opens Dynamic Client Registration for public PKCE clients. What changes here, once it is deployed:
+
+- «The registration policy (no open DCR, …) must stay» in the context above is replaced: any app registers itself as a public PKCE client with the limits of that decision. CIMD and metadata fetching stay out.
+- A loopback callback matches with another port (RFC 8252, section 7.3), so the Hermes shared client also accepts a `redirect_port` other than 8765. Every other callback is still compared whole.
+- `aimdeeper-chatgpt` and `aimdeeper-hermes` stay, with their callbacks and their consent page, and the scheduled maintenance never deletes them. The guides keep their client IDs until each app is tested without one.
+- The accepted limit «two installations appear as one app» holds for the shared clients only: an app that registers itself is an app of its own in Settings for each registration.

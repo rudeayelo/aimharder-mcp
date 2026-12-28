@@ -17,5 +17,8 @@ export default { fetch(request: Request, env: HostedEnvironment, ctx?: Execution
   if (identityKey === 'missing') { env = { ...env }; delete env.IDENTITY_KEY; }
   else if (identityKey) env = { ...env, IDENTITY_KEY: identityKey };
   if (new URL(request.url).pathname === '/__fixture') return setup.fetch(request, env);
+  // The scheduled maintenance, run now (its outcome as the status).
+  if (new URL(request.url).pathname === '/__fixture/scheduled') return production.scheduled({ cron: '*/5 * * * *', scheduledTime: Date.now(), noRetry() {} } as ScheduledController, env, ctx ?? { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext)
+    .then(() => new Response(null, { status: 204 }), () => new Response(null, { status: 503 }));
   return production.fetch(request, request.headers.has('x-fixture-hold-admission') ? { ...env, AUTH_DB: holdBeforeBatch(env.AUTH_DB) } : env, ctx);
 } };

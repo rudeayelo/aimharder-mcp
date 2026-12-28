@@ -72,7 +72,18 @@ export class SyntheticAimHarder {
 export type Portal = { worker: Miniflare; assetsDirectory: string; /** What the Worker wrote to its log. */ logs: string[]; /** The origin the Worker serves (its BASE_URL). */ origin: string; /** Links a provisioned participant to a synthetic AimHarder account. */ link(userId: string, email: string): Promise<void>; /** Signs in with a synthetic account's current password and answers the cookie. */ signIn(email: string): Promise<string>; dispose(): Promise<void> };
 
 /** Starts the Worker (with its Static Assets) and provisions the synthetic participants. */
-export async function startPortal(upstream: SyntheticAimHarder, name: string, base = origin, bindings: Record<string, string> = {}): Promise<Portal> {
+/** The Worker's migrations in order, from `from` (a filename prefix) on when given. */
+export async function migrationFiles(from?: string): Promise<string[]> {
+  const files = (await readdir('migrations')).filter(file => /^\d+.*\.sql$/.test(file)).sort();
+  return from === undefined ? files : files.filter(file => file >= from);
+}
+export async function applyMigrations(worker: Miniflare, files: string[]) {
+  const database = await worker.getD1Database('AUTH_DB');
+  for (const file of files) await database.exec((await readFile(`migrations/${file}`, 'utf8')).replaceAll('\n', ' '));
+}
+
+/** `until`: apply only the migrations before this filename prefix, as a database that a deployment has not yet migrated. */
+export async function startPortal(upstream: SyntheticAimHarder, name: string, base = origin, bindings: Record<string, string> = {}, options: { until?: string } = {}): Promise<Portal> {
   const { assetsDirectory } = await buildWorker('tests/account-connection-fixture-worker.ts', `dist/${name}.js`);
   const logs: string[] = [];
   const worker = new Miniflare(convertV4MiniflareOptions({
@@ -85,9 +96,7 @@ export async function startPortal(upstream: SyntheticAimHarder, name: string, ba
   }));
   await worker.ready;
   await initializeTestRecovery(worker);
-  const database = await worker.getD1Database('AUTH_DB');
-  for (const file of (await readdir('migrations')).filter(file => /^\d+.*\.sql$/.test(file)).sort())
-    await database.exec((await readFile(`migrations/${file}`, 'utf8')).replaceAll('\n', ' '));
+  await applyMigrations(worker, (await migrationFiles()).filter(file => options.until === undefined || file < options.until!));
   if ((await worker.dispatchFetch(`${base}/__fixture`)).status !== 200) throw new Error('Fixture not provisioned');
   return {
     worker, assetsDirectory, logs, origin: base,

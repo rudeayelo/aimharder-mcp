@@ -1,6 +1,6 @@
 /**
  * First setup and the Settings index (#112): the default gym with several
- * gyms, choosing the AI app and its guide, the Settings index with its notice,
+ * gyms, «Connect an app» and the app guides, the Settings index with its notice,
  * the sign-in form in its place while AimHarder rejects the saved password,
  * and the celebration over it after the first authorized app.
  *
@@ -16,7 +16,7 @@ import { createAuth } from './auth.js';
 import { participant } from './admission.js';
 import { accountOperation } from './account-connection.js';
 import { setupStep, stepPath, type Step } from './setup-step.js';
-import { aiAppList, aiAppNames, chooseAppContent, guideContent } from './ai-apps.js';
+import { aiAppList, aiAppNames, connectContent, guideContent } from './ai-apps.js';
 import type { AiApp } from './ai-app-clients.js';
 import { gymPage, needsAttention } from './account.js';
 import { savedPasswordRejectedPage } from './portal.js';
@@ -63,7 +63,7 @@ async function settingsIndex(request: Request, env: HostedEnvironment, actor: { 
   // AimHarder accepts the saved password: otherwise the notice says what is wrong instead of
   // promising answers about the gym.
   const earned = celebration(request);
-  const app = !signInRejected && earned.clientId ? await authorizedAppName(env, actor.userId, earned.clientId) : null;
+  const app = !signInRejected && earned.clientId ? await authorizedAppName(env, actor.userId, earned.clientId, locale) : null;
   const response = page(request, {
     title: app ? s.appConnected(app) : c.settings, heading: false, layout: 'settings',
     // On wide screens Settings is the Account tab; the index opens it before drawing.
@@ -109,7 +109,7 @@ export async function handleFirstSetup(request: Request, env: HostedEnvironment,
     body: guideContent(locale, app, { setup, serverUrl: new URL('/mcp', env.BASE_URL).href, chooseHref: '/setup/app' }),
   });
   return page(request, {
-    title: aiApps(locale).chooseApp, heading: false,
-    body: chooseAppContent(locale, { setup, guideHref: guidePath }),
+    title: aiApps(locale).connectApp, heading: false, layout: 'guide', scripts: ['copy.js'],
+    body: connectContent(locale, { setup, serverUrl: new URL('/mcp', env.BASE_URL).href, guideHref: guidePath }),
   });
 }
