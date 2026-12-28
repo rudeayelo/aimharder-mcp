@@ -75,7 +75,10 @@ type State = { name: string; prepare?: () => Promise<void>; path: string | (() =
 const frames: State[] = [
   { name: 'i1-invitation-default', path: () => invitation() },
   { name: 'i2-invitation-refused', path: () => invitation(), act: page => submit(page) },
-  { name: 'i3-invitation-no-usable-gym', prepare: () => clean([]), path: () => invitation(), act: page => submit(page, password) },
+  { name: 'i3-invitation-no-usable-gym', prepare: async () => { await clean([]); await (await database()).exec('DELETE FROM portal_aimharder_identity;'); }, path: () => invitation(), act: async page => {
+    await submit(page, password);
+    expect(await page.locator('.message--error').innerText()).toMatch(/No gym we can use|No hay ningún gimnasio/);
+  } },
   { name: 's1-sign-in-default', path: '/sign-in' },
   { name: 's2a-sign-in-refused', path: '/sign-in', act: page => submit(page) },
   { name: 's2b-sign-in-too-many-attempts', prepare: async () => { await clean(); for (let n = 0; n < 5; n++) await postSignIn(portal.worker, origin, { email, password: 'synthetic-wrong-password' }); }, path: '/sign-in', act: page => submit(page) },
@@ -91,6 +94,7 @@ const frames: State[] = [
     await Promise.all([page.waitForEvent('load'), page.locator('main form button').click()]);
   } },
   { name: 't1-settings-default', prepare: () => settled(), path: '/', phone: true },
+  { name: 't1-settings-ai-apps-tab', prepare: () => settled(), path: '/connections' },
   { name: 't2-settings-administrator', prepare: async () => { await settled(); await (await database()).exec("UPDATE portal_participant SET role='admin' WHERE userId='portal-fixture';"); }, path: '/', phone: true },
   { name: 't3-settings-aimharder-needs-attention', prepare: rejected, path: '/?later=1', phone: true },
   { name: 'u1-account-several-gyms', prepare: () => settled(), path: '/account' },
@@ -112,7 +116,7 @@ const others: State[] = [
 type Variant = { locale?: 'en' | 'es'; theme?: 'light' | 'dark'; width?: number; textScale?: number };
 async function visit(variant: Variant = {}): Promise<{ page: Page; context: BrowserContext }> {
   const width = variant.width ?? 1280;
-  const context = await browser.newContext({ viewport: { width, height: 800 } });
+  const context = await browser.newContext({ viewport: { width, height: 800 }, ...(shots ? { deviceScaleFactor: 2 } : {}) });
   await context.addCookies([
     ...(variant.theme ? [{ name: 'portal_theme', value: variant.theme }] : []),
     ...(variant.locale ? [{ name: 'portal_lang', value: variant.locale }] : []),

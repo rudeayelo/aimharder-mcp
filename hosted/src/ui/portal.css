@@ -160,7 +160,7 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
 }
 
 /* Form fields: flat text fields, tactile selects. */
-.form { display: flex; flex-direction: column; gap: var(--space-6); }
+.form { display: flex; flex-direction: column; gap: var(--space-5); }
 /* A form made of settings groups keeps the page's spacing between them. */
 .form--sections { gap: var(--space-8); }
 .field { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
