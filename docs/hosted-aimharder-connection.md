@@ -1,62 +1,55 @@
 # Hosted AimHarder connection
 
-The [#74 account-boundary decision](adr/2026-10-19-encrypted-aimharder-account-boundary.md) implements initial encrypted AimHarder connection and verified gym configuration. This is one slice of [#69](https://github.com/rudeayelo/aimharder-mcp/issues/69). The [full owner-runtime activation](hosted-test-environment.md#full-runtime-activation-2026-10-19) is now verified with the accepted connection/revision, v2 envelope, linked methods/password and same account namespace preserved; production launch, actual-client acceptance and sustainable measured cost remain pending. The separate [native restore experiment](hosted-restore-provider-validation.md) supplies #83 provider evidence on isolated synthetic resources. Local fixtures do not establish actual AimHarder reachability from Cloudflare.
+What the hosted service keeps to use AimHarder for a participant: the AimHarder email and password, the numeric account ID, the default gym and the confirmation preferences, encrypted in one row per person. [Signing in](hosted-admission.md#signing-in) saves it; there is no step or page to connect. Decisions: [sign in with the AimHarder account](adr/2026-12-28-sign-in-with-the-aimharder-account.md), [encrypted account boundary](adr/2026-10-19-encrypted-aimharder-account-boundary.md) and [connection lifecycle](adr/2026-10-19-upstream-connection-lifecycle.md). The dated sections below are historical records.
 
-## Participant behavior
+## What signing in saves
 
-After portal sign-in, open **AimHarder connection**. Submit your own upstream credentials there; the AimHarder email may differ from the portal email. Credentials are encrypted and recoverable by the service. They never become MCP arguments or results. A portal password remains independent.
+- **First time:** the credentials AimHarder just accepted, its account ID, and the first gym AimHarder returned as the default when there are several ([first-gym decision](adr/2026-12-25-first-gym-default-and-settings-connection-pages.md)). With one gym there is no default to choose.
+- **Same credentials again:** nothing is written.
+- **Changed credentials:** they replace the saved ones. The default gym and the confirmation preferences stay, a remembered rejection is forgotten, earlier preparations are discarded and the person's other portal sessions end. AI app authorizations stay.
+- **Never removed on its own:** [deleting the account](hosted-account-deletion.md) removes the connection with everything else.
 
-The connection first verifies login identity and current memberships. A sole gym is selected automatically, and the page shows no default gym while there is only one: there is nothing to choose, and the settings form sends none. A save without a default gym keeps a saved default that is that sole gym, so it still applies if another membership comes back. With several gyms and no default named in the request, the first gym AimHarder returns becomes the default ([first-gym decision](adr/2026-12-25-first-gym-default-and-settings-connection-pages.md)); change it afterwards in the same page. The portal shows no time-zone fields or explanations: under the [hosted Madrid policy](adr/2026-10-28-hosted-frontend-madrid-time-zone.md) a gym without a stored zone uses `Europe/Madrid`, reported as `assumed`, and every confirmation-gated action accepts it. A stored zone, set through the settings API, stays effective and reported as `user-confirmed`; it is backend configuration, not an upstream zone field. A portal or API save without zone fields keeps the stored zones; only an explicit `gymTimeZones` object in the API replaces them, and `{}` clears them. A new configuration cannot manufacture a membership. Unsupported submitted zones/defaults fail without changing the existing connection.
+The credentials are encrypted and recoverable by the service. They never become MCP arguments or results, and the administrator has no route that shows them.
 
-The hosted service no longer returns `CONFIRMED_GYM_TIME_ZONE_REQUIRED`; that error remains part of the local server. The [October 21 client observations](hosted-pilot-acceptance.md#chatgpt-preparation-and-separate-zone-probe-2026-10-21) record how it was resolved before this policy, through the zone field the portal then had.
+When AimHarder rejects the saved password (AI app or page), the account object remembers it, also across restarts, and does not send that password again until the person signs in with another one ([unjudged sign-in failures](adr/2026-12-25-unjudged-sign-in-failures-are-not-remembered.md)). An outage is not remembered: the next request tries once more.
 
-If memberships later change so that the saved default is inaccessible or a formerly sole gym now needs an explicit default, status becomes `selection-required` and the page keeps current verified choices/settings available. Choose a current default without submitting stored credentials again. Stored zones, including one for a gym the account no longer reaches, are kept and do not block the save. Missing selection retries retain that same settings form. MCP queries continue to reject missing/inaccessible defaults until repair; the service never guesses a replacement or changes upstream identity.
+## Account
 
-The explicit replacement, same-identity password update and disconnection forms now implement [connection lifecycle #81](adr/2026-10-19-upstream-connection-lifecycle.md). Submitting initial connection twice still returns 409; use **Replace AimHarder account** to verify a new account before committing it. Failed verification preserves the current connection. With several new memberships, the first gym the new account returns becomes the default, as on connect; credentials are never echoed or retained by a failed attempt. **Reconnect**, the dialog the portal opens when AimHarder rejected the stored sign-in, updates the password: it authenticates the stored username with the new password and rejects a different upstream identity. It preserves existing gym configuration, including stored zones. A replacement starts without the previous account's zones. Both changes replace the old session and invalidate all old preparations while retaining portal identity and MCP grants. Account deletion remains separate. The administrator receives no credential viewing, impersonation or another participant’s private sporting data through these routes.
+**Settings › Account** (`/account`) shows the AimHarder email, the default gym (only with several gyms), the two [confirmation preferences](write-confirmations.md), Sign out and Delete account. It shows one state at a time, chosen from the account object's status and closed error codes, never from message text:
+
+| When | Page |
+| --- | --- |
+| `connected` | The settings form |
+| `selection-required`: the saved default gym is gone, or none is saved with several gyms | «Choose your default gym again», with nothing selected, also with one gym |
+| `AUTHENTICATION_FAILED` | «AimHarder needs attention», with **Sign in again**, which leads to `/` |
+| `NO_ACCESSIBLE_GYMS`, `UNSUPPORTED_MEMBERSHIP` | «No gym we can use» |
+| `REQUEST_FAILED` | «AimHarder is not responding» |
+| Any other code | «Something went wrong» |
+
+In the last four there is no settings form, because nothing could be saved until AimHarder answers; the email, Sign out and Delete account stay. A result («Settings saved», «Settings not saved») is rendered only as the answer to the form that produced it. The form loads `pending.js` for its Saving state.
+
+The portal shows no time-zone fields: under the [hosted Madrid policy](adr/2026-10-28-hosted-frontend-madrid-time-zone.md) a gym without a stored zone uses `Europe/Madrid`, reported as `assumed`, and every confirmation-gated action accepts it. A stored zone, set through the settings API, stays effective and reported as `user-confirmed`. MCP queries reject a missing or inaccessible default until the person chooses one; the service never picks a replacement for a default that disappeared.
 
 | Public route | Behavior |
 | --- | --- |
-| `GET /aimharder` | Admitted participant’s connection: settings form (E7, E8), repair actions only (E9) with the reconnect dialog over them when AimHarder rejected the sign-in (E9a), or the connect form (F5). `?later=1` («Not now») leaves the dialog out for that view |
-| `GET /aimharder/reconnect` | The reconnect dialog over E9a, while the account object remembers that AimHarder rejected the stored sign-in; otherwise a redirect to `/aimharder`. It reads only the stored connection, without calling AimHarder |
-| `GET /aimharder/replace`, `/aimharder/disconnect` | Replace account (E11) and the disconnect confirmation (F4); they read only the stored connection, without calling AimHarder, and redirect to `/aimharder` without a connection |
+| `GET /account`, `GET /account/delete` | Account, and the [deletion](hosted-account-deletion.md) confirmation over it |
+| `POST /portal/aimharder/settings` | Same-origin settings form, also first setup's gym step; answers with the page and its result |
 | `GET /api/portal/aimharder` | Own safe status, AimHarder email and currently verified gym context |
-| `POST /api/portal/aimharder` | Strict JSON username/password, optional defaultGym/gymTimeZones; initial connection only |
-| `POST /api/portal/aimharder/settings` | Strict JSON optional defaultGym and gymTimeZones; absent gymTimeZones keeps the stored zones, `{}` clears them; absent defaultGym keeps a saved default only when the account reaches one gym and it is that gym; no credentials/tenant selector |
-| `POST /portal/aimharder` | Same-origin browser connect form; success redirects to its `destination` (default `/aimharder`) |
-| `POST /portal/aimharder/settings` | Same-origin browser settings form; answers with the page and «Settings saved» or «Settings not saved» |
-| `POST /api/portal/aimharder/replace` | Strict initial-credential JSON; verify and replace the existing connection |
-| `POST /api/portal/aimharder/password` | Strict `{ password }` JSON; verify the same stored upstream identity and retain gym settings |
-| `POST /api/portal/aimharder/disconnect` | Strict `{}` JSON; remove upstream credentials/session and invalidate preparations |
-| `POST /portal/aimharder/replace`, `/password`, `/disconnect` | Same-origin browser equivalents; replace answers with its page and result, password (the reconnect dialog's form) with the connection page and «AimHarder password updated» or the dialog and its failure, disconnect redirects to `/aimharder` |
+| `POST /api/portal/aimharder/settings` | Strict JSON, optional `defaultGym`, `gymTimeZones` and the two confirmation fields. Absent `gymTimeZones` keeps the stored zones and `{}` clears them; absent `defaultGym` keeps a saved default only when the account reaches one gym and it is that gym; no credentials |
 
-### Settings pages
+Signed out, `/account` redirects to Sign in and back. An unsupported default or zone fails without changing the connection.
 
-The connection tab shows one state at a time, chosen from the account object's status and closed error codes, never from message text:
+## Ordering with actions
 
-| State | When | Page |
-| --- | --- | --- |
-| E7 | `connected` | AimHarder email, default gym (only with several gyms), the two confirmation switches, Save settings; Manage (Replace AimHarder account) and Disconnect AimHarder in its reddish container |
-| E8 | `selection-required` | E7 with «Choose your default gym again», the default gym select and no gym selected, also with one gym |
-| E9a | `authentication-required` with `AUTHENTICATION_FAILED` | The reconnect dialog over the page: «AimHarder did not accept your sign-in», the stored AimHarder email, the password, Reconnect and Not now. Beneath it, and after Not now, the notice with a Reconnect link, then Manage and Disconnect; no settings form, stored settings kept |
-| E9b | `unavailable` with `REQUEST_FAILED` | «AimHarder is not responding»; only Manage and Disconnect, no dialog |
-| F5 | `not-connected` | The connect form; AI apps stay authorized |
-| D4a–D4d | Connect answered `authentication-required`, `unavailable` with `REQUEST_FAILED`, `unavailable` with `NO_ACCESSIBLE_GYMS`/`UNSUPPORTED_MEMBERSHIP`, `already-connected` | F5 with the failure; the AimHarder email is kept, the password field is empty |
+A sign-in with changed credentials and a settings save enter the same account queue as queries and actions. Earlier confirmed operations finish and read back against their original account before a change completes. Later calls observe the new semantic revision. A sign-in replaces only the connection it read before asking AimHarder: when another one was saved meanwhile, it saves nothing and opens no session, so a slow answer about an old password cannot undo a newer one. A submitted change is not cancellation of an earlier action. Once committed, an old unused reference cannot dispatch, including after restart. A retained possibly-sent record contains only encrypted minimal recovery facts for its existing ten-minute lifetime, never the old credentials; once its revision is replaced it yields original-target uncertainty. No recovery restores credentials or replays a write. Deletion-safe restoration uses the separate [#83 authority and provider evidence](hosted-account-deletion.md).
 
-`unavailable` without a code (the account store or service) shows the «Something went wrong» page. Any other code, including `INVALID_RESPONSE` (an unreadable answer such as a maintenance page), `ACCESS_RESTRICTED` (AimHarder answered 403 or 429), `IDENTITY_MISMATCH` and `SESSION_EXPIRED`, never says the password was not accepted and never opens the reconnect dialog: forms report «not saved» or «not changed», and the connection tab shows «Something went wrong» with Manage and Disconnect. The disconnect page needs no readable connection, so a connection that cannot be decrypted can still be removed. A password update whose saved default gym has disappeared from the memberships still saves the verified password and answers with E8. A result («Settings saved», «AimHarder password updated», «AimHarder account replaced», or a failure) is rendered only as the answer to the form that produced it; no URL or cookie carries it. The reconnect form carries the participant it was drawn for: if the session belongs to someone else by then, or the field is missing, nothing is sent and the browser goes to `/`. A settings save that AimHarder answers with a rejection shows «Settings not saved» with the dialog over it. A failed reconnect is said inside the dialog (a rejected password on its field; AimHarder not responding or any other failure as «Password not updated» with the reason); if the account object no longer remembers a rejection by then, the answer is the connection page as it is now with «Password not updated». The settings form loads `pending.js` for its Saving state; the connect and replace pages, and every page under the reconnect dialog, load no script. The connect form is `connectForm` in `hosted/src/aimharder-settings.ts`, with the onboarding step and destination as parameters. Disconnect resets both confirmation preferences to on; AI apps stay authorized.
-
-E9b does not outlast the outage: a sign-in AimHarder never answered, or answered with a 5xx, is not remembered, so the next page or MCP request signs in again, once, without a password change. A rejection (E9a) is remembered by the account object, across restarts, and its password is not sent again until a new password, a replacement or a disconnection ([unjudged sign-in failures](adr/2026-12-25-unjudged-sign-in-failures-are-not-remembered.md)).
-
-**Disconnect AimHarder** removes active upstream credentials and the session without canceling bookings or deleting activity. Your portal sign-in and AI client grants remain available; subsequent MCP calls report `not-connected`, with a message naming Settings › AimHarder connection and its address, until a new connection is verified. Credential repair/replacement/disconnection controls remain available after upstream authentication fails.
-
-Connection changes enter the same account queue as queries and actions. Earlier confirmed operations finish and read back against their original account before a change completes. Later calls observe the new semantic revision or not-connected state. A submitted change is not cancellation of an earlier action. Once committed, an old unused reference cannot dispatch, including after restart. A retained possibly-sent record contains only encrypted minimal recovery facts for its existing ten-minute lifetime, never the old credentials; after replacement it yields original-target uncertainty without reading the replacement account, and after disconnection it reports `ACTION_OUTCOME_UNCERTAIN`. No recovery restores credentials or replays a write. Deletion-safe restoration uses the separate [#83 authority and provider evidence](hosted-account-deletion.md); ordinary connection replacement keeps its existing authorization behavior.
-
-Mutation bodies are bounded at 16 KiB and require the exact portal Origin plus a maintained admitted session. No caller can select another portal subject. Responses/pages use no-store. The initial #74 slice exposed only `get_account_context`; subsequent schedule/activity and confirmed-action extensions have their own guides. This connection lifecycle adds no MCP tools, sporting endpoint or public actor/rotation route. Safe unavailable/authentication-required outcomes contain no raw upstream response, credential, cookie or numeric identity.
+Mutation bodies are bounded at 16 KiB and require the exact portal Origin plus a maintained admitted session. No caller can select another portal subject. Responses/pages use no-store. There is no public actor or key-rotation route. Safe unavailable/authentication-required outcomes contain no raw upstream response, credential, cookie or numeric identity.
 
 ## Runtime setup
 
 The implemented [bounded residency amendment](adr/2026-10-21-bounded-preparation-residency.md) releases unused preparations and their background hold whenever connection/access state discards them or the inner client is reconstructed. This includes ciphertext-only rewrap at the same semantic revision: the reconstructed client no longer owns the old in-memory reference. It does not change encrypted credential persistence or restore permission after restart. The isolated [native comparison](validation.md#bounded-preparation-residency-native-comparison-2026-10-21) passes; the code-only test-pilot activation and native context are verified, while browser ChatGPT action validation remains pending.
 
-Preserve all existing auth/mail/Google bindings and the [#73 authorization migration/grants](hosted-mcp-authorization.md). Apply reviewed `0005-aimharder-connection.sql` once to the authorized D1 database, after migrations 0001–0004. Existing isolated migrations were applied through the direct API; do not blindly replay them through a different migration ledger.
+Preserve all existing auth/mail bindings and the [#73 authorization migration/grants](hosted-mcp-authorization.md). Apply reviewed `0005-aimharder-connection.sql` once to the authorized D1 database, after migrations 0001–0004. Existing isolated migrations were applied through the direct API; do not blindly replay them through a different migration ledger.
 
 Add private Durable Object binding `ACCOUNT_CONNECTIONS` to exported class `AccountConnection`, with a new uniquely tagged `new_sqlite_classes` migration. Do not use legacy `new_classes`, whose KV-backed namespace is not the selected Free-compatible candidate. The checked-in Wrangler example contains no actual account/database/namespace IDs. Root operator owns actual namespace activation and verifies read-back without purchases or plan changes.
 
@@ -64,6 +57,7 @@ Supply these through protected platform/operator configuration, never command ar
 
 - `VAULT_KEYS`: JSON object mapping at most eight bounded key IDs to independent base64-encoded 32-byte AES keys.
 - `VAULT_ACTIVE_KEY_ID`: the key ID used for new envelopes.
+- `IDENTITY_KEY`: at least 32 characters, for the digests that tell people apart when they [sign in](hosted-admission.md). Keep it in the same custody.
 
 Generate keys securely in a trusted operator process and escrow them in authorized 1Password custody separate from D1/authentication secrets. The owner may generate and save the key directly in a Password item accessible to the existing read-only service account; operator tooling validates the decoded 32-byte format without creating an item or expanding permissions. Inject through a protected platform-secret path and read back binding names/types only. Never print or commit their values. The database row holds only portal ownership, semantic revision, encrypted version/key-ID/IV/ciphertext envelope and timestamp. Cookies/failure latch are in the owning object’s memory; restart reloads/decrypts the connection and authenticates an empty session against the pinned identity. Application admission and current MCP grants remain independent.
 
@@ -115,6 +109,8 @@ An additional independent new-key-only Web Crypto decrypt matched the original a
 This exercise does not restore a full D1 backup, test the later deletion/revocation-safe lifecycle restore or enforce the <=30-day backup policy. Old escrow keys are retained for historical ciphertext rather than declared safely disposable. CPU/load/cost and the remaining #69 features remain unverified.
 
 ## Local evidence (2026-10-19)
+
+Historical: the connect, replace, password and disconnect forms named in this and the following sections no longer exist.
 
 Seven public/operator journeys use the actual production portal entry, maintained sign-in/OAuth, SDK v2 over HTTP, real AimHarder client and workerd/D1/SQLite Durable Objects. External AimHarder HTTP is the only sporting substitute and unexpected outbound requests fail. Synthetic identities, credentials and keys are clearly artificial; no real account or provider is contacted.
 

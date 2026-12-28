@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { buildWorker } from '../build.mjs';
+import { identityKey, enter, signIn } from './sign-in-fixture.js';
 const origin = 'http://localhost:8797';
 const events: {context: Record<string,unknown>; trace_id:string;duration_ms:number}[] = [];
 const syntheticKey = Buffer.alloc(32, 17).toString('base64');
@@ -25,6 +26,7 @@ const profiles = new Map([
   ['upstream-a@example.invalid', { id: 42, cookie: 'synthetic-a', gyms: [{ role: 'client', gym: 'A gym', centre_url: 'shared-gym.aimharder.es', boid: 200 }] }],
   ['upstream-b@example.invalid', { id: 73, cookie: 'synthetic-b', gyms: [{ role: 'client', gym: 'B gym', centre_url: 'shared-gym.aimharder.es', boid: 200 }] }],
 ]);
+const authSecret = 'synthetic-account-connection-auth-secret-long-enough';
 const portalCookies = new Map<string,string>();
 function post(path: string, body: unknown, cookie = '', requestOrigin = origin) {
   return worker.dispatchFetch(origin + path, { method: 'POST', headers: { origin: requestOrigin, cookie, 'content-type': 'application/json' }, body: JSON.stringify(body), redirect: 'manual' });
@@ -33,9 +35,9 @@ async function start(keys: Record<string,string> = {first:syntheticKey}, active 
   worker = new Miniflare(convertV4MiniflareOptions({ modules: true, scriptPath: 'dist/schedule-queries-fixture-worker.js', port: 8797,
     compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'], d1Databases: ['AUTH_DB','RECOVERY_DB'], resourcePersistencePath: directory,
     durableObjects: { ACCOUNT_CONNECTIONS: { className: 'AccountConnection', useSQLite: true } },
-    bindings: { RECOVERY_AUTHORITY_ID:'synthetic-authority', BASE_URL: origin, AUTH_SECRET: 'synthetic-account-connection-auth-secret-long-enough',
+    bindings: { RECOVERY_AUTHORITY_ID:'synthetic-authority', BASE_URL: origin, AUTH_SECRET: authSecret,
       LOGNORTH_ENABLED:telemetryEnabled,LOGNORTH_URL:'https://telemetry.invalid',LOGNORTH_API_KEY:'lgn-'+ 'a'.repeat(64),LOGNORTH_ENVIRONMENT:'test',LOGNORTH_RELEASE:'synthetic',
-      VAULT_KEYS: JSON.stringify(keys), VAULT_ACTIVE_KEY_ID: active },
+      IDENTITY_KEY: identityKey, VAULT_KEYS: JSON.stringify(keys), VAULT_ACTIVE_KEY_ID: active },
     outboundService: async request => {
       if(new URL(request.url).origin==='https://telemetry.invalid'){const batch=await request.json() as {events:typeof events};events.push(...batch.events);if(rejectTelemetry)return new Response('hostile-receiver-canary',{status:500});return Response.json({created:batch.events.length},{status:201});}
       if (new URL(request.url).origin === origin) return worker.dispatchFetch(request);
@@ -96,13 +98,8 @@ beforeAll(async () => {
   for (const file of (await readdir('migrations')).filter(name=>/^\d+.*\.sql$/.test(name)).sort())
     await db.exec((await readFile('migrations/'+file,'utf8')).replaceAll('\n',' '));
   expect((await worker.dispatchFetch(origin+'/__fixture')).status).toBe(200);
-  for (const email of ['participant@example.invalid','other@example.invalid']) {
-    const response = await post('/api/auth/sign-in/email', {email,password:'synthetic-portal-password'});
-    expect(response.status).toBe(200);
-    portalCookies.set(email,response.headers.getSetCookie().map(value=>value.split(';')[0]).join('; '));
-  }
-  for (const [email,username] of [['participant@example.invalid','upstream-a@example.invalid'],['other@example.invalid','upstream-b@example.invalid']]) {
-    expect((await post('/api/portal/aimharder',{username,password:'synthetic-upstream-password'},portalCookies.get(email!)!)).status).toBe(200);
+  for (const [email,userId,username] of [['participant@example.invalid','portal-fixture','upstream-a@example.invalid'],['other@example.invalid','other-participant','upstream-b@example.invalid']] as const) {
+    portalCookies.set(email,await enter(worker,origin,{userId,email:username,id:profiles.get(username)!.id}));
   }
 });
 afterAll(async()=>{ await worker?.dispose(); if(directory)await rm(directory,{recursive:true,force:true}); });
@@ -274,7 +271,7 @@ test('bounded query recovery and one account authentication latch remain isolate
  expect((await call(b(),'get_class_sessions',args)).structuredContent).toMatchObject({gym:{name:'B gym'}});expect(logins).toHaveLength(after);
  rejectA=false;expired=0;
  // A rejection outlasts a restart: a new password clears it.
- expect((await post('/api/portal/aimharder/password',{password:'synthetic-upstream-password'},a())).status).toBe(200);
+ portalCookies.set('participant@example.invalid',await signIn(worker,origin,'upstream-a@example.invalid'));
  await worker.dispose();await start();
  for(const [cookie,name] of [[a(),'A gym'],[b(),'B gym']])expect((await call(cookie!,'get_class_sessions',args)).structuredContent).toMatchObject({gym:{name}});
 });

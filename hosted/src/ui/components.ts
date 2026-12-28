@@ -14,7 +14,7 @@ export function icon(name: IconName, size: 'sm' | 'md' | 'lg' = 'md'): string {
   return `<svg class="icon${size === 'md' ? '' : ` icon--${size}`}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${lucide[name]}</svg>`;
 }
 
-/** A client mark (ChatGPT, Hermes, Google). Decorative: the client's name is always next to it. `large` is the consent page's mark above its title. */
+/** A client mark (ChatGPT, Hermes). Decorative: the client's name is always next to it. `large` is the consent page's mark above its title. */
 export function mark(name: MarkName, options: { large?: boolean | undefined } = {}): string {
   const { viewBox, body } = marks[name];
   return `<svg class="mark${options.large ? ' mark--large' : ''}" viewBox="${viewBox}" aria-hidden="true" focusable="false">${body}</svg>`;
@@ -40,10 +40,6 @@ export type ButtonOptions = {
   disabled?: boolean | undefined;
   /** Loading: the label stays for screen readers, a spinner shows instead. */
   busy?: boolean | undefined;
-  /** Success: a check and the label, after an action completed. */
-  success?: boolean | undefined;
-  /** Not a control: the button's look as a status message, such as D1's «Connected» after the form was answered. */
-  status?: boolean | undefined;
   leadingIcon?: IconName | undefined;
   trailingIcon?: IconName | undefined;
   ariaLabel?: string | undefined;
@@ -51,17 +47,11 @@ export type ButtonOptions = {
 };
 
 export function button(options: ButtonOptions): string {
-  const { label, tone = 'primary', compact, block, href, newTab, type = 'submit', name, value, disabled, busy, success, status, leadingIcon, trailingIcon, ariaLabel, className } = options;
-  const classes = ['button', `button--${tone}`, compact && 'button--compact', block && 'button--block', success && 'button--success', className].filter(Boolean).join(' ');
-  const inner = `<span class="button-label">${success ? icon('check') : leadingIcon ? icon(leadingIcon, compact ? 'sm' : 'md') : ''}${escape(label)}${trailingIcon ? icon(trailingIcon, compact ? 'sm' : 'md') : ''}</span>${busy ? spinner() : ''}`;
-  if (status) return `<p class="${classes}" role="status">${inner}</p>`;
+  const { label, tone = 'primary', compact, block, href, newTab, type = 'submit', name, value, disabled, busy, leadingIcon, trailingIcon, ariaLabel, className } = options;
+  const classes = ['button', `button--${tone}`, compact && 'button--compact', block && 'button--block', className].filter(Boolean).join(' ');
+  const inner = `<span class="button-label">${leadingIcon ? icon(leadingIcon, compact ? 'sm' : 'md') : ''}${escape(label)}${trailingIcon ? icon(trailingIcon, compact ? 'sm' : 'md') : ''}</span>${busy ? spinner() : ''}`;
   if (href) return `<a${attributes({ class: classes, href, target: newTab ? '_blank' : undefined, rel: newTab ? 'noreferrer' : undefined, 'aria-label': ariaLabel })}>${inner}</a>`;
   return `<button${attributes({ class: classes, type, name, value, disabled: disabled || busy, 'aria-busy': busy ? 'true' : undefined, 'aria-label': ariaLabel })}>${inner}</button>`;
-}
-
-/** Google's sign-in button: the light secondary button with the G mark, in every theme. */
-export function googleButton(label: string): string {
-  return `<button class="button button--secondary button--block button--google theme-light" type="submit"><span class="button-label">${mark('google')}${escape(label)}</span></button>`;
 }
 
 export function iconButton(options: { icon: IconName; label: string; type?: 'submit' | 'button' | undefined; name?: string | undefined; value?: string | undefined; attributes?: Record<string, string | boolean> }): string {
@@ -98,7 +88,6 @@ export type FieldOptions = {
   placeholder?: string | undefined;
   autocomplete?: string | undefined;
   required?: boolean | undefined;
-  minlength?: number | undefined;
   maxlength?: number | undefined;
   readonly?: boolean | undefined;
   helper?: string | undefined;
@@ -112,7 +101,7 @@ export function textField(options: FieldOptions): string {
   const describedBy = [options.error && `${id}-error`, options.helper && `${id}-helper`].filter(Boolean).join(' ') || undefined;
   const input = `<input${attributes({
     class: 'field-input', id, name: options.name, type: options.type ?? 'text', value: options.value, placeholder: options.placeholder, autocomplete: options.autocomplete,
-    required: options.required, minlength: options.minlength, maxlength: options.maxlength, readonly: options.readonly,
+    required: options.required, maxlength: options.maxlength, readonly: options.readonly,
     'aria-invalid': options.error ? 'true' : undefined, 'aria-describedby': describedBy,
   })}>`;
   return `<div class="field"><label class="field-label" for="${id}">${escape(options.label)}</label>${input}${options.error ? `<p class="field-error" id="${id}-error">${icon('circle-alert', 'sm')}${escape(options.error)}</p>` : ''}${options.helper ? `<p class="field-helper" id="${id}-helper">${escape(options.helper)}</p>` : ''}</div>`;
@@ -156,21 +145,20 @@ export function listRow(options: { title: string; description?: string | undefin
 }
 
 /**
- * A row with an optional mark, a title, one or two lines, a value at the end
- * and one compact action (a form or a link the caller built). Value and action
- * are optional: an Account sign-in method shows «Not linked» with or without
- * «Link Google», and the own participant row in Administration has no action.
+ * A row with an optional mark, a title, an optional line and one compact action
+ * (a form or a link the caller built). The own participant row in
+ * Administration has no action.
  * `address`: the title is an email address, which may break anywhere.
  */
-export function actionRow(options: { title: string; address?: boolean | undefined; line?: string | undefined; line2?: string | undefined; leadingHtml?: string | undefined; value?: string | undefined; actionHtml?: string | undefined }): string {
-  const lines = [options.line, options.line2].filter(Boolean).map(line => `<span class="row-description">${escape(line!)}</span>`).join('');
-  // A single line (with a value or an action) names itself in regular text; a row with a second line in the medium label.
-  return `<div class="action-row${lines ? ' action-row--lines' : ''}">${options.leadingHtml ?? ''}<span class="row-text"><span class="row-title${lines ? '' : ' row-title--regular'}${options.address ? ' row-title--address' : ''}">${escape(options.title)}</span>${lines}</span>${options.value ? `<span class="row-value">${escape(options.value)}</span>` : ''}${options.actionHtml ?? ''}</div>`;
+export function actionRow(options: { title: string; address?: boolean | undefined; line?: string | undefined; leadingHtml?: string | undefined; actionHtml?: string | undefined }): string {
+  const lines = options.line ? `<span class="row-description">${escape(options.line)}</span>` : '';
+  // A single line (with an action) names itself in regular text; a row with a second line in the medium label.
+  return `<div class="action-row${lines ? ' action-row--lines' : ''}">${options.leadingHtml ?? ''}<span class="row-text"><span class="row-title${lines ? '' : ' row-title--regular'}${options.address ? ' row-title--address' : ''}">${escape(options.title)}</span>${lines}</span>${options.actionHtml ?? ''}</div>`;
 }
 
 /**
  * A titled group of settings (the Inset group). `plain` leaves the content
- * outside the inset box, as in Account › Profile.
+ * outside the inset box.
  */
 export function settingsGroup(options: { title: string; description?: string | undefined; icon?: IconName | undefined; content: string; id?: string | undefined; plain?: boolean | undefined }): string {
   return group('group', options, options.plain ? options.content : `<div class="group-body">${options.content}</div>`);
@@ -182,7 +170,7 @@ function group(className: string, options: { title: string; description?: string
 }
 
 /**
- * An action that removes something (Disconnect AimHarder, Delete account):
+ * An action that removes something (Delete account):
  * the section's own title, its line and the destructive button, together in
  * a reddish container, in the error text colour, with the button at the
  * start. No icon, badge or extra heading.
@@ -205,9 +193,9 @@ export function detailRow(label: string, value: string): string {
   return `<dl class="detail-row"><dt>${escape(label)}</dt><dd>${escape(value)}</dd></dl>`;
 }
 
-export type SettingsTab = 'aimharder' | 'ai-apps' | 'account';
+export type SettingsTab = 'account' | 'ai-apps';
 export type AdministrationTab = 'invitations' | 'participants' | 'permissions';
-const tabPaths: Record<SettingsTab, string> = { aimharder: '/aimharder', 'ai-apps': '/connections', account: '/account' };
+const tabPaths: Record<SettingsTab, string> = { account: '/account', 'ai-apps': '/connections' };
 export const administrationPaths: Record<AdministrationTab, string> = { invitations: '/admin/invitations', participants: '/admin/participants', permissions: '/admin/permissions' };
 const tabLinks = <T extends string>(paths: Record<T, string>, labels: Record<T, string>, current: T | undefined) =>
   (Object.keys(paths) as T[]).map(tab => `<a href="${paths[tab]}"${tab === current ? ' aria-current="page"' : ''}>${escape(labels[tab])}</a>`).join('');
@@ -219,7 +207,7 @@ const tabLinks = <T extends string>(paths: Record<T, string>, labels: Record<T, 
  */
 export function tabBar(current: SettingsTab | undefined, locale: Locale, options: { administration?: boolean | undefined } = {}): string {
   const t = common(locale);
-  const labels: Record<SettingsTab, string> = { aimharder: t.aimharderConnection, 'ai-apps': t.aiApps, account: t.account };
+  const labels: Record<SettingsTab, string> = { account: t.account, 'ai-apps': t.aiApps };
   const wayIn = options.administration ? `<a class="tabs-area" href="/admin/invitations">${escape(t.administration)}</a>` : '';
   return `<nav class="tabs" aria-label="${escape(t.settingsNavigation)}">${tabLinks(tabPaths, labels, current)}${wayIn}</nav>`;
 }
@@ -251,23 +239,17 @@ export function copyBlock(options: { label: string; value: string; code?: boolea
   return `<div class="copy-block${options.code ? ' copy-block--code' : ''}"><p class="field-label">${escape(options.label)}</p><div class="copy-block-box"><code>${escape(options.value)}</code>${iconButton({ icon: 'copy', label: t.copy, attributes: { hidden: true, 'data-copy': options.value, 'data-copied': t.copied } })}</div><span class="visually-hidden" role="status"></span></div>`;
 }
 
-export function divider(label: string): string {
-  return `<p class="divider">${escape(label)}</p>`;
-}
-
 export type LayerKind = 'confirmation' | 'destructive' | 'celebration';
 
 /** The layer's main action: a form that posts (a confirmation), or a link on (the celebration's Done). */
 export type LayerConfirm = { label: string; action: string; fieldsHtml?: string | undefined; pending?: boolean | undefined } | { label: string; href: string };
-export type LayerOptions = { kind: LayerKind; title: string; body?: string | undefined; confirm: LayerConfirm; cancel?: { label: string; href: string }; imageHtml?: string | undefined; noticeHtml?: string | undefined };
+export type LayerOptions = { kind: LayerKind; title: string; body?: string | undefined; confirm: LayerConfirm; cancel?: { label: string; href: string }; imageHtml?: string | undefined };
 
 /**
  * A full-screen layer. Every layer is its own URL: confirm is a form POST,
  * Cancel a link back; the celebration's Done is a link. `imageHtml` is the celebration's Kettle.
- * `confirm.fieldsHtml` goes in the form above its button: a checkbox (F8), or
- * rows and text fields (Reconnect), which keep their left alignment.
- * `noticeHtml` is a message under the text, such as a failure the form
- * answered with. A page shows one
+ * `confirm.fieldsHtml` goes in the form above its button: a checkbox (F8).
+ * A page shows one
  * by passing these options as the shell's `layer`: the shell renders the page
  * it covers as usual but inert, and this layer, which carries the page's h1,
  * after it. `modal` (set by the shell) puts the first focus inside the layer
@@ -278,7 +260,7 @@ export function layer(options: LayerOptions & { modal?: boolean | undefined }): 
   const tone: ButtonTone = options.kind === 'destructive' ? 'destructive' : 'primary';
   const confirm = 'href' in options.confirm ? button({ label: options.confirm.label, href: options.confirm.href, tone, block: true })
     : `<form method="post" action="${escape(options.confirm.action)}"${options.confirm.pending ? ' data-pending' : ''}>${options.confirm.fieldsHtml ?? ''}${button({ label: options.confirm.label, tone, block: true })}</form>`;
-  return `<div class="layer" role="dialog" aria-modal="true" aria-labelledby="layer-title"${options.modal ? ' tabindex="-1" autofocus' : ''}><div class="layer-content">${options.imageHtml ?? ''}<div class="layer-text"><h1 class="page-title" id="layer-title">${escape(options.title)}</h1>${options.body ? `<p class="text-secondary">${escape(options.body)}</p>` : ''}</div>${options.noticeHtml ?? ''}<div class="layer-actions">${confirm}${options.cancel ? button({ label: options.cancel.label, href: options.cancel.href, tone: 'secondary', block: true }) : ''}</div></div></div>`;
+  return `<div class="layer" role="dialog" aria-modal="true" aria-labelledby="layer-title"${options.modal ? ' tabindex="-1" autofocus' : ''}><div class="layer-content">${options.imageHtml ?? ''}<div class="layer-text"><h1 class="page-title" id="layer-title">${escape(options.title)}</h1>${options.body ? `<p class="text-secondary">${escape(options.body)}</p>` : ''}</div><div class="layer-actions">${confirm}${options.cancel ? button({ label: options.cancel.label, href: options.cancel.href, tone: 'secondary', block: true }) : ''}</div></div></div>`;
 }
 
 export type FaqItem = { question: string; answer: string; linkHtml?: string | undefined };

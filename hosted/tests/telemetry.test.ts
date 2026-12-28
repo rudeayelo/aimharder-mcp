@@ -3,8 +3,6 @@ import {readFile,readdir} from 'node:fs/promises';
 import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 import {buildWorker} from '../build.mjs';
 import {initializeTestRecovery} from './recovery-fixture.js';
-import {routeTemplate} from '../src/telemetry.js';
-import {portalPages} from '../src/pages.js';
 let worker:Miniflare;
 let receiverMode='success';
 const batches:Array<{events:Array<Record<string,any>>}>=[];
@@ -96,12 +94,7 @@ test('network and acknowledgement-body deadlines do not delay the response and c
   }
   receiverMode='success';
 });
-test('every portal page has its own route template, so its completions are never filed as unmatched',()=>{
-  for(const path of Object.keys(portalPages))expect(routeTemplate(new Request('http://localhost:8787'+path)),path).toBe(path);
-});
-test('known configuration denials at HTTP 503 remain denials and hostile paths use static templates',async()=>{
-  const auth=await worker.dispatchFetch('http://localhost:8787/api/auth/request-password-reset',{method:'POST',headers:{'content-type':'application/json',origin:'http://localhost:8787'},body:JSON.stringify({email:'SECRET@example.invalid'})});
-  expect(auth.status).toBe(503);await settle();expect(batches.at(-1)!.events[0]!.context).toMatchObject({http_status:503,outcome:'denied',code:'EMAIL_UNAVAILABLE'});
+test('hostile paths use static templates, and a closed recovery gate is a technical failure',async()=>{
   for(const [path,template] of [['/api/portal/connections/SECRET/revoke?token=SECRET','/api/portal/connections/:id/revoke'],['/portal/participants/SECRET/suspend','/portal/participants/:id/suspend'],['/SECRET?token=SECRET','unmatched']]){
     await worker.dispatchFetch('http://localhost:8787'+path,{headers:{authorization:'Bearer SECRET',cookie:'SECRET'}});await settle();
     const event=batches.at(-1)!.events[0]!;expect(event.context.path).toBe(template);expect(JSON.stringify(event)).not.toContain('SECRET');

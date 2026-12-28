@@ -137,13 +137,7 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
 .button[aria-busy=true] { cursor: progress; transform: none; }
 .button[aria-busy=true] .button-label { opacity: 0; }
 .button[aria-busy=true] .spinner { position: absolute; inset: 0; margin: auto; }
-/* Button State=Success (D1 success): solid green with the check, flat, in the action text color (white in Light, dark in Dark). */
-.button--success, .button--success:hover {
-  color: var(--color-action-primary-text); background: var(--color-text-success); border-color: transparent; box-shadow: none;
-}
 .button-label { display: inline-flex; align-items: center; gap: var(--space-2); }
-/* Google's button keeps the light secondary look in every theme (.theme-light pins the Light color roles). */
-.button--google { color-scheme: light; }
 .back { padding-left: var(--space-2); padding-right: var(--space-4); gap: var(--space-0-5); align-self: flex-start; }
 .spinner { width: var(--size-icon); height: var(--size-icon); animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -166,7 +160,7 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
 }
 
 /* Form fields: flat text fields, tactile selects. */
-.form { display: flex; flex-direction: column; gap: var(--space-6); }
+.form { display: flex; flex-direction: column; gap: var(--space-5); }
 /* A form made of settings groups keeps the page's spacing between them. */
 .form--sections { gap: var(--space-8); }
 .field { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
@@ -185,8 +179,6 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
 /* An invalid field keeps its error border and still shows where focus is. */
 .field-input[aria-invalid=true]:focus-visible { box-shadow: var(--shadow-focus-ring), inset 0 0 0 var(--border-width-default) var(--color-border-error); }
 .field-input[readonly] { background: var(--color-disabled-bg); }
-/* D1 success keeps the fields as they were filled: read-only, but not drawn as disabled. */
-.form--settled .field-input[readonly] { background: var(--color-surface-raised); }
 .field-helper { font: var(--text-body-s); letter-spacing: var(--text-body-s-tracking); color: var(--color-text-secondary); }
 .field-error { display: flex; gap: var(--space-1); font: var(--text-body-s); color: var(--color-text-error); }
 .select { position: relative; display: flex; }
@@ -281,12 +273,11 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 .action-row > .row-text { overflow-wrap: break-word; min-width: min-content; }
 /* An email address is one long word: in a row it breaks anywhere rather than widen the page. */
 .action-row .row-description, .row-title--address { overflow-wrap: anywhere; }
-.row-value { font: var(--text-body-m); letter-spacing: var(--text-body-m-tracking); color: var(--color-text-secondary); overflow-wrap: anywhere; }
 .group { display: flex; flex-direction: column; gap: var(--space-3); }
 .group-header { display: flex; align-items: center; gap: var(--space-2); font: var(--text-label-m); letter-spacing: var(--text-label-m-tracking); color: var(--color-text-secondary); }
 .group-header .icon { color: var(--color-icon-secondary); }
 .group-description { font: var(--text-body-s); color: var(--color-text-secondary); }
-/* Disconnect AimHarder and Delete account: the whole section in a reddish container. */
+/* Delete account: the whole section in a reddish container. */
 .group--danger {
   padding: var(--space-4); background: var(--color-status-error-bg);
   border: var(--border-width-default) solid var(--color-border-danger-soft); border-radius: var(--radius-md);
@@ -327,7 +318,7 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 .tabs .tabs-area { display: none; margin-left: auto; color: var(--color-text-link); }
 @media (min-width: 48rem) { .tabs .tabs-area { display: inline-flex; } }
 
-/* Steps, guide steps, copy block, divider */
+/* Steps, guide steps, copy block */
 .steps { display: flex; flex-direction: column; gap: var(--space-2); }
 .steps-bars { display: flex; gap: var(--space-1); }
 .steps-bars span { flex: 1; height: var(--space-1); border-radius: var(--radius-full); background: var(--color-border-default); }
@@ -356,8 +347,6 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 /* A block of several lines keeps its copy button by the first line, as the Hermes config frame shows. */
 .copy-block--code .copy-block-box { align-items: flex-start; }
 .copy-block--code .copy-block-box code { overflow-x: auto; white-space: pre; overflow-wrap: normal; padding-block: var(--space-3); }
-.divider { display: flex; align-items: center; gap: var(--space-3); font: var(--text-caption); color: var(--color-text-secondary); }
-.divider::before, .divider::after { content: ""; flex: 1; border-top: var(--border-width-default) solid var(--color-border-subtle); }
 
 /* Full-screen layer: confirmation, destructive, celebration. Each is its own page. */
 .layer {
@@ -376,10 +365,6 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 /* A confirmation that needs a checkbox (F8) carries it in its form, centred above the button. */
 .layer-actions form { display: flex; flex-direction: column; gap: var(--space-3); }
 .layer-actions .choice, .layer-actions .choice-field { align-self: center; text-align: left; }
-/* Reconnect carries the AimHarder email and a password field: rows and fields keep their left alignment, as do messages. */
-.layer-actions .field, .layer-actions .group-body, .layer-content > .message { text-align: left; }
-/* With text fields, the form spaces them and its button as the portal's forms do. */
-.layer-actions form:has(> .field) { gap: var(--space-6); }
 /* A checkbox with its error below it (F8 refused without the box ticked). */
 .choice-field { display: flex; flex-direction: column; gap: var(--space-2); }
 .layer-image { width: calc(8 * var(--space-6) + var(--space-2)); height: auto; margin-inline: auto; }

@@ -1,14 +1,12 @@
 import type { HostedEnvironment } from './auth.js';
-import { renderEmail, type EmailKind } from './email.js';
+import { renderEmail } from './email.js';
 import type { Locale } from './ui/i18n.js';
 
-export type PortalMail = {
-  kind: EmailKind;
+/** The invitation, the only email the portal sends. */
+export type InvitationMail = {
   to: string;
   url: string;
-  /** The link shown in the fallback and the plain text, when it differs from the button's. */
-  shownUrl?: string;
-  /** The portal language of whoever asked for it: the administrator for an invitation, the person for verification and recovery. */
+  /** The portal language of the administrator who invites. */
   locale: Locale;
 };
 /** The most a request to the provider may weigh, HTML, plain text and the longest real link included. */
@@ -18,10 +16,10 @@ export function mailConfigured(env: HostedEnvironment): boolean {
     env.MAIL_FROM?.trim() && !/[\r\n]/.test(env.MAIL_FROM));
 }
 /** Only this external boundary is substituted by the local harness. Never log requests/responses. */
-export async function sendPortalMail(env: HostedEnvironment, message: PortalMail): Promise<void> {
+export async function sendInvitation(env: HostedEnvironment, message: InvitationMail): Promise<void> {
   if (!mailConfigured(env)) throw new Error('Email delivery unavailable');
   try {
-    const { subject, html, text } = renderEmail(message.kind, message.locale, message.url, env.BASE_URL, message.shownUrl);
+    const { subject, html, text } = renderEmail(message.locale, message.url, env.BASE_URL);
     const body = JSON.stringify({ from: env.MAIL_FROM!, to: [message.to], subject, html, text });
     if (new TextEncoder().encode(body).byteLength > maxMailRequestBytes) throw new Error('Email delivery unavailable');
     const response = await fetch('https://api.resend.com/emails', {

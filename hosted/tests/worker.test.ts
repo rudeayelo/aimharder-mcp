@@ -4,6 +4,8 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { buildWorker } from '../build.mjs';
+import { accountObjects, enter, vault } from './sign-in-fixture.js';
+const authSecret = 'synthetic-local-auth-secret-at-least-32-characters';
 let worker: Miniflare;
 const upstream: string[] = [];
 let receiverMode='success';
@@ -57,9 +59,10 @@ beforeAll(async () => {
         throw new Error('Unexpected outbound request');
       },
       d1Databases: ['AUTH_DB','RECOVERY_DB'],
+      durableObjects: accountObjects,
       bindings: { RECOVERY_AUTHORITY_ID:'synthetic-authority',
         LOGNORTH_ENABLED: 'true', LOGNORTH_URL: 'https://telemetry.example.invalid', LOGNORTH_API_KEY: 'lgn-'+ 'a'.repeat(64), LOGNORTH_ENVIRONMENT: 'synthetic', LOGNORTH_RELEASE: 'test-97',
-        AUTH_SECRET: 'synthetic-local-auth-secret-at-least-32-characters',
+        AUTH_SECRET: authSecret, ...vault,
         BASE_URL: 'http://localhost:8787',
       },
     })
@@ -91,20 +94,7 @@ test('unauthenticated MCP requests advertise maintained OAuth discovery without 
 test('a signed-in participant authorizes a PKCE client and queries their synthetic AimHarder account', async () => {
   const seed = await worker.dispatchFetch('http://localhost:8787/__fixture');
   expect(seed.status).toBe(200);
-  const timing = (await seed.json()) as { hashMilliseconds: number };
-  console.info(`Local workerd default scrypt hash: ${timing.hashMilliseconds.toFixed(1)}ms wall time`);
-  const signInStart = performance.now();
-  const signIn = await worker.dispatchFetch('http://localhost:8787/api/auth/sign-in/email', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', origin: 'http://localhost:8787' },
-    body: JSON.stringify({ email: 'participant@example.invalid', password: 'synthetic-portal-password' }),
-  });
-  expect(signIn.status).toBe(200);
-  console.info(`Local workerd password sign-in: ${(performance.now() - signInStart).toFixed(1)}ms wall time`);
-  const cookie = signIn.headers
-    .getSetCookie()
-    .map((item) => item.split(';')[0])
-    .join('; ');
+  const cookie = await enter(worker, 'http://localhost:8787', { userId: 'portal-fixture', email: 'upstream@example.invalid', id: 42 });
   const verifier = 'synthetic-code-verifier-at-least-forty-three-characters';
   const challenge = Buffer.from(
     await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
@@ -189,7 +179,8 @@ test('a signed-in participant authorizes a PKCE client and queries their synthet
     await new Promise(resolve=>setTimeout(resolve,2100));
     for (const secret of ['synthetic-cookie', 'synthetic-upstream-password', 'upstream@example.invalid'])
       expect(JSON.stringify(result)).not.toContain(secret);
-    expect(upstream).toEqual(Array.from({length:4},()=>['POST https://login.aimharder.es/api/login','GET https://aimharder.es/api/whoami']).flat());
+    // The portal sign-in, then one per call.
+    expect(upstream).toEqual(Array.from({length:5},()=>['POST https://login.aimharder.es/api/login','GET https://aimharder.es/api/whoami']).flat());
   } finally {
     await client.close();
   }

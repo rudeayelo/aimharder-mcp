@@ -2,6 +2,8 @@
 
 Status: accepted on 2026-12-25 for [#113](https://github.com/rudeayelo/aimharder-mcp/issues/113), under [#103](https://github.com/rudeayelo/aimharder-mcp/issues/103). It amends the [encrypted account-boundary decision](2026-10-19-encrypted-aimharder-account-boundary.md) and the [connection lifecycle decision](2026-10-19-upstream-connection-lifecycle.md) on one point: several gyms no longer require an explicit default on connect or replace.
 
+Superseded in part, 2026-12-28, by [sign in with the AimHarder account](2026-12-28-sign-in-with-the-aimharder-account.md): the connect form, the reconnect dialog and the replace and disconnect pages no longer exist, and the settings are on Account. Still in force: the first gym as default, no select with one gym, `default-gym-required`, states chosen from codes, and the shared reddish container for a removing action.
+
 Amended on 2026-12-25 by [#190](https://github.com/rudeayelo/aimharder-mcp/issues/190), after the maintainer's walkthrough: with one gym Settings shows no default gym; the update-password page (E10) is replaced by a reconnect dialog that opens only when AimHarder rejected the stored sign-in; Disconnect AimHarder sits in a reddish container shared with Account › Delete account. The bullets below describe the decision as it stands now.
 
 ## Context

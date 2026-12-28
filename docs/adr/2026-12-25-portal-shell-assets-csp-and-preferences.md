@@ -2,6 +2,8 @@
 
 Status: accepted on 2026-12-25 for the portal foundation ([#170](https://github.com/rudeayelo/aimharder-mcp/issues/170), under [#103](https://github.com/rudeayelo/aimharder-mcp/issues/103)). It records the implementation decisions of the #170 specification and how they were built. It amends in part the [Figma source-of-truth decision](2026-11-24-figma-design-source-of-truth.md): the repository now keeps one generated copy of the Figma variables.
 
+Amended, 2026-12-28, by [sign in with the AimHarder account](2026-12-28-sign-in-with-the-aimharder-account.md): no page allows Google in `form-action`, `pending.js` serves the settings form on Account, and `settings-wide.js` opens Account on a wide screen.
+
 ## Context
 
 Until #170 every portal page carried its own inline `<style>` built from a few `brand.ts` colors, a system font and an English-only text. The CSP allowed `style-src 'unsafe-inline'`. The approved Figma file («AIHarder») defines color roles with Light and Dark modes, typography, spacing, radius, elevation and tactile button depth, and frames in English and Spanish. Six later tickets (#107, #109, #113, #114, #171, #172) build their screens on the same shell and components.

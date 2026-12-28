@@ -2,6 +2,8 @@
 
 Status: accepted on 2026-12-25 for [#112](https://github.com/rudeayelo/aimharder-mcp/issues/112), under [#103](https://github.com/rudeayelo/aimharder-mcp/issues/103). It builds on [self-service onboarding](2026-10-28-self-service-invited-onboarding.md), [the first gym as default](2026-12-25-first-gym-default-and-settings-connection-pages.md), [access failure states and the way back to Sign in](2026-12-25-access-failure-states-and-sign-in-return.md), [the portal shell, assets and CSP](2026-12-25-portal-shell-assets-csp-and-preferences.md) and [the Kettle's own splat renderer](2026-11-24-kettle-own-splat-renderer.md).
 
+Superseded in part, 2026-12-28, by [sign in with the AimHarder account](2026-12-28-sign-in-with-the-aimharder-account.md): there is no connect step (D1) and no reconnect dialog. First setup is the default gym, only with several gyms, and then the AI app. While AimHarder rejects the saved password, `/` shows the sign-in form, whose «Not now» leads to `/?later=1`. On a wide screen the index opens Account. The rest stays: the step is decided from stored state, the grant tombstone, and the celebration.
+
 Amended on 2026-12-25 by [#190](https://github.com/rudeayelo/aimharder-mcp/issues/190): while AimHarder rejects the stored sign-in, the index opens with the reconnect dialog over it, and its notice's action is Reconnect instead of «Check AimHarder connection».
 
 ## Context

@@ -1,5 +1,7 @@
 # Hosted pilot operating cost and capacity
 
+Sign-in change, 2026-12-28: people [sign in with the AimHarder account](adr/2026-12-28-sign-in-with-the-aimharder-account.md). Portal passwords and the verification and recovery emails no longer exist, so the figures below about password hashing and those emails describe the earlier service. Signing in now waits for one AimHarder request, and an invitation is the only email.
+
 The accepted target is **20 invited participants and at most EUR 10/month in service operating cost**. These measurements and assumptions were collected on 2026-10-19 for [ticket #84](https://github.com/rudeayelo/aimharder-mcp/issues/84). Sustainable full-runtime capacity and an all-in cost conclusion remain **unverified**. No purchases or plan changes are authorized. Functional success above a nominal CPU allowance does not establish a reliable free service.
 
 ## Owner-selected Paid plan (2026-10-29)

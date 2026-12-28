@@ -61,6 +61,11 @@ export interface ClassSchedule {
   sessions: ClassSession[];
   notices: string[];
 }
+/** AimHarder's «no» to a sign-in. A 401 is the observed one; these are the two shapes that say it in a body. */
+const refusedLoginSchema = z.union([
+  z.object({ error: z.looseObject({}) }),
+  z.object({ data: z.object({ auth: z.object({ authOK: z.literal(false) }) }) }),
+]);
 class SessionExpired extends Error {}
 /**
  * Failures in which AimHarder did not judge the request: no answer (network failure, timeout)
@@ -72,6 +77,8 @@ function unjudgedFailure() {
   unjudgedFailures.add(error);
   return error;
 }
+/** Sign-in answers that neither accept nor refuse in a way this client knows. */
+const unknownLoginAnswers = new WeakSet<AimHarderError>();
 function isFatalPersonalRead(error: unknown) {
   return error instanceof AimHarderError && [
     'AUTHENTICATION_FAILED', 'ACCESS_RESTRICTED', 'SESSION_EXPIRED', 'IDENTITY_MISMATCH', 'GYM_NOT_ACCESSIBLE',
@@ -158,6 +165,22 @@ export class AimHarderClient {
     this.#queue = result.then(() => undefined, () => undefined);
     return result;
   }
+
+  /**
+   * Whose credentials these are, for a sign-in: an account without a gym this service can use is
+   * an answer, with no gyms, and an answer this client does not know is not a rejected password.
+   */
+  async identifyAccount(): Promise<{ identity: number; gyms: Gym[] }> {
+    try { return await this.verifyConnection(); }
+    catch (error) {
+      if (this.#accountId !== undefined && error instanceof AimHarderError && (error.code === 'NO_ACCESSIBLE_GYMS' || error.code === 'UNSUPPORTED_MEMBERSHIP')) return { identity: this.#accountId, gyms: [] };
+      if (error instanceof AimHarderError && unknownLoginAnswers.has(error)) throw new AimHarderError('INVALID_RESPONSE');
+      throw error;
+    }
+  }
+
+  /** AimHarder accepted these same credentials outside this client: an earlier rejection no longer stops it, and what it prepared stays. */
+  credentialsAccepted() { this.#authenticationFailure = undefined; }
 
   getAccountContext(gymId?: string): Promise<AccountContext> {
     return this.#query(gymId, async (gyms, selected) => ({
@@ -1141,7 +1164,9 @@ export class AimHarderClient {
       const response = await this.#request('login');
       const parsed = loginSchema.safeParse(response);
       if (!parsed.success || !(await this.#cookies.getCookies(identityUrl)).some((cookie) => cookie.key === 'amhrdrauth')) {
-        throw new AimHarderError('AUTHENTICATION_FAILED');
+        const failure = new AimHarderError('AUTHENTICATION_FAILED');
+        if (!refusedLoginSchema.safeParse(response).success) unknownLoginAnswers.add(failure);
+        throw failure;
       }
       this.#accountId = parsed.data.data.userData.id;
     } catch (error) {

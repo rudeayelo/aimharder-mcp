@@ -1,16 +1,18 @@
 // Administration through the public Worker boundary: the way in, invitations,
 // participants and permissions as an administrator sees them in the browser
 // (forms and pages), with real auth, D1 and the production router. Only the
-// mail provider is synthetic.
+// mail provider and AimHarder are synthetic.
 import { brand } from '../src/brand.js';
 import { initializeTestRecovery } from './recovery-fixture.js';
 import { readFile, readdir } from 'node:fs/promises';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { buildWorker } from '../build.mjs';
+import { SyntheticAimHarder } from './aimharder-portal-fixture.js';
+import { accountObjects, cookieOf, postSignIn, vault } from './sign-in-fixture.js';
 
 const origin = 'http://localhost:8787';
-const password = 'synthetic-password-strong';
+const upstream = new SyntheticAimHarder();
 const sent: { to: string; subject: string; text: string }[] = [];
 let mailFails = false;
 /** Runs while the provider handles an email; its response, if any, is the provider's answer. */
@@ -26,11 +28,11 @@ let second = '';
 
 const options = (bindings: Record<string, string>) => convertV4MiniflareOptions({
   modules: true, scriptPath: 'dist/administration-worker.js', compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'],
-  d1Databases: ['AUTH_DB', 'RECOVERY_DB'],
-  bindings: { RECOVERY_AUTHORITY_ID: 'synthetic-authority', AUTH_SECRET: 'synthetic-administration-secret-at-least-32-characters', BASE_URL: origin, ...bindings },
+  d1Databases: ['AUTH_DB', 'RECOVERY_DB'], durableObjects: accountObjects,
+  bindings: { ...vault, RECOVERY_AUTHORITY_ID: 'synthetic-authority', AUTH_SECRET: 'synthetic-administration-secret-at-least-32-characters', BASE_URL: origin, ...bindings },
   outboundService: async request => {
     if (request.url === 'https://barrier.invalid/') { await atBarrier?.(); return new Response(null, { status: 204 }); }
-    if (request.url !== 'https://api.resend.com/emails') throw new Error('Unexpected external request');
+    if (request.url !== 'https://api.resend.com/emails') return upstream.answer(request as unknown as Request);
     const body = await request.json() as { to: string[]; subject: string; text: string };
     const answer = await duringMail?.();
     if (answer) return answer;
@@ -45,7 +47,6 @@ async function migrate(target: Miniflare) {
     await db.exec((await readFile(`migrations/${name}`, 'utf8')).replaceAll('\n', ' '));
   return db;
 }
-const cookiesOf = (response: { headers: { getSetCookie(): string[] } }) => response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
 const get = (path: string, cookie = '', extra: Record<string, string> = {}) => worker.dispatchFetch(origin + path, { redirect: 'manual', headers: { cookie, ...extra } });
 /** A browser form post: urlencoded fields, possibly repeated, from this origin. `barrier` runs after the role check, before the form is read. */
 function form(path: string, fields: [string, string][] | Record<string, string>, cookie = '', barrier?: () => Promise<void>) {
@@ -59,20 +60,22 @@ const json = (path: string, body: unknown, cookie: string) => worker.dispatchFet
   headers: { origin, cookie, 'content-type': 'application/json' } });
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ');
 
-/** Invites an address through the administration form, accepts it, verifies it and signs in. */
-async function join(email: string, name: string): Promise<string> {
+/** Invites an address through the administration form and accepts it with an AimHarder account. */
+async function join(email: string): Promise<string> {
   expect((await form('/portal/invitations', { email }, owner)).status).toBe(201);
-  const token = new URL(sent.findLast(message => message.to === email)!.text.match(/http\S+/)![0]!).searchParams.get('token')!;
-  const signup = await worker.dispatchFetch(origin + '/api/auth/sign-up/email', { method: 'POST', headers: { origin, 'content-type': 'application/json', 'x-portal-invitation': token },
-    body: JSON.stringify({ email, password, name, callbackURL: origin + '/verification-result' }) });
-  expect(signup.status).toBe(200);
-  expect((await worker.dispatchFetch(sent.findLast(message => message.to === email && message.subject.startsWith('Verify'))!.text.match(/http\S+/)![0]!, { redirect: 'manual' })).status).toBe(302);
-  return signIn(email);
+  return accept(email, new URL(sent.findLast(message => message.to === email)!.text.match(/http\S+/)![0]!).searchParams.get('token')!);
 }
-async function signIn(email: string) {
-  const response = await json('/api/auth/sign-in/email', { email, password }, '');
-  expect(response.status).toBe(200);
-  return cookiesOf(response);
+/** Every person's AimHarder email differs from the address they were invited at. */
+const athlete = (email: string) => email.replace('@example.invalid', '@athletes.invalid');
+async function accept(email: string, invitation: string): Promise<string> {
+  const id = 7000 + upstream.accounts.size;
+  upstream.accounts.set(athlete(email), { id, password: `synthetic-password-${id}`, gyms: [{ role: 'client', gym: 'North Training', centre_url: 'north-training.aimharder.es', boid: 301 }] });
+  return signIn(email, { invitation });
+}
+async function signIn(email: string, extra: Record<string, string> = {}) {
+  const response = await postSignIn(worker, origin, { email: athlete(email), password: upstream.accounts.get(athlete(email))!.password, ...extra });
+  expect(response.status).toBe(303);
+  return cookieOf(response);
 }
 const userId = async (email: string) => (await database.prepare('SELECT id FROM user WHERE email=?').bind(email).first<{ id: string }>())!.id;
 const invitationId = async (email: string) => (await database.prepare('SELECT id FROM portal_invitation WHERE email=? ORDER BY createdAt DESC').bind(email).first<{ id: string }>())!.id;
@@ -89,13 +92,9 @@ beforeAll(async () => {
   await worker.ready; await initializeTestRecovery(worker);
   database = await migrate(worker);
   await get('/__fixture');
-  const signup = await worker.dispatchFetch(origin + '/api/auth/sign-up/email', { method: 'POST', headers: { origin, 'content-type': 'application/json', 'x-portal-invitation': 'synthetic-owner-invitation' },
-    body: JSON.stringify({ email: 'owner@example.invalid', password, name: 'Marta Ruiz', callbackURL: origin + '/verification-result' }) });
-  expect(signup.status).toBe(200);
-  expect((await worker.dispatchFetch(sent.findLast(message => message.to === 'owner@example.invalid')!.text.match(/http\S+/)![0]!, { redirect: 'manual' })).status).toBe(302);
-  owner = await signIn('owner@example.invalid');
-  member = await join('member@example.invalid', 'Lucía Moreno');
-  second = await join('second-admin@example.invalid', 'Javier Ortega');
+  owner = await accept('owner@example.invalid', 'synthetic-owner-invitation');
+  member = await join('member@example.invalid');
+  second = await join('second-admin@example.invalid');
   await database.prepare("UPDATE portal_participant SET role='admin' WHERE userId=?").bind(await userId('second-admin@example.invalid')).run();
 }, 60_000);
 afterAll(async () => { await worker?.dispose(); });
@@ -104,7 +103,6 @@ test('only administrators see the way in, and every administration page and form
   // The Settings tab bar (desktop); the Settings index's row is checked in first-setup.test.ts.
   expect(await (await get('/connections', owner)).text()).toContain('<a class="tabs-area" href="/admin/invitations">Administration</a>');
   expect(await (await get('/account', owner)).text()).toContain('<a class="tabs-area" href="/admin/invitations">Administration</a>');
-  expect(await (await get('/account/change-password', owner)).text()).toContain('<a class="tabs-area" href="/admin/invitations">Administration</a>');
   for (const path of ['/connections', '/account']) expect(await (await get(path, member)).text(), path).not.toContain('/admin');
 
   const index = await (await get('/admin', owner)).text();
@@ -215,9 +213,9 @@ test('email delivery unavailable creates nothing and says so on the page', async
   const previous = [worker, database, owner] as const;
   try {
     await noMail.ready; await initializeTestRecovery(noMail);
-    // The owner from the first runtime, copied row by row: signing up needs email, which this runtime cannot send.
+    // The owner from the first runtime, copied row by row: this runtime cannot send the invitation another person would need.
     const target = await migrate(noMail);
-    for (const [table, where] of [['user', "email='owner@example.invalid'"], ['account', "userId=(SELECT id FROM user WHERE email='owner@example.invalid')"],
+    for (const [table, where] of [['user', "email='owner@example.invalid'"], ['portal_aimharder_identity', "userId=(SELECT id FROM user WHERE email='owner@example.invalid')"],
       ['portal_invitation', "id='owner-bootstrap'"], ['portal_participant', "invitationId='owner-bootstrap'"]]) {
       for (const row of (await database.prepare(`SELECT * FROM ${table} WHERE ${where}`).all<Record<string, unknown>>()).results)
         await target.prepare(`INSERT INTO ${table} (${Object.keys(row).join(',')}) VALUES (${Object.keys(row).map(() => '?').join(',')})`).bind(...Object.values(row)).run();
@@ -235,11 +233,10 @@ test('email delivery unavailable creates nothing and says so on the page', async
 
 test('participants: own row has no action and is refused anyway; suspend and reactivate ask first; «nothing changed» when another administrator got there first', async () => {
   const target = await userId('member@example.invalid');
-  await database.prepare('INSERT INTO portal_aimharder_connection (userId,revision,envelope,updatedAt) VALUES (?,?,?,?)').bind(target, 'synthetic', 'synthetic-envelope', Date.now()).run();
   const html = await (await get('/admin/participants', owner)).text();
   const active = group(html, 'Active');
-  expect(active[0]).toBe('Marta Ruiz (You) owner@example.invalid Administrator · No AimHarder connection saved');
-  expect(active).toContain('Lucía Moreno member@example.invalid User · AimHarder connection saved Suspend');
+  expect(active[0]).toBe('owner@example.invalid (You) Administrator');
+  expect(active).toContain('member@example.invalid User Suspend');
   expect(group(html, 'Suspended')).toEqual([]);
   expect(html).not.toContain('>Suspended</h2>');
   expect(html).not.toContain(`?suspend=${await userId('owner@example.invalid')}`);
@@ -250,7 +247,7 @@ test('participants: own row has no action and is refused anyway; suspend and rea
   expect(text(await self.text())).toContain("Nothing changed You can't suspend or reactivate your own access.");
 
   const confirm = await (await get(`/admin/participants?suspend=${target}`, owner)).text();
-  expect(text(confirm)).toContain("Suspend Lucía Moreno? They'll be signed out and their AI apps will stop working. Their settings are kept.");
+  expect(text(confirm)).toContain("Suspend member@example.invalid? They'll be signed out and their AI apps will stop working. Their settings are kept.");
   expect(confirm).toContain(`<form method="post" action="/portal/participants/${target}/suspend" data-pending>`);
   expect((await get('/connections', member)).status).toBe(200);
 
@@ -259,19 +256,19 @@ test('participants: own row has no action and is refused anyway; suspend and rea
   // The current effect: signed out, and the portal is closed to them.
   expect((await get('/connections', member)).status).not.toBe(200);
   const after = await (await get('/admin/participants', owner)).text();
-  expect(group(after, 'Suspended')).toEqual(['Lucía Moreno member@example.invalid User · AimHarder connection saved Reactivate']);
+  expect(group(after, 'Suspended')).toEqual(['member@example.invalid User Reactivate']);
 
   const late = await form(`/portal/participants/${target}/suspend`, {}, second);
   expect(late.status).toBe(409);
   const lateHtml = await late.text();
   expect(text(lateHtml)).toContain("Nothing changed This participant's status had already changed. The list shows it as it is now.");
-  expect(group(lateHtml, 'Suspended')[0]).toContain('Lucía Moreno');
+  expect(group(lateHtml, 'Suspended')[0]).toContain('member@example.invalid');
   const staleLink = await (await get(`/admin/participants?suspend=${target}`, second)).text();
   expect(staleLink).not.toContain('role="dialog"');
   expect(text(staleLink)).toContain('Nothing changed');
 
   const reactivate = await (await get(`/admin/participants?reactivate=${target}`, owner)).text();
-  expect(text(reactivate)).toContain("Reactivate Lucía Moreno? They'll be able to sign in with the same settings, but will have to authorize their AI apps again.");
+  expect(text(reactivate)).toContain("Reactivate member@example.invalid? They'll be able to sign in with the same settings, but will have to authorize their AI apps again.");
   expect((await form(`/portal/participants/${target}/reactivate`, {}, owner)).status).toBe(303);
   expect((await form(`/portal/participants/${target}/reactivate`, {}, second)).status).toBe(409);
   expect((await get('/connections', await signIn('member@example.invalid'))).status).toBe(200);
@@ -281,7 +278,7 @@ test('participants: own row has no action and is refused anyway; suspend and rea
 });
 
 test('an administrator suspended while a form is on its way saves nothing and sees no list', async () => {
-  const third = await join('third-admin@example.invalid', 'Pablo Sanz');
+  const third = await join('third-admin@example.invalid');
   const thirdId = await userId('third-admin@example.invalid');
   await database.prepare("UPDATE portal_participant SET role='admin' WHERE userId=?").bind(thirdId).run();
   const suspendThird = async () => { expect((await form(`/portal/participants/${thirdId}/suspend`, {}, second)).status).toBe(303); };
@@ -340,11 +337,11 @@ test('a known result stays on the page when the list under it cannot be read, wi
   expect(sentHtml).toContain('<a class="link" href="/admin/invitations">');
 
   const self = await form(`/portal/participants/${await userId('owner@example.invalid')}/suspend`, {}, owner,
-    () => database.exec('ALTER TABLE portal_aimharder_connection RENAME TO synthetic_unavailable').then(() => undefined));
+    () => database.exec('ALTER TABLE portal_participant RENAME COLUMN admittedAt TO synthetic_admitted').then(() => undefined));
   try {
     expect(self.status).toBe(409);
     expect(text(await self.text())).toMatch(/Nothing changed You can't suspend or reactivate your own access\..*The participants didn't load/);
-  } finally { await database.exec('ALTER TABLE synthetic_unavailable RENAME TO portal_aimharder_connection'); }
+  } finally { await database.exec('ALTER TABLE portal_participant RENAME COLUMN synthetic_admitted TO admittedAt'); }
 
   await database.exec('ALTER TABLE portal_activity_policy RENAME TO synthetic_unavailable');
   try {

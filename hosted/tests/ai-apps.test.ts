@@ -1,18 +1,19 @@
 // AI apps through the public Worker HTTP boundary, with the real MCP SDK, a
 // real account store and a synthetic AimHarder: choosing an app and its
 // guide, consent, the list, and revoking one app without touching the other,
-// the portal account or the AimHarder connection. Then the ways an
+// the account. Then the ways an
 // authorization request ends without consent (D11, D12, Deny).
 import { get as httpGet } from 'node:http';
 import { afterAll, afterEach, beforeAll, expect, test } from 'vitest';
 import { auth as authorizeSdk, Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { brand } from '../src/brand.js';
-import { SyntheticAimHarder, origin, portalPassword, startPortal, type Portal } from './aimharder-portal-fixture.js';
+import { SyntheticAimHarder, origin, startPortal, type Portal } from './aimharder-portal-fixture.js';
 import { App, allowApp, consentPage, pressInConsent, chatgpt, hermes, registerApps, scope, startAuthorization as startAuthorizationFor, workerFetch } from './ai-apps-fixture.js';
 
 const upstream = new SyntheticAimHarder();
 let portal: Portal;
 let cookie = '';
+const [anaEmail, benEmail] = ['ana.synthetic@example.invalid', 'ben.synthetic@example.invalid'];
 const fetch: typeof globalThis.fetch = (input, init) => workerFetch(portal)(input, init);
 const get = (path: string, session = cookie, extra: Record<string, string> = {}) => fetch(origin + path, { headers: { cookie: session, ...extra } });
 const submit = (path: string, fields: Record<string, string>, session = cookie) => fetch(origin + path, { method: 'POST', headers: { origin, cookie: session, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields).toString() });
@@ -61,15 +62,16 @@ const refresh = (app: App) => fetch(origin + '/api/auth/oauth2/token', { method:
 beforeAll(async () => {
   portal = await startPortal(upstream, 'ai-apps-worker');
   await registerApps(portal);
-  cookie = await portal.signIn('participant@example.invalid');
-  upstream.accounts.set('ana.synthetic@example.invalid', { id: 5101, password: 'synthetic-aimharder-password', gyms: [{ role: 'client', gym: 'North Training', centre_url: 'north-training.aimharder.es', boid: 301 }] });
+  upstream.accounts.set(anaEmail, { id: 5101, password: 'synthetic-aimharder-password', gyms: [{ role: 'client', gym: 'North Training', centre_url: 'north-training.aimharder.es', boid: 301 }] });
+  upstream.accounts.set(benEmail, { id: 5102, password: 'synthetic-ben-password', gyms: [{ role: 'client', gym: 'South Training', centre_url: 'south-training.aimharder.es', boid: 302 }] });
+  await portal.link('portal-fixture', anaEmail);
+  await portal.link('other-participant', benEmail);
+  cookie = await portal.signIn(anaEmail);
 }, 60_000);
 afterAll(async () => { await portal?.dispose(); });
 afterEach(() => { expect(upstream.unexpected.splice(0)).toEqual([]); });
 
-test('a participant chooses an app, follows its guide, allows two apps and revokes one without touching the other, the portal account or the AimHarder connection', async () => {
-  expect((await submit('/portal/aimharder', { participant: 'portal-fixture', username: 'ana.synthetic@example.invalid', password: 'synthetic-aimharder-password' })).status).toBe(303);
-
+test('a participant chooses an app, follows its guide, allows two apps and revokes one without touching the other or the account', async () => {
   // E13 empty, then D5 and the two guides, with this deployment's address.
   const empty = await (await get('/connections')).text();
   expect(empty).toContain('No AI apps yet.');
@@ -128,7 +130,7 @@ test('a participant chooses an app, follows its guide, allows two apps and revok
   expect(confirm.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
   const confirmHtml = decode(await confirm.text());
   expect(confirmHtml).toContain('Revoke ChatGPT?');
-  expect(confirmHtml).toContain('ChatGPT can no longer use your account. Your AimHarder connection and your other AI apps stay.');
+  expect(confirmHtml).toContain('ChatGPT can no longer use your account. Your other AI apps stay.');
   expect(confirmHtml).toContain(`action="/portal/connections/${chatgpt.id}/revoke"`);
   expect(confirmHtml).not.toContain('<script');
   const revoked = await submit(`/portal/connections/${chatgpt.id}/revoke`, {});
@@ -146,7 +148,7 @@ test('a participant chooses an app, follows its guide, allows two apps and revok
     expect([again.status, again.headers.get('location')]).toEqual([303, '/connections']);
 
   // Another participant never sees, confirms or revokes this participant's app.
-  const other = await portal.signIn('other@example.invalid');
+  const other = await portal.signIn(benEmail);
   const foreignConfirm = await get(`/connections/revoke?client=${hermes.id}`, other);
   expect([foreignConfirm.status, foreignConfirm.headers.get('location')]).toEqual([303, '/connections']);
   expect(await (await get('/connections', other)).text()).toContain('No AI apps yet.');
@@ -156,7 +158,7 @@ test('a participant chooses an app, follows its guide, allows two apps and revok
 
 test('an app that is not set up, an expired request, Deny and a callback no longer registered each end where the provider says, never at an unregistered callback', async () => {
   // D11 from the authorize endpoint: an unknown client, and a callback not registered for a known one.
-  const who = await portal.signIn('other@example.invalid');
+  const who = await portal.signIn(benEmail);
   const app = new App(hermes.id, hermes.callback);
   await startAuthorization(app, who);
   for (const [clientId, redirectUri] of [['synthetic-unknown-client', hermes.callback], [hermes.id, 'http://127.0.0.1:9988/callback']] as const) {
@@ -227,7 +229,7 @@ test('an app that is not set up, an expired request, Deny and a callback no long
 test('an app’s request survives signing in: Allow after the session ended goes to Sign in, and a request asking for a fresh sign-in finishes after one', async () => {
   const signInAgain = async (signInPage: string) => {
     const signedIn = await fetch(origin + '/portal/sign-in', { method: 'POST', headers: { origin, 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ email: 'other@example.invalid', password: portalPassword, oauth_query: new URL(signInPage, origin).search.slice(1) }).toString() });
+      body: new URLSearchParams({ email: benEmail, password: upstream.accounts.get(benEmail)!.password, oauth_query: new URL(signInPage, origin).search.slice(1) }).toString() });
     expect(signedIn.status).toBe(303);
     const session = signedIn.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
     const resumed = await fetch(new URL(signedIn.headers.get('location')!, origin), { headers: { cookie: session, accept: 'application/json' } });
@@ -236,7 +238,7 @@ test('an app’s request survives signing in: Allow after the session ended goes
 
   // Allow pressed after the session ended: Sign in with the signed request, then consent again, never a raw error.
   const app = new App(hermes.id, hermes.callback);
-  const session = await portal.signIn('other@example.invalid');
+  const session = await portal.signIn(benEmail);
   const consent = await startAuthorization(app, session);
   // The page was open while signed in; its Allow is pressed once the session is gone.
   const signedOut = await pressInConsent(portal, await consentPage(portal, consent, session), 'Allow', '');
@@ -274,8 +276,8 @@ test('an app’s request survives signing in: Allow after the session ended goes
 });
 
 test('the ChatGPT client gets no code at an unregistered chatgpt.com callback or with a wrong PKCE verifier, and another participant can neither see nor revoke it', async () => {
-  const owner = await portal.signIn('other@example.invalid');
-  const stranger = await portal.signIn('participant@example.invalid');
+  const owner = await portal.signIn(benEmail);
+  const stranger = await portal.signIn(anaEmail);
 
   // A chatgpt.com callback this client has not registered: D11 at authorize, and a consent address naming it is never shown.
   const app = new App(chatgpt.id, chatgpt.callback);
@@ -307,25 +309,22 @@ test('the ChatGPT client gets no code at an unregistered chatgpt.com callback or
   const foreignConfirm = await get(`/connections/revoke?client=${chatgpt.id}`, stranger);
   expect([foreignConfirm.status, foreignConfirm.headers.get('location')]).toEqual([303, '/connections']);
   expect((await submit(`/portal/connections/${chatgpt.id}/revoke`, {}, stranger)).status).toBe(303);
-  // Still authorized: the call reaches the tool, which says this owner has not connected AimHarder (a revoked token gets 401).
-  expect(JSON.stringify((await accountContext(owned)).content)).toContain('not-connected');
+  // Still authorized: the call answers for its owner (a revoked token gets 401).
+  expect((await accountContext(owned)).structuredContent).toMatchObject({ account: { authenticated: true } });
   expect((await (await get('/api/portal/connections', owner)).json() as { connections: unknown[] }).connections).toContainEqual({ clientId: chatgpt.id, name: 'ChatGPT' });
 });
 
 test('two participants authorize the one Hermes client: each sees and revokes only their own access, and the other keeps working', async () => {
-  const people = { ana: cookie, ben: await portal.signIn('other@example.invalid') };
-  // Explicit start: Ana has her AimHarder account connected, Ben has none, and neither has Hermes authorized.
-  for (const session of Object.values(people)) await fetch(origin + '/api/portal/aimharder/disconnect', { method: 'POST', headers: { origin, cookie: session, 'content-type': 'application/json' }, body: '{}' });
-  expect((await submit('/portal/aimharder', { participant: 'portal-fixture', username: 'ana.synthetic@example.invalid', password: 'synthetic-aimharder-password' }, people.ana)).status).toBe(303);
-  expect(await (await get('/api/portal/aimharder', people.ben)).json()).toMatchObject({ status: 'not-connected' });
+  const people = { ana: cookie, ben: await portal.signIn(benEmail) };
+  // Explicit start: neither has Hermes authorized.
   for (const session of Object.values(people)) expect((await submit(`/portal/connections/${hermes.id}/revoke`, {}, session)).status).toBe(303);
   const ana = new App(hermes.id, hermes.callback);
   const ben = new App(hermes.id, hermes.callback);
   await allowApp(portal, ana, people.ana);
   await allowApp(portal, ben, people.ben);
-  // Each token answers for its own person: Ana's gym, and Ben's missing AimHarder connection.
+  // Each token answers for its own person: Ana's gym, and Ben's.
   const answersForAna = async (app: App) => expect((await accountContext(app)).structuredContent).toMatchObject({ account: { authenticated: true }, selectedGym: { name: 'North Training' } });
-  const answersForBen = async (app: App) => expect(JSON.stringify((await accountContext(app)).content)).toContain('not-connected');
+  const answersForBen = async (app: App) => expect((await accountContext(app)).structuredContent).toMatchObject({ account: { authenticated: true }, selectedGym: { name: 'South Training' } });
   const listed = async (session: string) => (await (await get('/api/portal/connections', session)).json() as { connections: { clientId: string }[] }).connections.filter(app => app.clientId === hermes.id);
   for (const session of Object.values(people)) expect(await listed(session)).toEqual([{ clientId: hermes.id, name: 'Hermes' }]);
   await answersForAna(ana);

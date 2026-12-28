@@ -5,10 +5,10 @@
  *
  * The chooser and the guides are content that a page places. In Settings
  * they sit under the AI apps tab and the shell shows their title; in
- * onboarding (#112) the page passes its `step`, and the content carries the
- * step indicator and its own title, as `connectForm` does.
+ * first setup (#112) the page passes `setup`, and the content carries its own
+ * title, under the step indicator when there is a count.
  */
-import type { ConnectStep } from './aimharder-settings.js';
+import type { Step } from './setup-step.js';
 import { aiAppClients, clientScopes, type AiApp } from './ai-app-clients.js';
 import { brand } from './brand.js';
 import { aiApps } from './messages/ai-apps.js';
@@ -38,16 +38,20 @@ export function appOfCallback(uri: string): AiApp | null {
   return null;
 }
 
+/** First setup, with its place in the count when there is one. */
+type Setup = { step?: Step };
+const indicator = (setup: Setup, locale: Locale) => setup.step ? stepIndicator(setup.step.current, setup.step.total, locale) : '';
+
 /** D5: the apps to choose from. `guideHref` is where each app's guide opens. */
-export function chooseAppContent(locale: Locale, options: { step?: ConnectStep | undefined; guideHref: (app: AiApp) => string }): string {
+export function chooseAppContent(locale: Locale, options: { setup?: Setup | undefined; guideHref: (app: AiApp) => string }): string {
   const t = aiApps(locale);
   const rows = aiAppList.map(app => listRow({ title: aiAppNames[app], href: options.guideHref(app), leadingHtml: mark(app) })).join('');
-  return `${options.step ? `${stepIndicator(options.step.current, options.step.total, locale)}${pageTitle(t.chooseApp)}` : ''}<div class="group-body">${rows}</div>`;
+  return `${options.setup ? `${indicator(options.setup, locale)}${pageTitle(t.chooseApp)}` : ''}<div class="group-body">${rows}</div>`;
 }
 
 export type GuideOptions = {
-  /** Onboarding's step; Settings leaves it out. */
-  step?: ConnectStep | undefined;
+  /** First setup; Settings leaves it out. */
+  setup?: Setup | undefined;
   /** This deployment's MCP endpoint. */
   serverUrl: string;
   /** Where «Use a different app» leads: the chooser. */
@@ -97,7 +101,7 @@ export function guideContent(locale: Locale, app: AiApp, options: GuideOptions):
   ];
   const title = t.guideTitle(aiAppNames[app]);
   const description = guideDescription(locale, app);
-  const head = options.step ? `${stepIndicator(options.step.current, options.step.total, locale)}${description ? pageHead(title, description) : pageTitle(title)}` : '';
+  const head = options.setup ? `${indicator(options.setup, locale)}${description ? pageHead(title, description) : pageTitle(title)}` : '';
   const open = app === 'chatgpt' ? button({ label: t.openChatgpt, href: chatgptPlugins, trailingIcon: 'external-link', block: true, newTab: true }) : '';
   return `${head}<div class="guide">${steps.map(([stepTitle, body], index) => guideStep(index + 1, stepTitle, body)).join('')}</div>${open}${link(t.differentApp, options.chooseHref)}`;
 }

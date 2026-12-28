@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { HostedEnvironment } from './auth.js';
 import { createAuth } from './auth.js';
 import { digest, invitationLifetime, normalizeEmail, participant } from './admission.js';
-import { mailConfigured, sendPortalMail } from './mail.js';
+import { mailConfigured, sendInvitation } from './mail.js';
 import type { Locale } from './ui/i18n.js';
 import { preferencesOf } from './ui/preferences.js';
 
@@ -50,7 +50,7 @@ export async function issueInvitation(env: HostedEnvironment, input: unknown, lo
     .bind(id, email, await digest(token), Date.now() + invitationLifetime, Date.now()).run();
   const url = new URL('/accept-invitation', env.BASE_URL);
   url.searchParams.set('token', token);
-  try { await sendPortalMail(env, { kind: 'invitation', to: email, url: url.href, locale }); }
+  try { await sendInvitation(env, { to: email, url: url.href, locale }); }
   catch {
     const revoked = await env.AUTH_DB.prepare('UPDATE portal_invitation SET revokedAt=? WHERE id=? AND acceptedAt IS NULL').bind(Date.now(), id).run();
     return { kind: 'not-delivered', email, revoked: Boolean(revoked.meta.changes) };

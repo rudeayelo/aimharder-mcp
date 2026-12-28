@@ -2,6 +2,8 @@
 
 Status: accepted on 2026-12-25 for [#114](https://github.com/rudeayelo/aimharder-mcp/issues/114), under [#103](https://github.com/rudeayelo/aimharder-mcp/issues/103). It builds on the [portal shell](2026-12-25-portal-shell-assets-csp-and-preferences.md), the [admission](2026-10-18-invited-password-admission.md), [suspension](2026-10-19-hosted-participant-suspension.md) and [activity role access](2026-10-19-hosted-activity-role-access.md) decisions, which keep their rules.
 
+Amended, 2026-12-28: rows and confirmations name the invited address, because [people sign in with AimHarder](2026-12-28-sign-in-with-the-aimharder-account.md) and the service asks for no name.
+
 ## Context
 
 Administration had three plain pages linked from `/`: invitations, participants and «Activity access by role», each saving one setting at a time and answering with a redirect. The Round 8 frames define a way in from Settings, an index on mobile, three tabs on desktop, a confirmation before revoke, suspend and reactivate, one save for the four permission switches, and a message for every outcome the server knows, including a change another administrator made first.

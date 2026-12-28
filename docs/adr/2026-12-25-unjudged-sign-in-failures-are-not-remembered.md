@@ -2,6 +2,8 @@
 
 Status: accepted on 2026-12-25 for [#183](https://github.com/rudeayelo/aimharder-mcp/issues/183), under [#103](https://github.com/rudeayelo/aimharder-mcp/issues/103). It amends the latch in [account discovery, local runtime and bounded sessions](2026-09-21-account-discovery-and-local-runtime.md) and applies [credentials and read-only operations](2026-09-21-credential-security-and-read-only-access.md).
 
+Amended, 2026-12-28: in the hosted service a remembered rejection is cleared by [signing in with AimHarder](2026-12-28-sign-in-with-the-aimharder-account.md); connecting, replacing and disconnecting no longer exist. What is remembered is unchanged.
+
 ## Context
 
 The API client remembered every failed sign-in until it was rebuilt (`#authenticationFailure` in `src/client.ts`). One AimHarder outage at sign-in therefore stopped the local server until a restart, and a hosted account until its AimHarder password was saved again or its account object restarted: no request reached AimHarder after it recovered. The latch exists so that repeated tool calls never resubmit credentials AimHarder rejected; an outage is not a rejection.

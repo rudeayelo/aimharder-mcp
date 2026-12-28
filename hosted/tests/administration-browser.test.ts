@@ -1,9 +1,9 @@
 // Administration in a real Chromium: keyboard focus through the pages, and the
 // Loading state of a pressed button while its form is on the way. With
 // PORTAL_SCREENSHOTS=<directory> it also saves a screenshot of every state of
-// the round-8 frames, mobile (390px) and desktop (1280px), Light and Dark,
+// the frames, mobile (390px) and desktop (1280px), Light and Dark,
 // English and Spanish. Chromium's requests are answered by the local Worker
-// runtime (no port); only the mail provider is synthetic.
+// runtime (no port); only the mail provider and AimHarder are synthetic.
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -12,8 +12,12 @@ import { chromium, type Browser, type BrowserContext, type Page } from 'playwrig
 import { buildWorker } from '../build.mjs';
 import { initializeTestRecovery } from './recovery-fixture.js';
 import { seedAdministration } from './administration-seed.js';
+import { SyntheticAimHarder } from './aimharder-portal-fixture.js';
+import { accountObjects, enter, upstreamPassword, vault } from './sign-in-fixture.js';
 
 const origin = 'http://localhost:8787';
+const secret = 'synthetic-browser-secret-with-at-least-32-characters';
+const upstream = new SyntheticAimHarder();
 const shots = process.env.PORTAL_SCREENSHOTS;
 const candidates = ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable'];
 let browser: Browser;
@@ -27,11 +31,11 @@ const sessions = new Map<Miniflare, { name: string; value: string }[]>();
 async function runtime(mail: boolean): Promise<Miniflare> {
   const worker = new Miniflare(convertV4MiniflareOptions({
     modules: true, scriptPath: 'dist/administration-browser-worker.js', compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'],
-    assets: { directory: assetsDirectory, routerConfig: { has_user_worker: true } }, d1Databases: ['AUTH_DB', 'RECOVERY_DB'],
-    bindings: { RECOVERY_AUTHORITY_ID: 'synthetic-authority', BASE_URL: origin, AUTH_SECRET: 'synthetic-browser-secret-with-at-least-32-characters',
+    assets: { directory: assetsDirectory, routerConfig: { has_user_worker: true } }, d1Databases: ['AUTH_DB', 'RECOVERY_DB'], durableObjects: accountObjects,
+    bindings: { ...vault, RECOVERY_AUTHORITY_ID: 'synthetic-authority', BASE_URL: origin, AUTH_SECRET: secret,
       ...(mail ? { MAIL_FROM: 'noreply@example.invalid', RESEND_API_KEY: 'synthetic-resend-key' } : {}) },
     outboundService: request => {
-      if (request.url !== 'https://api.resend.com/emails') throw new Error('Unexpected external request');
+      if (request.url !== 'https://api.resend.com/emails') return upstream.answer(request as unknown as Request);
       return mailFails ? new Response('synthetic-provider-error', { status: 503 }) : Response.json({ id: 'synthetic-message' });
     },
   }));
@@ -41,14 +45,14 @@ async function runtime(mail: boolean): Promise<Miniflare> {
     await database.exec((await readFile(`migrations/${name}`, 'utf8')).replaceAll('\n', ' '));
   await worker.dispatchFetch(`${origin}/__fixture`);
   await seedAdministration(database);
-  sessions.set(worker, await signIn(worker, 'participant@example.invalid'));
+  sessions.set(worker, await signIn(worker, 'portal-fixture'));
   return worker;
 }
-async function signIn(worker: Miniflare, email: string) {
-  const response = await worker.dispatchFetch(`${origin}/api/auth/sign-in/email`, { method: 'POST', headers: { origin, 'content-type': 'application/json' },
-    body: JSON.stringify({ email, password: 'synthetic-portal-password' }) });
-  expect(response.status).toBe(200);
-  return response.headers.getSetCookie().map(cookie => { const [name, ...value] = cookie.split(';')[0]!.split('='); return { name: name!, value: value.join('=') }; });
+/** Signs a seeded participant in with a synthetic AimHarder account of their own. */
+async function signIn(worker: Miniflare, userId: string) {
+  const [email, id] = [`${userId}@athletes.invalid`, userId === 'portal-fixture' ? 7101 : 7102];
+  upstream.accounts.set(email, { id, password: upstreamPassword, gyms: [{ role: 'client', gym: 'North Training', centre_url: 'north-training.aimharder.es', boid: 301 }] });
+  return (await enter(worker, origin, { userId, email, id })).split('; ').map(cookie => { const [name, ...value] = cookie.split('='); return { name: name!, value: value.join('=') }; });
 }
 
 beforeAll(async () => {
@@ -222,7 +226,7 @@ test.runIf(Boolean(shots))('screenshots of every administration state', async ()
   await shoot('h0-settings-as-an-administrator', '/', { width: 390, locale: 'en', theme: 'dark' });
   await shoot('h0-settings-as-an-administrator', '/connections', { width: 1280, locale: 'en', theme: 'dark' });
   await shoot('h1-administration-index', '/admin', { width: 390 });
-  const member = await signIn(mailing, 'lucia.moreno@example.com');
+  const member = await signIn(mailing, 'other-participant');
   await shoot('h8-no-access', '/admin/invitations', { session: member });
 
   // H2 Invitations.

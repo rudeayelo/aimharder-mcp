@@ -19,8 +19,11 @@ let cookie = '';
 let parent = '';
 beforeAll(async () => {
   // The harness serves an HTTPS origin, as the script requires, and the SQL is generated for it.
-  portal = await startPortal(new SyntheticAimHarder(), 'prepare-client-worker', deployment);
-  cookie = await portal.signIn('participant@example.invalid');
+  const upstream = new SyntheticAimHarder();
+  upstream.accounts.set('ana.synthetic@example.invalid', { id: 5101, password: 'synthetic-aimharder-password', gyms: [{ role: 'client', gym: 'North Training', centre_url: 'north-training.aimharder.es', boid: 301 }] });
+  portal = await startPortal(upstream, 'prepare-client-worker', deployment);
+  await portal.link('portal-fixture', 'ana.synthetic@example.invalid');
+  cookie = await portal.signIn('ana.synthetic@example.invalid');
   parent = await mkdtemp(join(tmpdir(), 'prepare-client-'));
 }, 60_000);
 afterAll(async () => { await portal?.dispose(); if (parent) await rm(parent, { recursive: true, force: true }); });
@@ -71,7 +74,7 @@ test('the generated registration is exactly what the guides show, and applying i
   await allowApp(portal, app, cookie);
   const client = new Client({ name: 'synthetic-hermes', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
   await client.connect(new StreamableHTTPClientTransport(new URL(`${deployment}/mcp`), { authProvider: app, fetch }));
-  try { expect(JSON.stringify((await client.callTool({ name: 'get_account_context', arguments: {} })).content)).toContain('not-connected'); } finally { await client.close(); }
+  try { expect((await client.callTool({ name: 'get_account_context', arguments: {} })).structuredContent).toMatchObject({ selectedGym: { name: 'North Training' } }); } finally { await client.close(); }
   const refreshed = await fetch(`${deployment}/api/auth/oauth2/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'refresh_token', client_id: app.id, refresh_token: app.savedTokens!.refresh_token!, resource: `${deployment}/mcp` }) });
   expect(refreshed.status).toBe(200);

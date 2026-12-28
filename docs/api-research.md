@@ -15,7 +15,22 @@ The observed `.es` login frontend posts JSON (`username`, `password`, `iniframe`
 
 `GET https://aimharder.es/api/whoami` returned one row matching the login account. An unauthenticated request returned HTTP 200 with `data: []`, so HTTP status alone does not prove login. The row had one `client` membership with source `gym` name, `<slug>.aimharder.es` `centre_url`, numeric `id` and `boid`. The MCP gym ID is the verified hostname slug; later schedule checks established `boid` as the `box` query parameter. Names, photos and permission hashes are discarded.
 
-No authoritative gym-zone field was found. The tested gym's `Europe/Madrid` zone was confirmed by the user for live date checks. Since the [2026-09-24 zone decision](adr/2026-09-24-default-gym-time-zone.md), an unconfigured gym receives an explicitly marked **assumed** `Europe/Madrid` zone. This is product behavior, not API discovery. Multi-gym accounts, other roles/domains, real expiry timing, 2FA, invalid-password payloads and rate limits remain unverified live. Redirects are rejected; `.com` cookie equivalence is not assumed.
+No authoritative gym-zone field was found. The tested gym's `Europe/Madrid` zone was confirmed by the user for live date checks. Since the [2026-09-24 zone decision](adr/2026-09-24-default-gym-time-zone.md), an unconfigured gym receives an explicitly marked **assumed** `Europe/Madrid` zone. This is product behavior, not API discovery. Multi-gym accounts, other roles/domains, real expiry timing, 2FA and rate limits remain unverified live; an invalid password is [recorded below](#rejected-sign-in-2026-12-28). Redirects are rejected; `.com` cookie equivalence is not assumed.
+
+## Rejected sign-in (2026-12-28)
+
+Observed with the maintainer's own account and their authorization, once: one sign-in with a wrong password and, right after it, one with the correct password. No password, cookie value or account ID was kept.
+
+| | Wrong password | Correct password, right after |
+| --- | --- | --- |
+| Status | HTTP 401 | HTTP 200 |
+| Body | JSON `error` with `code` `"401"` (a string) and `message` `"LOGIN_ERROR_LOGIN"` | `data.auth.authOK: true` and a numeric `data.userData.id` |
+| Cookies | None | `ah_menu` and `amhrdrauth` |
+| Limit headers | No `retry-after`, no `x-ratelimit-*` | Not recorded |
+
+The client already treats HTTP 401 on login as `AUTHENTICATION_FAILED`, before reading the body, so nothing depends on the message. One failed sign-in does not block the account.
+
+Unknown: how many failures AimHarder allows and what it does then, and what it answers for an email it does not know. Do not test either against AimHarder: the first could lock somebody out, and the second would ask about other people's accounts. The hosted service has its own limit on failed attempts ([decision](adr/2026-12-28-sign-in-with-the-aimharder-account.md)).
 
 ## Earlier samples and reference code
 

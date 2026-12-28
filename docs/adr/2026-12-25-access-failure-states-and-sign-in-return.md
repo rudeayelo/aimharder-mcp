@@ -2,6 +2,8 @@
 
 Status: accepted for [#107](https://github.com/rudeayelo/aimharder-mcp/issues/107) on 2026-12-25, amended by its second and third review rounds the same day. It builds on [invited password admission](2026-10-18-invited-password-admission.md), [Google sign-in and explicit linking](2026-10-18-google-sign-in-and-explicit-linking.md), [participant suspension](2026-10-19-hosted-participant-suspension.md) and the [portal shell](2026-12-25-portal-shell-assets-csp-and-preferences.md). None of them is superseded.
 
+Superseded in part, 2026-12-28, by [sign in with the AimHarder account](2026-12-28-sign-in-with-the-aimharder-account.md): the verification, recovery and Google pages and their codes no longer exist, and the failures of signing in are the ones listed there. The two invitation pages (expired, and cannot be used), one generic refusal, and the way back to Sign in (E15, AI apps) stay as decided here.
+
 ## Context
 
 The invitation, verification, sign-in and recovery pages answered most failures with one generic message, verification links ended in JSON, and Google sign-in landed on `/account`. The approved frames (A2–A9, B2–B6, C1–C10, D8, E15) give each failure its own page. A signed-out visitor must still never learn whether an account exists, by text, status, headers or timing. Suspension must stay indistinguishable from a wrong password ([#150](https://github.com/rudeayelo/aimharder-mcp/issues/150)).

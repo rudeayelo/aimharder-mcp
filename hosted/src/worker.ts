@@ -11,7 +11,6 @@ import { handleAdministration } from './administration.js';
 import {maintainDeletedAccounts} from './recovery-maintenance.js';
 import { handleAccountDeletion } from './account-deletion.js';
 import { acquireRecoveryLease, releaseRecoveryLease } from './recovery-authority.js';
-import { handleIdentity } from './identity.js';
 import { handlePortal, signInFirst } from './portal.js';
 import { handleFirstSetup } from './first-setup.js';
 import { handleParticipants } from './participants.js';
@@ -30,7 +29,7 @@ import { registerActivityDeletion } from './activity-deletion.js';
 import { registerBookingCreation } from './booking-creation.js';
 import { registerActivityQueries } from './activity-queries.js';
 import { registerScheduleQueries } from './schedule-queries.js';
-import { handleAimHarderSettings } from './aimharder-settings.js';
+import { handleAccount } from './account.js';
 import { chatError, chatFailure } from './chat-texts.js';
 import { brand } from './brand.js';
 export { AccountConnection } from './account-connection.js';
@@ -59,7 +58,7 @@ async function dispatchHostedRequest(
   // Signed-in pages and consent send a signed-out reader to Sign in and back.
   const signIn = await signInFirst(request, env, auth);
   if (signIn) return signIn;
-  if (new URL(request.url).pathname !== '/mcp') return await handleAccountDeletion(request, env, auth) ?? await handleParticipants(request, env, auth) ?? await handleAdministration(request, env, auth) ?? await handleAimHarderSettings(request, env, auth) ?? await handleConnections(request, env, auth) ?? await handleIdentity(request, env, auth) ?? await handleInvitations(request, env, auth) ?? await handleFirstSetup(request, env, auth) ?? await handlePortal(request, env, auth) ?? auth.handler(request);
+  if (new URL(request.url).pathname !== '/mcp') return await handleAccountDeletion(request, env, auth) ?? await handleParticipants(request, env, auth) ?? await handleAdministration(request, env, auth) ?? await handleAccount(request, env, auth) ?? await handleConnections(request, env, auth) ?? await handleInvitations(request, env, auth) ?? await handleFirstSetup(request, env, auth) ?? await handlePortal(request, env, auth) ?? auth.handler(request);
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
   return requireMcpAuth(
     auth,
@@ -100,15 +99,7 @@ async function dispatchHostedRequest(
                 const connection = await resolveConnection(claims.sub);
                 if (!connection) {
                   outcome={outcome:'denied',code:'NOT_CONNECTED'};
-                  return {
-                    isError: true,
-                    content: [
-                      {
-                        type: 'text',
-                        text: 'No AimHarder connection is configured for this portal account.',
-                      },
-                    ],
-                  };
+                  return { isError: true, content: [{ type: 'text', text: JSON.stringify(chatFailure(env, { status: 'not-connected' })) }] };
                 }
                 const result = await new AimHarderClient(connection).getAccountContext(gymId);
                 outcome={outcome:'success'};
@@ -157,7 +148,7 @@ export async function handleHostedRequest(request:Request,env:HostedEnvironment,
     let lease:string|null;
     try{lease=await acquireRecoveryLease(env,null);}catch{telemetry?.httpOutcome({outcome:'technical_failure',code:'RECOVERY_UNAVAILABLE'});return response=unavailable();}
     if(!lease){telemetry?.httpOutcome({outcome:'technical_failure',code:'RECOVERY_UNAVAILABLE'});return response=unavailable();}
-    try{return response=await dispatchHostedRequest(request,{...env,RECOVERY_LEASE:lease,...(telemetry?{TELEMETRY:telemetry}:{}),...(ctx?{BACKGROUND:(work:Promise<unknown>)=>ctx.waitUntil(work)}:{})},resolveConnection);}
+    try{return response=await dispatchHostedRequest(request,{...env,RECOVERY_LEASE:lease,...(telemetry?{TELEMETRY:telemetry}:{})},resolveConnection);}
     finally{await releaseRecoveryLease(env,lease);}
   }catch(error){
     if(area)return response=somethingWentWrong(request,area,500);

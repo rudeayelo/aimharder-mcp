@@ -1,9 +1,9 @@
-// First setup and the Settings index in a real Chromium, reached the way a
-// person reaches them (a typed AimHarder sign-in, the real MCP SDK as the AI
-// app): D1 moves on by itself without a script and Back never posts or shows
-// the password again; D15 animates the Kettle once without a CSP violation,
-// and keeps its poster and a working Done without WebGL, with reduced motion
-// or when its script fails; every page meets contrast, focus and 200% text.
+// First setup's own states and the celebration in a real Chromium, reached the
+// way a person reaches them (the real MCP SDK as the AI app): D15 animates the
+// Kettle once without a CSP violation, and keeps its poster and a working Done
+// without WebGL, with reduced motion or when its script fails; every page meets
+// contrast, focus and 200% text. The setup steps and Settings with their frames
+// are in aimharder-sign-in-browser.test.ts.
 // With PORTAL_SCREENSHOTS=<directory> it also saves a screenshot of every
 // state, mobile and desktop, Light and Dark, English and Spanish.
 import { existsSync } from 'node:fs';
@@ -52,7 +52,6 @@ beforeAll(async () => {
   if (!executablePath) throw new Error('No Chromium found; set KETTLE_CHROMIUM to a Chromium or Chrome executable');
   portal = await startPortal(upstream, 'first-setup-browser-worker');
   await registerApps(portal);
-  cookie = await portal.signIn('participant@example.invalid');
   // Software WebGL, as in the Kettle checks, so the animation runs without a GPU.
   const port = await listen();
   browser = await chromium.launch({ executablePath, args: [
@@ -64,52 +63,27 @@ beforeAll(async () => {
 afterAll(async () => { await browser?.close(); server?.close(); await portal?.dispose(); expect(upstream.unexpected).toEqual([]); });
 beforeEach(() => { upstream.down = false; });
 
-const post = (path: string, fields: Record<string, string>) => workerFetch(portal)(origin + path, {
-  method: 'POST', headers: { origin, cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields).toString(),
-});
-/** A person who just signed in for the first time: no connection, no app ever authorized. */
-async function firstSignIn() {
-  upstream.accounts.set(email, { id: 4101, password, gyms: [north] });
-  upstream.accounts.set('several.synthetic@example.invalid', { id: 4102, password, gyms: [north, south] });
+/** A person who just signed in for the first time: no app ever authorized. */
+async function firstSignIn(gyms = [north]) {
+  upstream.accounts.set(email, { id: 4101, password, gyms });
+  await portal.link('portal-fixture', email);
   const database = await portal.worker.getD1Database('AUTH_DB');
   await database.batch(['portal_mcp_grant', 'portal_mcp_revocation', 'oauthConsent', 'oauthAccessToken', 'oauthRefreshToken', 'portal_aimharder_connection']
     .map(table => database.prepare(`DELETE FROM ${table} WHERE userId='portal-fixture'`)));
+  cookie = await portal.signIn(email);
 }
-const connected = (username = email) => async () => {
-  await firstSignIn();
-  expect((await post('/portal/aimharder', { participant: 'portal-fixture', setup: 'connect', username, password })).status).toBe(303);
-};
-/** Connected and ChatGPT authorized; returns the celebration cookie the consent answer set. */
+/** ChatGPT authorized; returns the celebration cookie the consent answer set. */
 async function authorized(): Promise<string> {
-  await connected()();
+  await firstSignIn();
   let set = '';
   await allowApp(portal, new App(chatgpt.id, chatgpt.callback), cookie, decided => { set = decided.headers.getSetCookie().find(value => value.startsWith('portal_celebration=')) ?? ''; });
   return set.split(';')[0]!;
 }
 
-/** Authorized, and AimHarder rejects the stored password the next time it is used. */
-async function signInRejected() {
-  await authorized();
-  upstream.changePassword(email, 'synthetic-changed-password-canary');
-  await workerFetch(portal)(origin + '/aimharder', { headers: { cookie } });
-}
-
-type State = { name: string; path: string; prepare: () => Promise<string | void>; width?: number };
+type State = { name: string; path: string; prepare: () => Promise<string | void> };
 const states: State[] = [
-  { name: 'd1-connect', path: '/setup', prepare: firstSignIn },
-  { name: 'd1-connected', path: '/setup/connected', prepare: connected() },
-  { name: 'd3-gym', path: '/setup/gym?connected=1', prepare: connected('several.synthetic@example.invalid') },
-  { name: 'd3-not-responding', path: '/setup/gym', prepare: async () => { await connected('several.synthetic@example.invalid')(); upstream.down = true; } },
-  { name: 'd5-choose', path: '/setup/app?connected=1', prepare: connected() },
-  { name: 'd6-guide', path: '/setup/app/chatgpt', prepare: connected() },
-  { name: 'd6-guide-hermes', path: '/setup/app/hermes', prepare: connected() },
-  // The index is the mobile Settings page; a wide screen opens the AimHarder tab instead.
-  { name: 'settings-index', path: '/', prepare: async () => { await authorized(); }, width: 375 },
-  { name: 'settings-index-attention', path: '/', prepare: async () => { await firstSignIn(); await allowApp(portal, new App(chatgpt.id, chatgpt.callback), cookie); }, width: 375 },
-  // AimHarder rejected the stored sign-in: the reconnect dialog over the index, in every width; after «Not now», the index with its notice.
-  { name: 'settings-index-reconnect', path: '/', prepare: signInRejected },
-  { name: 'settings-index-not-now', path: '/?later=1', width: 390, prepare: signInRejected },
-  { name: 'f5-apps-waiting', path: '/aimharder', prepare: async () => { await firstSignIn(); await allowApp(portal, new App(chatgpt.id, chatgpt.callback), cookie); } },
+  { name: 'd3-not-responding', path: '/setup/gym', prepare: async () => { await firstSignIn([north, south]); upstream.down = true; } },
+  { name: 'd6-guide', path: '/setup/app/chatgpt', prepare: () => firstSignIn() },
   { name: 'd15-celebration', path: '/', prepare: authorized },
 ];
 
@@ -162,33 +136,10 @@ async function open(path: string, options: Options = {}): Promise<Opened> {
 }
 async function openState(state: State, options: Options = {}) {
   const extraCookie = await state.prepare();
-  const opened = await open(state.path, { ...(state.width ? { width: state.width } : {}), ...options, ...(extraCookie ? { extraCookie } : {}) });
+  const opened = await open(state.path, { ...options, ...(extraCookie ? { extraCookie } : {}) });
   upstream.down = false;
   return opened;
 }
-
-test('D1 moves on to the next step by itself without a script, and Back neither posts the form again nor shows the password', async () => {
-  await firstSignIn();
-  // `/` sends here (tests/first-setup.test.ts); a route handler never sees the target of a redirect Chromium navigated to itself.
-  const { page, context } = await open('/setup', { width: 375 });
-  await page.fill('#connect-username', email);
-  await page.fill('#connect-password', password);
-  await page.click('form button[type="submit"]');
-  await page.waitForURL(`${origin}/setup/connected`);
-  if (shots) await page.screenshot({ path: `${shots}/flow-d1-connected-mobile-en.png`, fullPage: true });
-  const logins = upstream.calls.length;
-  // The server's refresh moves on: the page loads no script.
-  expect(await page.locator('script').count()).toBe(0);
-  await page.waitForURL(`${origin}/setup/app?connected=1`, { timeout: 10_000 });
-  expect(await page.locator('p.visually-hidden', { hasText: 'AimHarder connected.' }).count()).toBe(1);
-
-  // The form's redirect replaced its POST in the history: Back reaches D1's success as a GET.
-  await page.goBack();
-  expect(new URL(page.url()).pathname).toBe('/setup/connected');
-  expect(await page.content()).not.toContain(password);
-  expect(upstream.calls.length, 'no page reached by Back asked AimHarder again').toBe(logins);
-  await context.close();
-}, 60_000);
 
 test('the celebration plays the Kettle once and it comes back to rest, without a CSP violation, and Done leads to Settings', async () => {
   const celebration = states.find(state => state.name === 'd15-celebration')!;
@@ -211,9 +162,9 @@ test('the celebration plays the Kettle once and it comes back to rest, without a
   expect(await violations()).toEqual([]);
   // What the page downloads (uncompressed), for the delivery report.
   if (shots) await writeFile(`${shots}/d15-downloads.json`, JSON.stringify({ total: [...downloaded.values()].reduce((sum, bytes) => sum + bytes, 0), ...Object.fromEntries(downloaded) }, null, 2));
-  // Done goes to Settings; a wide screen opens its AimHarder tab.
+  // Done goes to Settings; a wide screen opens it on Account.
   await page.getByRole('link', { name: 'Done' }).click();
-  await page.waitForURL(`${origin}/aimharder`);
+  await page.waitForURL(`${origin}/account`);
   expect(await page.locator('.layer').count()).toBe(0);
   await context.close();
 }, 90_000);
@@ -245,18 +196,7 @@ test('without WebGL, with reduced motion or when the script fails, the celebrati
   }
 }, 120_000);
 
-test('after «Not now» a wide screen opens the AimHarder tab without the dialog, and its notice opens the dialog again', async () => {
-  await signInRejected();
-  const wide = await open('/?later=1', { width: 1440 });
-  await wide.page.waitForURL(`${origin}/aimharder?later=1`);
-  expect(await wide.page.locator('.layer').count()).toBe(0);
-  await wide.page.click('a[href="/aimharder/reconnect"]');
-  await wide.page.waitForURL(`${origin}/aimharder/reconnect`);
-  expect(await wide.page.locator('.layer #reconnect-password').count()).toBe(1);
-  await wide.context.close();
-}, 60_000);
-
-test('every first setup and Settings index state meets WCAG AA contrast in Light and Dark', async () => {
+test('every state meets WCAG AA contrast in Light and Dark', async () => {
   for (const state of states) for (const theme of ['light', 'dark'] as const) {
     const { page, context } = await openState(state, { theme });
     // Under D15 the index is inert: only the layer's heading is there for the reader.
@@ -266,12 +206,11 @@ test('every first setup and Settings index state meets WCAG AA contrast in Light
   }
 }, 240_000);
 
-test('every focusable element of every state shows a focus indicator when reached by keyboard, and D15 and the reconnect dialog keep the keyboard inside their layer', async () => {
+test('every focusable element of every state shows a focus indicator when reached by keyboard, and D15 keeps the keyboard inside its layer', async () => {
   for (const state of states) {
     const { page, context } = await openState(state);
     const seen = await focusWalk(page);
     if (state.name === 'd15-celebration') expect(seen.map(focused => focused.key.split('[')[1]), state.name).toEqual(['/]']);
-    else if (state.name === 'settings-index-reconnect') expect(seen.map(focused => focused.key.split('[')[1]), state.name).toEqual(['password]', 'Reconnect]', '/?later=1]']);
     else expect(seen.length, state.name).toBeGreaterThan(3);
     for (const focused of seen) expect(focused.indicator, `${state.name} ${focused.key}`).toBe(true);
     await context.close();
@@ -290,7 +229,7 @@ test('200% text on a 320px phone, in Spanish, keeps every state readable: no sid
 
 test.runIf(Boolean(shots))('review screenshots of every state', async () => {
   for (const state of states) for (const locale of ['en', 'es'] as const) for (const theme of ['light', 'dark'] as const) for (const width of [390, 1440]) {
-    const { page, context } = await openState({ ...state, width: state.width ?? width }, { locale, theme, width: state.width ?? width, context: { reducedMotion: 'reduce' } });
+    const { page, context } = await openState(state, { locale, theme, width, context: { reducedMotion: 'reduce' } });
     await page.screenshot({ path: `${shots}/${state.name}-${width < 600 ? 'mobile' : 'desktop'}-${locale}-${theme}.png`, fullPage: true });
     await context.close();
   }

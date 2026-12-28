@@ -9,10 +9,9 @@ The integration implements [specification #94](https://github.com/rudeayelo/aimh
 Only registered tool callbacks count as tool usage. HTTP transport completion is a separate observation: an MCP tool error inside HTTP 200 must retain both transport success and its independently classified tool outcome. Invalid arguments rejected before callback execution produce no fabricated tool event. Preparation and execution have different request traces; no participant, account, client, gym, booking, activity or action-reference identity joins them.
 
 Use `context.http_status` for actual HTTP status. Portal/API configuration refusals
-`default-gym-required` (settings saves; connect and replace store the first gym),
-`already-connected` and `connection-changed` are expected
-`denied` outcomes with the closed codes `DEFAULT_GYM_REQUIRED`,
-`ALREADY_CONNECTED` and `CONNECTION_CHANGED`; they do not create classifier
+`default-gym-required` and `connection-changed` are expected
+`denied` outcomes with the closed codes `DEFAULT_GYM_REQUIRED` and
+`CONNECTION_CHANGED`; they do not create classifier
 issues. A returned error takes precedence over a contradictory connected envelope,
 so an identity mismatch remains a technical failure. Technical, uncertain and classifier outcomes carry static issue fields; ordinary denials and partial retrieval do not automatically produce issues. An uncertain sporting effect remains unconfirmed even if a later independent check finds that it happened. Deletion's observed absence does not establish permanence or physical erasure. Documented feed/history/search limits alone do not establish partial retrieval.
 

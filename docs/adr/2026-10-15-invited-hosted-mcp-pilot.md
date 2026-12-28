@@ -2,6 +2,8 @@
 
 Status: accepted product direction on 2026-10-15; role controls and initial availability clarified on 2026-10-16. The user confirmed shared understanding of the complete product design on 2026-10-16. Identity and credential-custody requirements are recorded in the [hosted identity decision](2026-10-15-hosted-identity-and-credential-custody.md). The Cloudflare/Better Auth candidate, service-operated authentication maintenance and pilot validation requirements were accepted on 2026-10-16; detailed runtime design and deployment remain pending.
 
+Sign-in amendment, 2026-12-28: invited people [sign in with their AimHarder account](2026-12-28-sign-in-with-the-aimharder-account.md), not with Google or a portal password.
+
 Design record: [issue #68](https://github.com/rudeayelo/aimharder-mcp/issues/68). Confirmed specification: [issue #69](https://github.com/rudeayelo/aimharder-mcp/issues/69), published with `ready-for-agent`.
 
 Technical candidate: [Cloudflare hosted runtime](2026-10-16-proposed-cloudflare-hosted-runtime.md), accepted as the direction to validate. It records maintenance responsibilities and pilot acceptance gates; feasibility and exact implementation architecture remain unverified.

@@ -142,7 +142,5 @@ export function tokenStylesheet(brand: Brand, tokens: FigmaTokens = figmaTokens)
     `:root{${single.join(';')};${light};color-scheme:light}`,
     `@media (prefers-color-scheme:dark){:root:not([data-theme=light]){${dark};color-scheme:dark}}`,
     `:root[data-theme=dark]{${dark};color-scheme:dark}`,
-    // An element that keeps its Light look in every theme (the Google button).
-    `.theme-light{${light};color-scheme:light}`,
   ].join('\n');
 }

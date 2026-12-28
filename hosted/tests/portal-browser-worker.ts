@@ -1,11 +1,12 @@
 // Bundled only by tests/portal-browser.test.ts: the synthetic participant
-// fixture, the component gallery, the three emails and the Something went wrong screen at a
+// fixture, the component gallery, the invitation email and the Something went wrong screen at a
 // GET path so a browser can show it.
 import fixture from './mcp-auth-fixture-worker.js';
 import type { HostedEnvironment } from '../src/auth.js';
 import { galleryPage } from '../scripts/gallery-page.js';
 import { emailPreview } from '../scripts/gallery-email.js';
 import { somethingWentWrong } from '../src/ui/shell.js';
+export { AccountConnection } from './mcp-auth-fixture-worker.js';
 
 export default {
   fetch(request: Request, env: HostedEnvironment) {

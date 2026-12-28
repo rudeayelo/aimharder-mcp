@@ -4,6 +4,11 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { auth as authorizeSdk, Client, StreamableHTTPClientTransport, type OAuthClientProvider, type StoredOAuthTokens, type OAuthDiscoveryState } from '@modelcontextprotocol/client';
 import { buildWorker } from '../build.mjs';
 import { initializeTestRecovery } from './recovery-fixture.js';
+import { SyntheticAimHarder } from './aimharder-portal-fixture.js';
+import { accountObjects, enter, upstreamPassword, vault } from './sign-in-fixture.js';
+const authSecret = 'synthetic-auth-secret-with-at-least-thirty-two-characters';
+const upstream = new SyntheticAimHarder();
+upstream.accounts.set('upstream@example.invalid', { id: 42, password: upstreamPassword, gyms: [{ role: 'client', gym: 'North gym', centre_url: 'north.aimharder.es', boid: 200 }] });
 
 const origin = 'http://localhost:8793';
 let worker: Miniflare;
@@ -13,11 +18,11 @@ beforeEach(async () => {
   worker = new Miniflare(convertV4MiniflareOptions({ modules: true,
     scriptPath: 'dist/default-refresh-fixture-worker.js', port: 8793,
     compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'],
-    d1Databases: ['AUTH_DB', 'RECOVERY_DB'], bindings: { RECOVERY_AUTHORITY_ID: 'synthetic-authority',
-      AUTH_SECRET: 'synthetic-auth-secret-with-at-least-thirty-two-characters', BASE_URL: origin },
+    d1Databases: ['AUTH_DB', 'RECOVERY_DB'], durableObjects: accountObjects, bindings: { RECOVERY_AUTHORITY_ID: 'synthetic-authority',
+      AUTH_SECRET: authSecret, BASE_URL: origin, ...vault },
     outboundService: async request => {
       if (new URL(request.url).origin === origin) return worker.dispatchFetch(request);
-      throw new Error('Unexpected external request');
+      return upstream.answer(request as unknown as Request);
     },
   }));
   await worker.ready;
@@ -34,11 +39,7 @@ beforeEach(async () => {
     database.prepare(`INSERT INTO oauthRefreshToken (id,token,clientId,userId,authorizationCodeId,expiresAt,createdAt,revoked,scopes)
       VALUES ('old-online-refresh','synthetic-old-token-digest','fixture-client','portal-fixture','old-online-grant',9999999999999,1,'2026-01-01T00:00:00.000Z','["mcp:access"]')`),
   ]);
-  const response = await fetch(origin + '/api/auth/sign-in/email', { method: 'POST',
-    headers: { origin, 'content-type': 'application/json' },
-    body: JSON.stringify({ email: 'participant@example.invalid', password: 'synthetic-portal-password' }) });
-  expect(response.status).toBe(200);
-  cookie = response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+  cookie = await enter(worker, origin, { userId: 'portal-fixture', email: 'upstream@example.invalid', id: 42 });
 });
 afterEach(async () => { await worker?.dispose(); });
 
@@ -145,7 +146,7 @@ test.each([false, true])('a public grant refreshes after default access expiry w
     }));
     expect((await mcp.listTools()).tools.map(tool => tool.name)).toEqual(['get_account_context']);
     expect(await mcp.callTool({ name: 'get_account_context', arguments: {} })).toMatchObject({ isError: true,
-      content: [{ type: 'text', text: 'No AimHarder connection is configured for this portal account.' }] });
+      content: [{ type: 'text', text: expect.stringContaining('No AimHarder sign-in is saved for this account.') }] });
   } finally { await mcp.close(); }
   const replay = () => fetch(origin + '/api/auth/oauth2/token', { method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({

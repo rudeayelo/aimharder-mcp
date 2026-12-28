@@ -18,7 +18,7 @@ export const aiApps = messages({
     revoke: 'Revoke',
     revokeApp: (app: string) => `Revoke ${app}`,
     revokeQuestion: (app: string) => `Revoke ${app}?`,
-    revokeBody: (app: string) => `${app} can no longer use your account. Your AimHarder connection and your other AI apps stay. You can connect it again at any time.`,
+    revokeBody: (app: string) => `${app} can no longer use your account. Your other AI apps stay. You can connect it again at any time.`,
     cancel: 'Cancel',
 
     chooseApp: 'Choose your AI app',
@@ -68,7 +68,7 @@ export const aiApps = messages({
     revoke: 'Revocar',
     revokeApp: (app: string) => `Revocar ${app}`,
     revokeQuestion: (app: string) => `¿Revocar el acceso a ${app}?`,
-    revokeBody: (app: string) => `${app} ya no podrá usar tu cuenta. Tu conexión con AimHarder y tus otras apps de IA se mantienen. Puedes volver a conectarlo cuando quieras.`,
+    revokeBody: (app: string) => `${app} ya no podrá usar tu cuenta. Tus otras apps de IA se mantienen. Puedes volver a conectarlo cuando quieras.`,
     cancel: 'Cancelar',
 
     chooseApp: 'Elige tu app de IA',

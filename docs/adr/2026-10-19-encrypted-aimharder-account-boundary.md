@@ -2,6 +2,8 @@
 
 Status: accepted implementation decision on 2026-10-19 for [issue #74](https://github.com/rudeayelo/aimharder-mcp/issues/74). Local synthetic validation and subsequent owner-managed key custody/isolated namespace activation are recorded separately in the [connection runbook](../hosted-aimharder-connection.md). Owner-reported deployed connection, independent ciphertext validation and controlled conditional rotation/active-key-only runtime recovery are recorded there. The owner separately reported continued public connection after the new-key-only recovery rollout, completing this slice's acceptance. Full backup/lifecycle restoration is outside this evidence.
 
+Amended, 2026-12-28: [signing in with AimHarder](2026-12-28-sign-in-with-the-aimharder-account.md) saves the connection, so there is no form to connect one, and a keyed digest of the numeric identity and one of the AimHarder email are now stored outside the envelope. Encryption, keys, rotation and the account object below are unchanged.
+
 ## Context
 
 Activation update, 2026-10-19: the [full-runtime test cutover](../hosted-test-environment.md#full-runtime-activation-2026-10-19) preserves the exact accepted owner/method/password/connection/revision and v2 envelope, original application database, same SQLite namespace and protected secrets while activating all later feature/lifecycle/independent-recovery code. No owner password reset, new upstream credential entry, owner-bearing restore or sporting write was performed. A credential-free invalid-settings probe confirms the new actor code after authenticated connection recovery and before public routing. This extends deployment evidence; actual client queries/actions and sustainable cost remain [#84 acceptance](../hosted-pilot-acceptance.md).

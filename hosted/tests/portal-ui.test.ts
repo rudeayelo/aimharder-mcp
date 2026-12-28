@@ -6,9 +6,14 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { buildWorker } from '../build.mjs';
 import { messages } from '../src/ui/i18n.js';
+import { SyntheticAimHarder } from './aimharder-portal-fixture.js';
 import { initializeTestRecovery } from './recovery-fixture.js';
+import { accountObjects, cookieOf as sessionOf, enter, upstreamPassword, vault } from './sign-in-fixture.js';
 
 const origin = 'http://localhost:8787';
+const secret = 'synthetic-portal-ui-secret-with-at-least-32-characters';
+const upstream = new SyntheticAimHarder();
+const person = { userId: 'portal-fixture', email: 'ana.synthetic@example.invalid', id: 5101 };
 let worker: Miniflare;
 let session = '';
 const get = (path: string, headers: Record<string, string> = {}) => worker.dispatchFetch(origin + path, { redirect: 'manual', headers });
@@ -22,20 +27,18 @@ beforeAll(async () => {
   worker = new Miniflare(convertV4MiniflareOptions({
     modules: true, scriptPath: 'dist/portal-ui-worker.js', compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'],
     assets: { directory: assetsDirectory, routerConfig: { has_user_worker: true } },
-    d1Databases: ['AUTH_DB', 'RECOVERY_DB'],
-    bindings: { RECOVERY_AUTHORITY_ID: 'synthetic-authority', BASE_URL: origin, AUTH_SECRET: 'synthetic-portal-ui-secret-with-at-least-32-characters',
-      MAIL_FROM: 'noreply@example.invalid', RESEND_API_KEY: 'synthetic-resend-key',
-      GOOGLE_CLIENT_ID: 'synthetic-google-client', GOOGLE_CLIENT_SECRET: 'synthetic-google-secret' },
-    outboundService: () => { throw new Error('Unexpected external request'); },
+    d1Databases: ['AUTH_DB', 'RECOVERY_DB'], durableObjects: accountObjects,
+    bindings: { ...vault, RECOVERY_AUTHORITY_ID: 'synthetic-authority', BASE_URL: origin, AUTH_SECRET: secret,
+      MAIL_FROM: 'noreply@example.invalid', RESEND_API_KEY: 'synthetic-resend-key' },
+    outboundService: request => upstream.answer(request as unknown as Request),
   }));
   await worker.ready; await initializeTestRecovery(worker);
   const database = await worker.getD1Database('AUTH_DB');
   for (const name of (await readdir('migrations')).filter(name => /^\d+.*\.sql$/.test(name)).sort())
     await database.exec((await readFile(`migrations/${name}`, 'utf8')).replaceAll('\n', ' '));
   expect((await get('/__fixture')).status).toBe(200);
-  const signIn = await postForm('/portal/sign-in', { email: 'participant@example.invalid', password: 'synthetic-portal-password' });
-  expect(signIn.status).toBe(303);
-  session = signIn.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+  upstream.accounts.set(person.email, { id: person.id, password: upstreamPassword, gyms: [{ role: 'client', gym: 'North Training', centre_url: 'north-training.aimharder.es', boid: 301 }] });
+  session = await enter(worker, origin, person);
 }, 60_000);
 afterAll(async () => { await worker?.dispose(); });
 
@@ -63,50 +66,35 @@ test('Static Assets serves hashed files with long caching, and a missing file is
 
 test('each kind of page has its complete CSP, and pages where a password is typed or an app is authorized run no script', async () => {
   const database = await worker.getD1Database('AUTH_DB');
-  const google = "form-action 'self' https://accounts.google.com;";
-  const self = "form-action 'self';";
   const kinds = [
-    // [path, signed in, form-action, script it loads (copy.js or pending.js)]
-    ['/sign-in', false, google, false],
-    // An unknown invitation shows why it cannot be used, with no Google form.
-    ['/accept-invitation?token=synthetic', false, self, false],
-    ['/resend-verification', false, self, false],
-    ['/google-result?error=ADMISSION_REQUIRED', false, self, false],
-    ['/reset-password?token=synthetic', false, self, false],
-    ['/recover', false, self, false],
-    ['/verification-result', false, self, false],
-    ['/faq', false, self, false],
-    ['/account', true, google, false],
-    ['/account/change-password', true, self, false],
-    ['/account/delete', true, google, false],
-    // First setup's D1; its later steps, the Settings index and the celebration need a stored connection
-    // or an authorized app: tests/first-setup.test.ts.
-    ['/setup', true, self, false],
-    // The AimHarder connection pages need an account store: tests/aimharder-connection-pages.test.ts.
+    // [path, signed in, script it loads (copy.js or pending.js)]
+    ['/sign-in', false, false],
+    // An unknown invitation shows why it cannot be used.
+    ['/accept-invitation?token=synthetic', false, false],
+    ['/faq', false, false],
+    ['/account', true, 'pending'],
+    ['/account/delete', true, false],
+    // First setup, the Settings index and the celebration need a state of their own: tests/first-setup.test.ts.
     // The revoke confirmation needs an authorized app: tests/ai-apps.test.ts.
-    ['/connections', true, self, false],
-    ['/connect-clients', true, self, false],
-    ['/connect-clients/chatgpt', true, self, 'copy'],
-    ['/connect-clients/hermes', true, self, 'copy'],
+    ['/connections', true, false],
+    ['/connect-clients', true, false],
+    ['/connect-clients/chatgpt', true, 'copy'],
+    ['/connect-clients/hermes', true, 'copy'],
     // The prompts an authorization ends on, reachable without signing in. Consent itself
     // is checked with a real authorization request in mcp-auth.test.ts and ai-apps.test.ts.
-    ['/consent/unavailable', false, self, false],
-    ['/consent/expired', false, self, false],
-    ['/admin', true, self, false],
-    ['/admin/invitations', true, self, 'pending'],
-    ['/admin/participants', true, self, 'pending'],
-    ['/admin/permissions', true, self, 'pending'],
+    ['/consent/unavailable', false, false],
+    ['/consent/expired', false, false],
+    ['/admin', true, false],
+    ['/admin/invitations', true, 'pending'],
+    ['/admin/participants', true, 'pending'],
+    ['/admin/permissions', true, 'pending'],
   ] as const;
   await database.prepare("UPDATE portal_participant SET role='admin' WHERE userId='portal-fixture'").run();
-  // A current reset link, so `/reset-password` shows its password form (dates as Better Auth writes them).
-  const now = new Date().toISOString();
-  await database.prepare('INSERT INTO verification (id,identifier,value,expiresAt,createdAt,updatedAt) VALUES (?,?,?,?,?,?)')
-    .bind('synthetic-reset-page', 'reset-password:synthetic', 'portal-fixture', new Date(Date.now() + 3_600_000).toISOString(), now, now).run();
   try {
-    for (const [path, signedIn, formAction, script] of kinds) {
+    for (const [path, signedIn, script] of kinds) {
       const response = await get(path, signedIn ? { cookie: session } : {});
-      expect(response.status, path).toBe(path.startsWith('/accept-invitation') ? 410 : path.startsWith('/google-result') ? 403 : 200);
-      expect(response.headers.get('content-security-policy'), path).toBe(`default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self';${script ? " script-src 'self';" : ''} ${formAction} frame-ancestors 'none'; base-uri 'none'`);
+      expect(response.status, path).toBe(path.startsWith('/accept-invitation') ? 410 : 200);
+      expect(response.headers.get('content-security-policy'), path).toBe(`default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self';${script ? " script-src 'self';" : ''} form-action 'self'; frame-ancestors 'none'; base-uri 'none'`);
       const html = await response.text();
       expect(html, path).not.toMatch(/<style|\sstyle=/);
       if (script) expect(html.match(/<script[^>]*>/g), path).toEqual([expect.stringMatching(new RegExp(`^<script src="/assets/${script}\\.[0-9a-f]{12}\\.js" defer>$`))]);
@@ -119,11 +107,11 @@ test('language follows the saved choice, then the browser, then English, and ret
   expect(await (await get('/sign-in')).text()).toContain('<html lang="en">');
   const browserSpanish = await (await get('/sign-in', { 'accept-language': 'fr-FR, es;q=0.8, en;q=0.5' })).text();
   expect(browserSpanish).toContain('<html lang="es">');
-  expect(browserSpanish).toContain('<h1 class="page-title">Inicia sesión</h1>');
+  expect(browserSpanish).toContain('<h1 class="page-title">Inicia sesión con tu cuenta de AimHarder</h1>');
 
-  const chosen = await get('/lang/en?next=%2Freset-password%3Ftoken%3Dsynthetic');
+  const chosen = await get('/lang/en?next=%2Fsign-in%3Fexpired%3D1');
   expect(chosen.status).toBe(303);
-  expect(chosen.headers.get('location')).toBe('/reset-password?token=synthetic');
+  expect(chosen.headers.get('location')).toBe('/sign-in?expired=1');
   const saved = cookieOf(chosen, 'portal_lang')!;
   expect(saved).toMatch(/^portal_lang=en; Path=\/; Max-Age=31536000; SameSite=Lax; HttpOnly/);
   const english = await (await get('/sign-in', { cookie: saved.split(';')[0]!, 'accept-language': 'es' })).text();
@@ -133,12 +121,12 @@ test('language follows the saved choice, then the browser, then English, and ret
 
   // The choice survives signing in: the session cookie and the language cookie are independent.
   const spanish = cookieOf(await get('/lang/es?next=/account'), 'portal_lang')!.split(';')[0]!;
-  const signIn = await postForm('/portal/sign-in', { email: 'participant@example.invalid', password: 'synthetic-portal-password' }, { cookie: spanish });
+  const signIn = await postForm('/portal/sign-in', { email: person.email, password: upstreamPassword }, { cookie: spanish });
   expect(cookieOf(signIn, 'portal_lang')).toBeUndefined();
-  const signedIn = signIn.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+  const signedIn = sessionOf(signIn);
   const account = await (await get('/account', { cookie: `${signedIn}; ${spanish}` })).text();
   expect(account).toContain('<h1 class="page-title page-title--section">Cuenta</h1>');
-  expect(account).toContain('Métodos de acceso');
+  expect(account).toContain('Confirmaciones');
   expect(account).toContain('aria-current="page">Cuenta</a>');
 });
 
@@ -186,14 +174,7 @@ test('theme is a form that cycles System, Light and Dark, is rendered by the ser
   expect(await rejected.text()).toContain('Something went wrong');
 });
 
-test('sign in names a wrong email or password on the same form, and the FAQ links AI apps only for participants', async () => {
-  const failed = await postForm('/portal/sign-in', { email: 'participant@example.invalid', password: 'not-the-password' });
-  expect(failed.status).toBe(401);
-  const html = await failed.text();
-  expect(html).toContain('Email or password is incorrect');
-  expect(html).toContain('value="participant@example.invalid"');
-  expect(html).not.toContain('not-the-password');
-
+test('the FAQ links AI apps only for participants', async () => {
   expect(await (await get('/faq')).text()).not.toContain('href="/connections"');
   expect(await (await get('/faq', { cookie: session })).text()).toContain('<a class="link" href="/connections">Go to AI apps');
 });
@@ -211,14 +192,14 @@ test('a portal page that fails in the production Worker shows «Something went w
   const production = new Miniflare(convertV4MiniflareOptions({
     modules: true, scriptPath: 'dist/portal-errors-worker.js', compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'],
     d1Databases: ['AUTH_DB', 'RECOVERY_DB'],
-    bindings: { RECOVERY_AUTHORITY_ID: 'synthetic-authority', BASE_URL: origin, AUTH_SECRET: 'synthetic-portal-ui-secret-with-at-least-32-characters' },
+    bindings: { RECOVERY_AUTHORITY_ID: 'synthetic-authority', BASE_URL: origin, AUTH_SECRET: secret },
     outboundService: () => { throw new Error('Unexpected external request'); },
   }));
   try {
     const request = (path: string, init: RequestInit = {}) => production.dispatchFetch(origin + path, { redirect: 'manual', ...init } as never);
     for (const [path, init, back] of [
       ['/sign-in', {}, 'href="/sign-in">Back to Sign in'],
-      ['/aimharder', {}, 'href="/aimharder">Back to Settings'],
+      ['/account', {}, 'href="/account">Back to Settings'],
       ['/portal/sign-in', { method: 'POST', headers: { origin, 'content-type': 'application/x-www-form-urlencoded' }, body: 'email=a%40example.invalid&password=synthetic' }, 'href="/sign-in">Back to Sign in'],
     ] as const) {
       const response = await request(path, init);
@@ -230,7 +211,7 @@ test('a portal page that fails in the production Worker shows «Something went w
       expect(html, path).toContain(back);
       expect(html, path).not.toContain('recovery');
     }
-    for (const path of ['/api/auth/get-session', '/.well-known/oauth-authorization-server', '/api/portal/aimharder', '/missing']) {
+    for (const path of ['/api/auth/get-session', '/.well-known/oauth-authorization-server', '/api/portal/participants', '/missing']) {
       const response = await request(path);
       expect([response.status, await response.json()], path).toEqual([503, { error: 'Service recovery is unavailable.' }]);
     }

@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { buildWorker } from '../build.mjs';
+import { identityKey, enter, signIn } from './sign-in-fixture.js';
 import { createHash } from 'node:crypto';
 import { decryptActionFacts, encryptActionFacts } from '../src/vault.js';
 import { savePermission } from './permissions-form.js';
@@ -32,6 +33,8 @@ const profiles = new Map([
   ['upstream-a@example.invalid', { id: 42, cookie: 'synthetic-a', gyms: [{ role: 'client', gym: 'A gym', centre_url: 'shared-gym.aimharder.es', boid: 200 }] }],
   ['upstream-b@example.invalid', { id: 73, cookie: 'synthetic-b', gyms: [{ role: 'client', gym: 'B gym', centre_url: 'shared-gym.aimharder.es', boid: 200 }] }],
 ]);
+const passwords = new Map([...profiles.keys()].map(name=>[name,'synthetic-upstream-password']));
+const authSecret = 'synthetic-account-connection-auth-secret-long-enough';
 const portalCookies = new Map<string,string>();
 function post(path: string, body: unknown, cookie = '', requestOrigin = origin) {
   return worker.dispatchFetch(origin + path, { method: 'POST', headers: { origin: requestOrigin, cookie, 'content-type': 'application/json' }, body: JSON.stringify(body), redirect: 'manual' });
@@ -40,8 +43,8 @@ async function start(keys: Record<string,string> = {first:syntheticKey}, active 
   worker = new Miniflare(convertV4MiniflareOptions({ handleStructuredLogs:entry=>telemetryWarnings.push(entry.message), modules: true, scriptPath: 'dist/activity-publication-fixture-worker.js', port: 8801,
     compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'], d1Databases: ['AUTH_DB','RECOVERY_DB'], resourcePersistencePath: directory,
     durableObjects: { ACCOUNT_CONNECTIONS: { className: 'AccountConnection', useSQLite: true } },
-    bindings: { RECOVERY_AUTHORITY_ID:'synthetic-authority', BASE_URL: origin, AUTH_SECRET: 'synthetic-account-connection-auth-secret-long-enough',
-      LOGNORTH_ENABLED:telemetryMode==='off'?'false':'true', LOGNORTH_URL:'https://telemetry.synthetic.invalid', LOGNORTH_API_KEY:'lgn-'+'a'.repeat(64), LOGNORTH_ENVIRONMENT:'synthetic', LOGNORTH_RELEASE:'ticket100', VAULT_KEYS: JSON.stringify(keys), VAULT_ACTIVE_KEY_ID: active },
+    bindings: { RECOVERY_AUTHORITY_ID:'synthetic-authority', BASE_URL: origin, AUTH_SECRET: authSecret,
+      LOGNORTH_ENABLED:telemetryMode==='off'?'false':'true', LOGNORTH_URL:'https://telemetry.synthetic.invalid', LOGNORTH_API_KEY:'lgn-'+'a'.repeat(64), LOGNORTH_ENVIRONMENT:'synthetic', LOGNORTH_RELEASE:'ticket100', IDENTITY_KEY: identityKey, VAULT_KEYS: JSON.stringify(keys), VAULT_ACTIVE_KEY_ID: active },
     outboundService: async request => {
       if(new URL(request.url).origin==='https://telemetry.synthetic.invalid'){const body=await request.json() as {events:typeof telemetryEvents};telemetryEvents.push(...body.events);if(telemetryMode==='timeout')return new Promise(()=>{});return Response.json({created:body.events.length},{status:telemetryMode==='reject'?503:201});}
 
@@ -51,7 +54,7 @@ async function start(keys: Record<string,string> = {first:syntheticKey}, active 
         const body = await request.json() as { username: string; password: string };
         logins.push(body.username);
         const profile = profiles.get(body.username);
-        if (!profile || body.password !== 'synthetic-upstream-password' || rejectA && profile.cookie === 'synthetic-a') return Response.json({ data: { auth: { authOK: false } } });
+        if (!profile || body.password !== passwords.get(body.username) || rejectA && profile.cookie === 'synthetic-a') return Response.json({ data: { auth: { authOK: false } } });
         return Response.json({ data: { userData: { id: profile.id }, auth: { authOK: true } } }, {
           headers: { 'set-cookie': `amhrdrauth=${profile.cookie}; Domain=.aimharder.es; Path=/; HttpOnly` },
         });
@@ -116,13 +119,9 @@ beforeAll(async () => {
   for (const file of (await readdir('migrations')).filter(name=>/^\d+.*\.sql$/.test(name)).sort())
     await db.exec((await readFile('migrations/'+file,'utf8')).replaceAll('\n',' '));
   expect((await worker.dispatchFetch(origin+'/__fixture')).status).toBe(200);
-  for (const email of ['participant@example.invalid','other@example.invalid']) {
-    const response = await post('/api/auth/sign-in/email', {email,password:'synthetic-portal-password'});
-    expect(response.status).toBe(200);
-    portalCookies.set(email,response.headers.getSetCookie().map(value=>value.split(';')[0]).join('; '));
-  }
-  for (const [email,username] of [['participant@example.invalid','upstream-a@example.invalid'],['other@example.invalid','upstream-b@example.invalid']]) {
-    expect((await post('/api/portal/aimharder',{username,password:'synthetic-upstream-password',gymTimeZones:{'shared-gym':'Europe/Madrid'}},portalCookies.get(email!)!)).status).toBe(200);
+  for (const [email,userId,username] of [['participant@example.invalid','portal-fixture','upstream-a@example.invalid'],['other@example.invalid','other-participant','upstream-b@example.invalid']] as const) {
+    portalCookies.set(email,await enter(worker,origin,{userId,email:username,id:profiles.get(username)!.id}));
+    expect((await post('/api/portal/aimharder/settings',{gymTimeZones:{'shared-gym':'Europe/Madrid'}},portalCookies.get(email)!)).status).toBe(200);
   }
 });
 afterAll(async()=>{ await worker?.dispose(); if(directory)await rm(directory,{recursive:true,force:true}); });
@@ -296,7 +295,7 @@ test('an uncertain publication stays uncertain while a rejected sign-in is remem
   expect(logins.length).toBe(signIns);expect(publicationWrites).toBe(1);
  }finally{
   rejectA=false;
-  expect((await post('/api/portal/aimharder/password',{password:'synthetic-upstream-password'},a())).status).toBe(200);
+  portalCookies.set('participant@example.invalid',await signIn(worker,origin,'upstream-a@example.invalid'));
  }
 });
 test('post-send journal failures retain original own read-back and the durable fence without another POST',async()=>{
@@ -390,8 +389,7 @@ test('fresh authorization after reactivation cannot reuse a warm publication pre
  const prepared=await preparePublication(b());expect(prepared.structuredContent?.status).toBe('ready');
  expect((await post('/api/portal/participants/other-participant/suspend',{},a())).status).toBe(204);
  expect((await post('/api/portal/participants/other-participant/reactivate',{},a())).status).toBe(204);
- const signIn=await post('/api/auth/sign-in/email',{email:'other@example.invalid',password:'synthetic-portal-password'});expect(signIn.status).toBe(200);
- portalCookies.set('other@example.invalid',signIn.headers.getSetCookie().map(value=>value.split(';')[0]).join('; '));
+ portalCookies.set('other@example.invalid',await signIn(worker,origin,'upstream-b@example.invalid'));
  const result=await executePublication(prepared.structuredContent!.actionReference as string,b());
  expect(result.isError).toBe(true);expect(JSON.stringify(result)).toContain('ACTIVITY_REFERENCE_INVALID');expect(publicationWrites).toBe(0);
  expect((await setPolicy('user',false)).status).toBe(200);
@@ -407,14 +405,14 @@ test('suspension during a possibly sent publication preserves original read-back
  const boundary=requests.length;release();expect((await pending).structuredContent).toMatchObject({status:'confirmed',observedEntry:'matched'});
  const readBack=requests.slice(boundary).filter(value=>value.url.host==='aimharder.es');expect(readBack.map(value=>value.url.pathname)).toContain('/api/activity/workout');expect(readBack.every(value=>value.cookie==='amhrdrauth=synthetic-b')).toBe(true);expect(publicationWrites).toBe(1);
  await worker.dispose();await start();expect((await post('/api/portal/participants/other-participant/reactivate',{},a())).status).toBe(204);
- const signIn=await post('/api/auth/sign-in/email',{email:'other@example.invalid',password:'synthetic-portal-password'});expect(signIn.status).toBe(200);portalCookies.set('other@example.invalid',signIn.headers.getSetCookie().map(value=>value.split(';')[0]).join('; '));
+ portalCookies.set('other@example.invalid',await signIn(worker,origin,'upstream-b@example.invalid'));
  synthetic=publicationSource;requests.length=0;
  expect((await executePublication(actionReference,b())).structuredContent).toMatchObject({status:'confirmed',observedEntry:'matched'});
  const recovered=requests.filter(value=>value.url.host==='aimharder.es');expect(recovered.map(value=>value.url.pathname)).toContain('/api/activity/workout');expect(recovered.every(value=>value.cookie==='amhrdrauth=synthetic-b')).toBe(true);expect(publicationWrites).toBe(1);
  expect((await executePublication(actionReference,b())).isError).toBe(true);expect(publicationWrites).toBe(1);expect((await setPolicy('user',false)).status).toBe(200);
 });
 
-test('connection replacement waits for an original-account publication read-back and never reuses its preparation or recovery on the new identity',async()=>{
+test('signing in with a changed password waits for a publication read-back and never reuses the preparations or recovery of the old one',async()=>{
  resetPublication();
  const unused=await preparePublication();const prepared=await preparePublication();
  let release!:()=>void,entered!:()=>void;
@@ -422,20 +420,18 @@ test('connection replacement waits for an original-account publication read-back
  synthetic=async request=>{const result=publicationSource(request);const url=new URL(request.url);if(url.pathname==='/api/activity'&&!url.search){entered();await held;}return result;};
  const pending=executePublication(prepared.structuredContent!.actionReference as string);await arrived;
  let changed=false;
- const replacement=post('/api/portal/aimharder/replace',{username:'upstream-b@example.invalid',password:'synthetic-upstream-password',gymTimeZones:{'shared-gym':'Europe/Madrid'}},a()).then(response=>{changed=true;return response;});
+ passwords.set('upstream-a@example.invalid','synthetic-new-password');
+ const replacement=signIn(worker,origin,'upstream-a@example.invalid','synthetic-new-password').then(cookie=>{changed=true;return cookie;});
  expect((await call(b(),'get_account_context')).structuredContent).toMatchObject({selectedGym:{name:'B gym'}});
  expect(changed).toBe(false);release();
- const outcome=await pending;const replaced=await replacement;
+ const outcome=await pending;portalCookies.set('participant@example.invalid',await replacement);
  expect(outcome.structuredContent).toMatchObject({status:'confirmed',observedEntry:'matched',preview:{gym:{name:'A gym'}}});
- expect(replaced.status).toBe(200);
  expect((await executePublication(unused.structuredContent!.actionReference as string)).isError).toBe(true);
  expect(publicationWrites).toBe(1);
  await worker.dispose();await start();requests.length=0;
  const recovery=await executePublication(prepared.structuredContent!.actionReference as string);
  expect(recovery.isError).toBe(true);expect(JSON.stringify(recovery)).toContain('ACTION_OUTCOME_UNCERTAIN');expect(requests).toEqual([]);
- expect((await post('/api/portal/aimharder/disconnect',{},a())).status).toBe(200);
- const disconnected=await executePublication(prepared.structuredContent!.actionReference as string);
- expect(disconnected.isError).toBe(true);expect(JSON.stringify(disconnected)).toContain('ACTION_OUTCOME_UNCERTAIN');expect(requests).toEqual([]);expect(publicationWrites).toBe(1);
+ expect(publicationWrites).toBe(1);
 });
 
 async function toolEvent(name:string,offset=0,outcome?:string){
@@ -446,8 +442,6 @@ test('exporter modes preserve publication role controls, exact confirmation, tra
  let expectedPreparation:unknown;let expectedExecution:unknown;
  for(const mode of ['off','success','reject','timeout'] as const){
   await worker.dispose();telemetryMode=mode;await start();
-  await post('/api/portal/aimharder/disconnect',{},a());
-  expect((await post('/api/portal/aimharder',{username:'upstream-a@example.invalid',password:'synthetic-upstream-password',gymTimeZones:{'shared-gym':'Europe/Madrid'}},a())).status).toBe(200);
   telemetryEvents.length=0;resetPublication();sourceNotes='HOSTILE_SPORTING_CONTENT';
   expect((await preparePublication(b())).isError).toBe(true);expect(publicationWrites).toBe(0);
   const prepared=await preparePublication();expect(prepared.structuredContent?.status).toBe('ready');

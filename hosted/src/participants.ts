@@ -2,13 +2,12 @@
 import { createAuth, type HostedEnvironment } from './auth.js';
 import { participant } from './admission.js';
 
-export type ParticipantRow = { userId: string; name: string; email: string; role: 'admin' | 'user'; status: 'active' | 'suspended'; connectionStatus: 'configured' | 'not-connected' };
+export type ParticipantRow = { userId: string; email: string; role: 'admin' | 'user'; status: 'active' | 'suspended' };
 
-/** Ordered by admission, at most `limit` (the API shows 100). Configuration presence only: no upstream connection is opened. */
+/** Ordered by admission, at most `limit` (the API shows 100). People are known here by their invited address. */
 export async function listParticipants(env: HostedEnvironment, limit = 100): Promise<ParticipantRow[]> {
-  const { results } = await env.AUTH_DB.prepare(`SELECT p.userId,u.name,u.email,p.role,p.status,
-    CASE WHEN c.userId IS NULL THEN 'not-connected' ELSE 'configured' END AS connectionStatus
-    FROM portal_participant p JOIN user u ON u.id=p.userId LEFT JOIN portal_aimharder_connection c ON c.userId=p.userId
+  const { results } = await env.AUTH_DB.prepare(`SELECT p.userId,u.email,p.role,p.status
+    FROM portal_participant p JOIN user u ON u.id=p.userId
     ORDER BY p.admittedAt,p.userId LIMIT ?`).bind(limit).all<ParticipantRow>();
   return results;
 }

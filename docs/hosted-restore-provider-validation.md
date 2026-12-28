@@ -1,6 +1,6 @@
 # Hosted restore provider validation
 
-This records the **isolated synthetic-only Cloudflare experiment on 2026-10-19** for [#83](https://github.com/rudeayelo/aimharder-mcp/issues/83). It complements the [application tests and operator protocol](hosted-account-deletion.md) and [independent-authority decision](adr/2026-10-19-independent-deletion-and-controlled-restoration.md). It is not an owner-account database restore, a deployed production pilot, actual ChatGPT/Hermes acceptance or elapsed physical-erasure evidence.
+Historical: it ran with the portal passwords and Google links of its time, which [no longer exist](adr/2026-12-28-sign-in-with-the-aimharder-account.md). This records the **isolated synthetic-only Cloudflare experiment on 2026-10-19** for [#83](https://github.com/rudeayelo/aimharder-mcp/issues/83). It complements the [application tests and operator protocol](hosted-account-deletion.md) and [independent-authority decision](adr/2026-10-19-independent-deletion-and-controlled-restoration.md). It is not an owner-account database restore, a deployed production pilot, actual ChatGPT/Hermes acceptance or elapsed physical-erasure evidence.
 
 **Current checkpoint:** the actual native restore, scheduled purge, binding reconciliation, explicit reopening and fresh-proof public journey passed. Disposable-resource cleanup and copy-inventory closeout also passed, supplying the separate actual provider evidence for #83. Actual pilot capacity/cost and client acceptance remain #84.
 

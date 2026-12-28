@@ -24,7 +24,9 @@ beforeAll(async () => {
   if (!executablePath) throw new Error('No Chromium found; set KETTLE_CHROMIUM to a Chromium or Chrome executable');
   portal = await startPortal(upstream, 'ai-apps-browser-worker');
   await registerApps(portal);
-  cookie = await portal.signIn('participant@example.invalid');
+  upstream.accounts.set('ana.synthetic@example.invalid', { id: 5101, password: 'synthetic-aimharder-password', gyms: [{ role: 'client', gym: 'North Training', centre_url: 'north-training.aimharder.es', boid: 301 }] });
+  await portal.link('portal-fixture', 'ana.synthetic@example.invalid');
+  cookie = await portal.signIn('ana.synthetic@example.invalid');
   browser = await chromium.launch({ executablePath });
   if (shots) await mkdir(shots, { recursive: true });
 }, 60_000);

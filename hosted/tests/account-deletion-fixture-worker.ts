@@ -37,9 +37,6 @@ export default {async fetch(request:Request,env:HostedEnvironment,ctx:ExecutionC
    return new Response(null,{status:204});
  }
  if(path==='/__fixture/release-deferred'){const callback=deferred;deferred=undefined;return callback?callback():new Response(null,{status:404});}
- if(path==='/__fixture/linked-google'){
-   const now=Date.now();await env.AUTH_DB.prepare("INSERT INTO account(id,accountId,providerId,userId,createdAt,updatedAt) VALUES ('synthetic-google','synthetic-google-subject','google','portal-fixture',?,?)").bind(now,now).run();return new Response(null);
- }
  if(path.startsWith('/__fixture/recovery/')){
    const checkpoint=(await env.RECOVERY_DB!.prepare('SELECT checkpoint FROM recovery_head').first<{checkpoint:string}>())!.checkpoint;
    const command=path.split('/').at(-1);
