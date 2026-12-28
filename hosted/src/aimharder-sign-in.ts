@@ -23,7 +23,8 @@ import { decryptConnection, type ConnectionRow } from './vault.js';
 
 /**
  * Why nobody was signed in. `refused` says no more than that: AimHarder
- * rejected the details, or this service did not ask it.
+ * rejected the details, this service did not ask it, or it did and the account
+ * may not enter (suspended, or its email or invitation is another person's).
  */
 export type SignInFailure = 'refused' | 'too-many-attempts' | 'limited' | 'not-responding' | 'no-gym' | 'not-completed';
 export type SignInResult = { session: Response } | { failure: SignInFailure };
@@ -52,8 +53,11 @@ async function reserveAttempt(env: HostedEnvironment, request: Request, email: s
   return {
     /** Not a failed attempt: AimHarder did not judge it, or the details were right. */
     release: () => env.AUTH_DB.prepare('DELETE FROM portal_sign_in_attempt WHERE id=?').bind(id).run(),
-    /** A successful sign-in clears what the email had counted. */
-    clear: () => env.AUTH_DB.prepare('DELETE FROM portal_sign_in_attempt WHERE emailDigest=?').bind(byEmail).run(),
+    /** A successful sign-in clears what the email had counted; the addresses that failed keep their count. */
+    clear: () => env.AUTH_DB.batch([
+      env.AUTH_DB.prepare('DELETE FROM portal_sign_in_attempt WHERE id=?').bind(id),
+      env.AUTH_DB.prepare("UPDATE portal_sign_in_attempt SET emailDigest='' WHERE emailDigest=?").bind(byEmail),
+    ]),
   };
 }
 /** Attempts that no longer count, for the scheduled maintenance. */
@@ -75,8 +79,8 @@ async function askAimHarder(env: HostedEnvironment, username: string, password: 
 }
 
 /** The active participant who last signed in with this AimHarder email. */
-async function activeOwnerOf(env: HostedEnvironment, email: string): Promise<string | null> {
-  const owner = await env.AUTH_DB.prepare('SELECT userId FROM portal_aimharder_identity WHERE emailDigest=?').bind(email).first<{ userId: string }>();
+async function activeOwnerOf(env: HostedEnvironment, hashedEmail: string): Promise<string | null> {
+  const owner = await env.AUTH_DB.prepare('SELECT userId FROM portal_aimharder_identity WHERE emailDigest=?').bind(hashedEmail).first<{ userId: string }>();
   return owner && await participant(env, owner.userId) ? owner.userId : null;
 }
 
@@ -90,15 +94,15 @@ async function addressTaken(env: HostedEnvironment, address: string, userId: str
  * with its address and the AimHarder email they signed in with. False when the
  * invitation stopped being usable meanwhile.
  */
-async function takeInvitation(env: HostedEnvironment, userId: string, invitation: Invitation, email: string): Promise<boolean> {
+async function takeInvitation(env: HostedEnvironment, userId: string, invitation: Invitation, hashedEmail: string): Promise<boolean> {
   const now = Date.now();
   const taken = 'EXISTS (SELECT 1 FROM portal_invitation WHERE id=? AND acceptedUserId=? AND acceptedAt=?)';
   const [claimed] = await env.AUTH_DB.batch([
     env.AUTH_DB.prepare('UPDATE portal_invitation SET acceptedUserId=?,acceptedAt=? WHERE id=? AND revokedAt IS NULL AND acceptedAt IS NULL AND expiresAt>?').bind(userId, now, invitation.id, now),
     env.AUTH_DB.prepare(`DELETE FROM user WHERE email=? AND id<>? AND NOT EXISTS (SELECT 1 FROM portal_participant WHERE userId=user.id) AND ${taken}`).bind(invitation.email, userId, invitation.id, userId, now),
     env.AUTH_DB.prepare(`UPDATE user SET email=?,updatedAt=? WHERE id=? AND email<>? AND ${taken}`).bind(invitation.email, new Date(now).toISOString(), userId, invitation.email, invitation.id, userId, now),
-    env.AUTH_DB.prepare(`UPDATE portal_aimharder_identity SET emailDigest=NULL WHERE emailDigest=? AND userId<>? AND ${taken}`).bind(email, userId, invitation.id, userId, now),
-    env.AUTH_DB.prepare(`UPDATE portal_aimharder_identity SET emailDigest=? WHERE userId=? AND ${taken}`).bind(email, userId, invitation.id, userId, now),
+    env.AUTH_DB.prepare(`UPDATE portal_aimharder_identity SET emailDigest=NULL WHERE emailDigest=? AND userId<>? AND ${taken}`).bind(hashedEmail, userId, invitation.id, userId, now),
+    env.AUTH_DB.prepare(`UPDATE portal_aimharder_identity SET emailDigest=? WHERE userId=? AND ${taken}`).bind(hashedEmail, userId, invitation.id, userId, now),
   ]);
   return claimed!.meta.changes > 0;
 }
@@ -108,7 +112,7 @@ async function takeInvitation(env: HostedEnvironment, userId: string, invitation
  * invitation are one write, or none. Null when the invitation or the identity
  * was used by another request meanwhile.
  */
-async function admitPerson(env: HostedEnvironment, invitation: Invitation, identity: string, email: string): Promise<string | null> {
+async function admitPerson(env: HostedEnvironment, invitation: Invitation, hashedIdentity: string, hashedEmail: string): Promise<string | null> {
   const userId = crypto.randomUUID();
   const now = Date.now();
   const moment = new Date(now).toISOString();
@@ -119,9 +123,9 @@ async function admitPerson(env: HostedEnvironment, invitation: Invitation, ident
     env.AUTH_DB.prepare(`DELETE FROM user WHERE email=? AND NOT EXISTS (SELECT 1 FROM portal_participant WHERE userId=user.id) AND ${usable}`).bind(invitation.email, invitation.id, now),
     // The invitation reached this address, so it counts as verified.
     env.AUTH_DB.prepare(`INSERT INTO user (id,name,email,emailVerified,createdAt,updatedAt) SELECT ?,'',?,1,?,? WHERE ${usable} AND NOT EXISTS (SELECT 1 FROM portal_aimharder_identity WHERE identityDigest=?)`)
-      .bind(userId, invitation.email, moment, moment, invitation.id, now, identity),
-    env.AUTH_DB.prepare(`UPDATE portal_aimharder_identity SET emailDigest=NULL WHERE emailDigest=? AND ${created}`).bind(email, userId),
-    env.AUTH_DB.prepare(`INSERT INTO portal_aimharder_identity (userId,identityDigest,emailDigest) SELECT ?,?,? WHERE ${created}`).bind(userId, identity, email, userId),
+      .bind(userId, invitation.email, moment, moment, invitation.id, now, hashedIdentity),
+    env.AUTH_DB.prepare(`UPDATE portal_aimharder_identity SET emailDigest=NULL WHERE emailDigest=? AND ${created}`).bind(hashedEmail, userId),
+    env.AUTH_DB.prepare(`INSERT INTO portal_aimharder_identity (userId,identityDigest,emailDigest) SELECT ?,?,? WHERE ${created}`).bind(userId, hashedIdentity, hashedEmail, userId),
     env.AUTH_DB.prepare(`UPDATE portal_invitation SET acceptedUserId=?,acceptedAt=? WHERE id=? AND ${created}`).bind(userId, now, invitation.id, userId),
     env.AUTH_DB.prepare(`INSERT INTO portal_participant (userId,invitationId,role,admittedAt) SELECT ?,id,role,? FROM portal_invitation WHERE id=? AND acceptedUserId=?`).bind(userId, now, invitation.id, userId),
   ]);
@@ -130,21 +134,21 @@ async function admitPerson(env: HostedEnvironment, invitation: Invitation, ident
 
 /** Whose account the AimHarder identity opens, admitting a new person who brings a valid invitation. */
 async function resolvePerson(env: HostedEnvironment, token: string, accepted: AcceptedSignIn): Promise<{ userId: string } | { failure: SignInFailure }> {
-  const identity = await identityDigest(env.AUTH_SECRET, accepted.identity);
-  const email = await emailDigest(env.AUTH_SECRET, accepted.username);
+  const hashedIdentity = await identityDigest(env.AUTH_SECRET, accepted.identity);
+  const hashedEmail = await emailDigest(env.AUTH_SECRET, accepted.username);
   // A second look when another request used the invitation or the identity in between.
   for (let look = 0; look < 2; look++) {
     const invitation = await openInvitation(env, token);
-    const known = await env.AUTH_DB.prepare('SELECT userId FROM portal_aimharder_identity WHERE identityDigest=?').bind(identity).first<{ userId: string }>();
+    const known = await env.AUTH_DB.prepare('SELECT userId FROM portal_aimharder_identity WHERE identityDigest=?').bind(hashedIdentity).first<{ userId: string }>();
     if (known) {
       if (!await participant(env, known.userId)) return { failure: 'refused' };
-      if (!invitation) return await activeOwnerOf(env, email) === known.userId ? known : { failure: 'refused' };
+      if (!invitation) return await activeOwnerOf(env, hashedEmail) === known.userId ? known : { failure: 'refused' };
       if (await addressTaken(env, invitation.email, known.userId)) return { failure: 'refused' };
-      if (await takeInvitation(env, known.userId, invitation, email)) return known;
+      if (await takeInvitation(env, known.userId, invitation, hashedEmail)) return known;
     } else {
       if (!invitation || await addressTaken(env, invitation.email, null)) return { failure: 'refused' };
       if (!accepted.gyms.length) return { failure: 'no-gym' };
-      const userId = await admitPerson(env, invitation, identity, email);
+      const userId = await admitPerson(env, invitation, hashedIdentity, hashedEmail);
       if (userId) return { userId };
     }
   }

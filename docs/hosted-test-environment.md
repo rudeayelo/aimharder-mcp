@@ -154,7 +154,7 @@ Invitations sent before the deploy still work; their email names the earlier way
 
 - It ignores `portal_aimharder_identity` and `portal_sign_in_attempt`.
 - It reads the connections, sessions and AI app authorizations written by the new version, because their format is the same. A password that changed in AimHarder stays changed.
-- People from before sign in with their portal password or Google again, because the new version deletes neither.
+- People from before sign in with their portal password or Google again, because the new version deletes neither. The exception is a [restoration](hosted-account-deletion.md) done meanwhile: it erases both, and then this rollback leaves nobody able to sign in.
 - People who joined with the new version have no portal password or Google link, so they cannot sign in to it. Their AI apps keep working, and they sign in again once the new version is back.
 
 Before deploying the new version again, repeat steps 2 to 4, because people may have connected or replaced an account meanwhile. After the cleanup below this rollback is no longer usable: nobody could sign in.

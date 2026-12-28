@@ -29,6 +29,7 @@ AimHarder has no OAuth or other delegated sign-in that we know of. The service a
   | Known, active | None | That account, if the email is still the one linked to it |
   | Known, active | Valid | That account; the invitation is used, and its address and the AimHarder email become the account's |
   | Known, suspended | Any | Refused; the invitation is not used |
+  | Any | Valid, for an address that another participant's account uses | Refused; the invitation is not used |
   | Unknown | None | Refused, also when the email belonged to somebody else before |
   | Unknown | Valid | A new account; the person, the identity link, the admission and the used invitation are one atomic write |
 
@@ -57,6 +58,8 @@ AimHarder has no OAuth or other delegated sign-in that we know of. The service a
 - Somebody who knows a participant's AimHarder email can use up its attempts and keep that person from signing in for up to 15 minutes.
 - **Rotating `AUTH_SECRET` breaks the digests.** Run `identity:prepare` again with the new secret and apply its output in the same maintenance window.
 - A participant with no saved connection has no identity link and needs a new invitation, to an address other than the one their account uses.
+- Administration still refuses to invite an address that a participant already uses («already joined»), so somebody whose AimHarder email changed also needs the new invitation at another address.
+- An answer to a sign-in that says neither yes nor no in a way we know is treated as a technical failure: nobody signs in, and it does not count as a failed attempt.
 - Signing in costs one AimHarder sign-in, and the account object signs in again for its next request, because sessions are not shared between them.
 - The tables `account`, `portal_pending_admission` and `portal_verification_delivery` stay in the schema for rows written before this change. Only deletion, restoration and the cleanup step touch them.
 - The administrator has no second factor. That is outside this decision.

@@ -170,7 +170,6 @@ test('the first app authorized is celebrated once over Settings, only while that
 
 test('the index knows from what the account remembers that AimHarder rejected the saved password, and does not celebrate over it', async () => {
   await enter();
-  await allowApp(portal, new App(chatgpt.id, chatgpt.callback), cookie);
   const later = async (extra?: Record<string, string>) => {
     upstream.calls.length = 0;
     const html = await (await get('/?later=1', extra)).text();
@@ -178,6 +177,14 @@ test('the index knows from what the account remembers that AimHarder rejected th
     expect(upstream.calls).toEqual([]);
     return html;
   };
+  // «Not now» reaches Account and the AI apps before any app was authorized too.
+  upstream.changePassword(email, 'synthetic-first-change-canary');
+  await get('/account');
+  expect(await later()).toContain('<a class="list-row" href="/account">');
+  await enter();
+  expect(await lands('/?later=1')).toBe('/setup/app');
+
+  await allowApp(portal, new App(chatgpt.id, chatgpt.callback), cookie);
   // AimHarder not answering is not a rejection.
   upstream.down = true;
   expect(await (await get('/account')).text()).toContain('AimHarder is not responding');

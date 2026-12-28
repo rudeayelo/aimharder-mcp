@@ -30,7 +30,7 @@ export interface HostedEnvironment extends TelemetryConfiguration {
  * Better Auth's own ways in and account changes. People sign in with AimHarder
  * (`aimharder-sign-in.ts`), so none of these exists here.
  */
-const closedPaths = ['/sign-in/email', '/sign-in/social', '/sign-up/email', '/callback/google', '/link-social', '/unlink-account', '/list-accounts', '/account-info',
+const closedPaths = ['/sign-in/email', '/sign-in/social', '/sign-up/email', '/link-social', '/unlink-account', '/list-accounts', '/account-info',
   '/refresh-token', '/get-access-token', '/request-password-reset', '/reset-password', '/change-password', '/verify-password', '/send-verification-email', '/verify-email',
   '/change-email'];
 /** The closed ones that carry a value in the path; `disabledPaths` compares whole paths only. */

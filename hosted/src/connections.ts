@@ -90,7 +90,6 @@ async function authorizedApps(env: HostedEnvironment, userId: string): Promise<A
   return rows.results;
 }
 
-
 /** The name of `clientId` when it is among this participant's current authorizations: the celebration names it. */
 export async function authorizedAppName(env: HostedEnvironment, userId: string, clientId: string): Promise<string | null> {
   const app = (await authorizedApps(env, userId)).find(found => found.clientId === clientId);

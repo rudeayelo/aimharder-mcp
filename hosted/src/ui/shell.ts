@@ -116,7 +116,7 @@ export function page(request: Request, options: PageOptions): Response {
   const layout = options.layout ?? 'access';
   const title = options.title === brand.name ? escape(brand.name) : `${escape(options.title)} · ${escape(brand.name)}`;
   const scripts = (options.scripts ?? []).map(name => `<script src="${escape(assets[name] ?? '')}"${blockingScripts.has(name) ? '' : ' defer'}></script>`).join('');
-  const sectionTop = Boolean(options.tab) && !options.back ;
+  const sectionTop = Boolean(options.tab) && !options.back;
   const intro = [
     options.tab ? tabBar(options.tab, preferences.locale, { administration: administrators.has(request) }) : '',
     // The Settings index is `/` (#112); the tab bar replaces this Back on wide screens.

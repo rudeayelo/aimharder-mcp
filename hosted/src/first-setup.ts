@@ -91,7 +91,7 @@ export async function handleFirstSetup(request: Request, env: HostedEnvironment,
     // AimHarder rejected the saved password: `/` asks for the current one, unless the person chose «Not now» for this view.
     const later = url.searchParams.get('later') === '1';
     if (step.signInRejected && step.aimharderEmail && !later) return savedPasswordRejectedPage(request, step.aimharderEmail);
-    return step.kind === 'settings' ? settingsIndex(request, env, actor, step.signInRejected) : seeOther(stepPath(step));
+    return step.kind === 'settings' || step.signInRejected ? settingsIndex(request, env, actor, step.signInRejected) : seeOther(stepPath(step));
   }
   if (step.kind !== 'app') return seeOther('/');
   const { locale } = preferencesOf(request);

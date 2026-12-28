@@ -5,8 +5,8 @@
  * People sign in with their AimHarder account (`aimharder-sign-in.ts`); the
  * invitation, Sign in and the saved password AimHarder rejected are one form
  * with one result. A signed-out visitor is never told whether an account
- * exists, and the refusal is true whether AimHarder rejected the details or
- * was not asked.
+ * exists: the refusal says the same whether AimHarder rejected the details, was
+ * not asked, or accepted them for somebody who may not enter.
  */
 import type { HostedEnvironment } from './auth.js';
 import { createAuth } from './auth.js';

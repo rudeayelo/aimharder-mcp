@@ -18,7 +18,7 @@ AimHarder's numeric account ID says who the person is. The [decision](adr/2026-1
 
 | Answer | Status | Meaning |
 | --- | --- | --- |
-| «We couldn’t sign you in» | 401 | AimHarder rejected the details; or nobody here uses that email and there is no valid invitation, and AimHarder was not asked; or the account is suspended or deleted. One text for all, so it does not say who takes part |
+| «We couldn’t sign you in» | 401 | AimHarder rejected the details; or nobody here uses that email and there is no valid invitation, and AimHarder was not asked; or the account is suspended or deleted; or the invitation's address belongs to another participant. One text for all, so it does not say who takes part |
 | «Too many attempts» | 429 | 5 failed attempts for the email or 20 from the IP address in 15 minutes. AimHarder is not asked |
 | «AimHarder is limiting access» | 503 | AimHarder answered 403 or 429 |
 | «AimHarder is not responding» | 503 | No answer, or a 5xx |

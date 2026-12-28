@@ -40,7 +40,6 @@ export type ButtonOptions = {
   disabled?: boolean | undefined;
   /** Loading: the label stays for screen readers, a spinner shows instead. */
   busy?: boolean | undefined;
-  /** Success: a check and the label, after an action completed. */
   leadingIcon?: IconName | undefined;
   trailingIcon?: IconName | undefined;
   ariaLabel?: string | undefined;
@@ -89,7 +88,6 @@ export type FieldOptions = {
   placeholder?: string | undefined;
   autocomplete?: string | undefined;
   required?: boolean | undefined;
-  minlength?: number | undefined;
   maxlength?: number | undefined;
   readonly?: boolean | undefined;
   helper?: string | undefined;
@@ -103,7 +101,7 @@ export function textField(options: FieldOptions): string {
   const describedBy = [options.error && `${id}-error`, options.helper && `${id}-helper`].filter(Boolean).join(' ') || undefined;
   const input = `<input${attributes({
     class: 'field-input', id, name: options.name, type: options.type ?? 'text', value: options.value, placeholder: options.placeholder, autocomplete: options.autocomplete,
-    required: options.required, minlength: options.minlength, maxlength: options.maxlength, readonly: options.readonly,
+    required: options.required, maxlength: options.maxlength, readonly: options.readonly,
     'aria-invalid': options.error ? 'true' : undefined, 'aria-describedby': describedBy,
   })}>`;
   return `<div class="field"><label class="field-label" for="${id}">${escape(options.label)}</label>${input}${options.error ? `<p class="field-error" id="${id}-error">${icon('circle-alert', 'sm')}${escape(options.error)}</p>` : ''}${options.helper ? `<p class="field-helper" id="${id}-helper">${escape(options.helper)}</p>` : ''}</div>`;
@@ -147,15 +145,15 @@ export function listRow(options: { title: string; description?: string | undefin
 }
 
 /**
- * A row with an optional mark, a title, an optional line, a value at the end
- * and one compact action (a form or a link the caller built). Value and action
- * are optional: the own participant row in Administration has no action.
+ * A row with an optional mark, a title, an optional line and one compact action
+ * (a form or a link the caller built). The own participant row in
+ * Administration has no action.
  * `address`: the title is an email address, which may break anywhere.
  */
-export function actionRow(options: { title: string; address?: boolean | undefined; line?: string | undefined; leadingHtml?: string | undefined; value?: string | undefined; actionHtml?: string | undefined }): string {
+export function actionRow(options: { title: string; address?: boolean | undefined; line?: string | undefined; leadingHtml?: string | undefined; actionHtml?: string | undefined }): string {
   const lines = options.line ? `<span class="row-description">${escape(options.line)}</span>` : '';
-  // A single line (with a value or an action) names itself in regular text; a row with a second line in the medium label.
-  return `<div class="action-row${lines ? ' action-row--lines' : ''}">${options.leadingHtml ?? ''}<span class="row-text"><span class="row-title${lines ? '' : ' row-title--regular'}${options.address ? ' row-title--address' : ''}">${escape(options.title)}</span>${lines}</span>${options.value ? `<span class="row-value">${escape(options.value)}</span>` : ''}${options.actionHtml ?? ''}</div>`;
+  // A single line (with an action) names itself in regular text; a row with a second line in the medium label.
+  return `<div class="action-row${lines ? ' action-row--lines' : ''}">${options.leadingHtml ?? ''}<span class="row-text"><span class="row-title${lines ? '' : ' row-title--regular'}${options.address ? ' row-title--address' : ''}">${escape(options.title)}</span>${lines}</span>${options.actionHtml ?? ''}</div>`;
 }
 
 /**

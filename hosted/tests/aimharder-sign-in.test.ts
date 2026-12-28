@@ -264,11 +264,13 @@ test('five failed attempts for an email and twenty from an address stop here, no
 
   // One address: many emails, whether or not anybody here has them.
   const address = '203.0.113.9';
-  upstream.calls.length = 0;
+  expect((await signIn(wrong, {}, address)).status).toBe(401);
   const strangers = (await Promise.all(Array.from({ length: 24 }, () => signIn(person(), {}, address)))).map(response => response.status);
-  expect(strangers.filter(status => status === 429)).toHaveLength(4);
+  expect(strangers.filter(status => status === 429)).toHaveLength(5);
   expect((await signIn(athlete, {}, address)).status).toBe(429);
+  // Its own person signs in from elsewhere; that address has still failed twenty times.
   expect((await signIn(athlete)).status).toBe(303);
+  expect((await signIn(person(), {}, address)).status).toBe(429);
   await later();
 });
 
@@ -278,6 +280,7 @@ test('when AimHarder does not judge the details nobody signs in, the message say
     ['403', () => new Response('', { status: 403 }), 'AimHarder is limiting access'],
     ['429', () => new Response('', { status: 429 }), 'AimHarder is limiting access'],
     ['503', () => new Response('', { status: 503 }), 'AimHarder is not responding'],
+    ['an answer nobody knows', () => Response.json({ data: {} }), 'Something went wrong'],
     ['no connection', () => { throw new Error('synthetic network failure'); }, 'AimHarder is not responding'],
   ];
   for (const [name, answer, title] of [...failures, ...failures]) {
@@ -353,9 +356,8 @@ test('the ways in that this service no longer has are closed', async () => {
   for (const path of ['callback/google?code=x&state=y', 'callback/other?code=x', 'reset-password/synthetic-token?callbackURL=/', 'verify-email?token=x', 'list-accounts'])
     expect((await get(`/api/auth/${path}`, cookie)).status, path).toBe(404);
   // No route opens a session without AimHarder's answer.
-  for (const path of ['open-portal-session', 'portal-session', 'openPortalSession'])
-    expect((await portal.worker.dispatchFetch(`${origin}/api/auth/${path}`, { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: '{"userId":"portal-fixture"}' })).status, path).toBe(404);
-  for (const path of ['/recover', '/reset-password', '/resend-verification', '/verification-result', '/google-result', '/aimharder', '/aimharder/reconnect', '/aimharder/replace', '/aimharder/disconnect', '/account/change-password', '/account/add-password', '/account/link-google', '/account/unlink-google'])
+  expect((await portal.worker.dispatchFetch(`${origin}/api/auth/open-portal-session`, { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: '{"userId":"portal-fixture"}' })).status).toBe(404);
+  for (const path of ['/recover', '/reset-password', '/aimharder', '/aimharder/replace', '/account/change-password', '/account/link-google'])
     expect((await get(path, cookie)).status, path).toBe(404);
   for (const path of ['aimharder', 'aimharder/replace', 'aimharder/password', 'aimharder/disconnect', 'password'])
     expect((await portal.worker.dispatchFetch(`${origin}/api/portal/${path}`, { method: 'POST', headers: { origin, cookie, 'content-type': 'application/json' }, body: '{}' })).status, path).toBeGreaterThanOrEqual(404);

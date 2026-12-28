@@ -25,7 +25,9 @@ try {
     connected.push({ row: index + 1, admin: role === 'admin' && status === 'active', revision: revision!, identity: await identityDigest(secret, identity), email: await emailDigest(secret, configuration.username) });
   }
   // One AimHarder account, or one AimHarder email, saved by several people: the operator decides, so none of them is linked.
-  const repeated = [...new Set(connected.map(person => connected.filter(other => other.identity === person.identity || other.email === person.email).map(other => other.row)).filter(group => group.length > 1).map(group => JSON.stringify(group)))].map(group => JSON.parse(group) as number[]);
+  const groups = connected.map(person => connected.filter(other => other.identity === person.identity || other.email === person.email).map(other => other.row));
+  // Everybody in a group reports the same one: keep the first.
+  const repeated = groups.filter((group, index) => group.length > 1 && groups.findIndex(other => other.join() === group.join()) === index);
   const links = connected.filter(person => !repeated.flat().includes(person.row));
   const sql = links.map(({ revision, identity, email }) => `INSERT INTO portal_aimharder_identity (userId,identityDigest,emailDigest) SELECT userId,'${identity}','${email}' FROM portal_aimharder_connection WHERE revision='${revision}' ON CONFLICT(userId) DO UPDATE SET identityDigest=excluded.identityDigest,emailDigest=excluded.emailDigest;`);
   process.stdout.write(JSON.stringify({ participants: rows.length, links: links.length, activeAdministrators: links.filter(person => person.admin).length, withoutConnection: rows.length - connected.length, repeated, sql: sql.join('\n') }));
