@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { buildWorker } from '../build.mjs';
-import { enter, signIn } from './sign-in-fixture.js';
+import { identityKey, enter, signIn } from './sign-in-fixture.js';
 import { savePermission } from './permissions-form.js';
 let telemetryMode: 'off'|'success'|'reject'|'timeout' = 'success';
 const telemetryEvents: Array<{trace_id:string;context:Record<string,unknown>}> = [];
@@ -40,7 +40,7 @@ async function start(keys: Record<string,string> = {first:syntheticKey}, active 
     compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'], d1Databases: ['AUTH_DB','RECOVERY_DB'], resourcePersistencePath: directory,
     durableObjects: { ACCOUNT_CONNECTIONS: { className: 'AccountConnection', useSQLite: true } },
     bindings: { RECOVERY_AUTHORITY_ID:'synthetic-authority', BASE_URL: origin, AUTH_SECRET: authSecret,
-      LOGNORTH_ENABLED:telemetryMode==='off'?'false':'true', LOGNORTH_URL:'https://telemetry.synthetic.invalid', LOGNORTH_API_KEY:'lgn-'+'a'.repeat(64), LOGNORTH_ENVIRONMENT:'synthetic', LOGNORTH_RELEASE:'ticket100', VAULT_KEYS: JSON.stringify(keys), VAULT_ACTIVE_KEY_ID: active },
+      LOGNORTH_ENABLED:telemetryMode==='off'?'false':'true', LOGNORTH_URL:'https://telemetry.synthetic.invalid', LOGNORTH_API_KEY:'lgn-'+'a'.repeat(64), LOGNORTH_ENVIRONMENT:'synthetic', LOGNORTH_RELEASE:'ticket100', IDENTITY_KEY: identityKey, VAULT_KEYS: JSON.stringify(keys), VAULT_ACTIVE_KEY_ID: active },
     outboundService: async request => {
       if(new URL(request.url).origin==='https://telemetry.synthetic.invalid'){const body=await request.json() as {events:typeof telemetryEvents};telemetryEvents.push(...body.events);if(telemetryMode==='timeout')return new Promise(()=>{});return Response.json({created:body.events.length},{status:telemetryMode==='reject'?503:201});}
 
@@ -117,7 +117,7 @@ beforeAll(async () => {
     await db.exec((await readFile('migrations/'+file,'utf8')).replaceAll('\n',' '));
   expect((await worker.dispatchFetch(origin+'/__fixture')).status).toBe(200);
   for (const [email,userId,username] of [['participant@example.invalid','portal-fixture','upstream-a@example.invalid'],['other@example.invalid','other-participant','upstream-b@example.invalid']] as const) {
-    portalCookies.set(email,await enter(worker,origin,authSecret,{userId,email:username,id:profiles.get(username)!.id}));
+    portalCookies.set(email,await enter(worker,origin,{userId,email:username,id:profiles.get(username)!.id}));
     expect((await post('/api/portal/aimharder/settings',{gymTimeZones:{'shared-gym':'Europe/Madrid'}},portalCookies.get(email)!)).status).toBe(200);
   }
 });

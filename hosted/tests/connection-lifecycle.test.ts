@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { buildWorker } from '../build.mjs';
-import { enter, signIn } from './sign-in-fixture.js';
+import { identityKey, enter, signIn } from './sign-in-fixture.js';
 const origin = 'http://localhost:8805';
 const syntheticKey = Buffer.alloc(32, 17).toString('base64');
 let worker: Miniflare;
@@ -31,7 +31,7 @@ async function start(keys: Record<string,string> = {first:syntheticKey}, active 
     compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'], d1Databases: ['AUTH_DB','RECOVERY_DB'], resourcePersistencePath: directory,
     durableObjects: { ACCOUNT_CONNECTIONS: { className: 'AccountConnection', useSQLite: true } },
     bindings: { RECOVERY_AUTHORITY_ID:'synthetic-authority', BASE_URL: origin, AUTH_SECRET: authSecret,
-      VAULT_KEYS: JSON.stringify(keys), VAULT_ACTIVE_KEY_ID: active },
+      IDENTITY_KEY: identityKey, VAULT_KEYS: JSON.stringify(keys), VAULT_ACTIVE_KEY_ID: active },
     outboundService: async request => {
       if (new URL(request.url).origin === origin) return worker.dispatchFetch(request);
       if (request.url === 'https://login.aimharder.es/api/login' && request.method === 'POST') {
@@ -90,7 +90,7 @@ beforeAll(async () => {
     await db.exec((await readFile('migrations/'+file,'utf8')).replaceAll('\n',' '));
   expect((await worker.dispatchFetch(origin+'/__fixture')).status).toBe(200);
   for (const [email,userId,username] of [['participant@example.invalid','portal-fixture','upstream-a@example.invalid'],['other@example.invalid','other-participant','upstream-b@example.invalid']] as const)
-    portalCookies.set(email,await enter(worker,origin,authSecret,{userId,email:username,id:profiles.get(username)!.id}));
+    portalCookies.set(email,await enter(worker,origin,{userId,email:username,id:profiles.get(username)!.id}));
 });
 afterAll(async()=>{ await worker?.dispose(); if(directory)await rm(directory,{recursive:true,force:true}); });
 

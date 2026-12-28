@@ -52,7 +52,7 @@ async function runtime(mail: boolean): Promise<Miniflare> {
 async function signIn(worker: Miniflare, userId: string) {
   const [email, id] = [`${userId}@athletes.invalid`, userId === 'portal-fixture' ? 7101 : 7102];
   upstream.accounts.set(email, { id, password: upstreamPassword, gyms: [{ role: 'client', gym: 'North Training', centre_url: 'north-training.aimharder.es', boid: 301 }] });
-  return (await enter(worker, origin, secret, { userId, email, id })).split('; ').map(cookie => { const [name, ...value] = cookie.split('='); return { name: name!, value: value.join('=') }; });
+  return (await enter(worker, origin, { userId, email, id })).split('; ').map(cookie => { const [name, ...value] = cookie.split('='); return { name: name!, value: value.join('=') }; });
 }
 
 beforeAll(async () => {

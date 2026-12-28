@@ -43,7 +43,7 @@ beforeAll(async () => {
   await worker.dispatchFetch(`${origin}/__fixture`);
   upstream.accounts.set(person.email, { id: person.id, password: upstreamPassword, gyms: [{ role: 'client', gym: 'North Training', centre_url: 'north-training.aimharder.es', boid: 301 }] });
   await seedAdministration(database);
-  session = (await enter(worker, origin, secret, person)).split('; ').map(cookie => { const [name, ...value] = cookie.split('='); return { name: name!, value: value.join('=') }; });
+  session = (await enter(worker, origin, person)).split('; ').map(cookie => { const [name, ...value] = cookie.split('='); return { name: name!, value: value.join('=') }; });
   browser = await chromium.launch({ executablePath });
   if (shots) await mkdir(shots, { recursive: true });
 }, 60_000);

@@ -5,9 +5,9 @@
 import { spawnSync } from 'node:child_process';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { secret, startPortal, SyntheticAimHarder, type Portal } from './aimharder-portal-fixture.js';
+import { startPortal, SyntheticAimHarder, type Portal } from './aimharder-portal-fixture.js';
 import { allowApp, App, chatgpt, pressInConsent, registerApps, workerFetch } from './ai-apps-fixture.js';
-import { cookieOf, invite, postSignIn, vault } from './sign-in-fixture.js';
+import { cookieOf, identityKey, invite, postSignIn, vault } from './sign-in-fixture.js';
 import { encryptConnection } from '../src/vault.js';
 
 const origin = 'http://localhost:8821';
@@ -205,6 +205,74 @@ test('a suspended person stays out, with an invitation too, and the invitation i
   expect((await signIn(person(), { invitation: token })).status).toBe(303);
 });
 
+test('a sign-in delayed until after a newer password was saved changes nothing and opens nothing', async () => {
+  const athlete = await participant('delayed@example.invalid');
+  const app = await authorizedApp(athlete.cookie);
+  // AimHarder has accepted the old password and its answer is still on the way.
+  let arrive = () => {};
+  upstream.hold = new Promise(resolve => { arrive = resolve; });
+  upstream.calls.length = 0;
+  const delayed = signIn(athlete);
+  await expect.poll(() => upstream.calls).toContain('GET /api/whoami');
+  upstream.hold = undefined;
+  upstream.accounts.get(athlete.email)!.password = 'synthetic-newer-password';
+  const newer = await signIn({ ...athlete, password: 'synthetic-newer-password' });
+  expect(newer.status).toBe(303);
+  arrive();
+  const late = await delayed;
+  expect(late.status).toBe(503);
+  expect(await late.text()).toContain('Something went wrong');
+  expect(late.headers.getSetCookie().join()).not.toContain('session_token');
+  expect(await sessionOf(cookieOf(newer))).not.toBeNull();
+  // The newer password is the saved one: an AI app works after the account object starts again.
+  upstream.changePassword(athlete.email, 'synthetic-newer-password');
+  expect(await askFrom(app)).toMatchObject({ structuredContent: { selectedGym: { id: 'north' } } });
+});
+
+test('a suspension in the middle of a sign-in wins: the invitation is kept, and no failure is forgotten', async () => {
+  const athlete = await participant('suspended-midway@example.invalid');
+  const db = await database();
+  const suspended = "UPDATE portal_participant SET status='suspended',accessGeneration=accessGeneration+1";
+  // Suspended while the sign-in is about to use a new invitation.
+  const token = await invite(portal.worker, 'suspended-midway-again@example.invalid');
+  upstream.expect(2);
+  const using = signIn(athlete, { invitation: token }, undefined, { 'x-fixture-hold-admission': '1' });
+  await expect.poll(() => upstream.meeting.arrived).toBe(1);
+  await db.prepare(`${suspended} WHERE userId=?`).bind(athlete.userId).run();
+  upstream.meeting.open();
+  const stopped = await using;
+  expect(stopped.status).toBe(401);
+  expect(stopped.headers.getSetCookie().join()).not.toContain('session_token');
+  expect(await count("FROM portal_invitation WHERE email='suspended-midway-again@example.invalid' AND acceptedAt IS NULL")).toBe(1);
+  expect(await count("FROM user WHERE id=? AND email='suspended-midway@example.invalid'", athlete.userId)).toBe(1);
+
+  // Suspended between saving the connection and opening the session.
+  const active = "UPDATE portal_participant SET status='active' WHERE userId=?";
+  await db.prepare(active).bind(athlete.userId).run();
+  await db.prepare('DELETE FROM portal_sign_in_attempt').run();
+  const wrong = { ...athlete, password: 'not-the-password' };
+  for (let attempt = 0; attempt < 4; attempt++) expect((await signIn(wrong)).status).toBe(401);
+  upstream.changePassword(athlete.email, 'synthetic-changed-midway');
+  await db.exec(`CREATE TRIGGER suspend_midway AFTER UPDATE ON portal_aimharder_connection BEGIN ${suspended} WHERE userId=NEW.userId; END`);
+  const refused = await signIn({ ...athlete, password: 'synthetic-changed-midway' }).finally(() => db.exec('DROP TRIGGER suspend_midway'));
+  expect(refused.status).toBe(503);
+  expect(refused.headers.getSetCookie().join()).not.toContain('session_token');
+  await db.prepare(active).bind(athlete.userId).run();
+  expect([(await signIn(wrong)).status, (await signIn(wrong)).status]).toEqual([401, 429]);
+});
+
+test('without its identity key the service signs nobody in, says so as its own failure and asks AimHarder nothing', async () => {
+  const athlete = await participant('no-key@example.invalid');
+  upstream.calls.length = 0;
+  for (const key of ['missing', 'too-short']) {
+    const response = await signIn(athlete, {}, undefined, { 'x-fixture-identity-key': key });
+    expect(response.status).toBe(503);
+    expect(await response.text()).toContain('Something went wrong');
+    expect(response.headers.getSetCookie().join()).not.toContain('session_token');
+  }
+  expect(upstream.calls).toEqual([]);
+});
+
 test('two invitations used at once by one AimHarder account make one person, and one invitation used at once by two admits one', async () => {
   const athlete = person();
   const people = await count('FROM portal_participant');
@@ -259,7 +327,7 @@ test('five failed attempts for an email and twenty from an address stop here, no
   await later();
   for (let attempt = 0; attempt < 4; attempt++) expect((await signIn(wrong)).status).toBe(401);
   expect((await signIn(athlete)).status).toBe(303);
-  expect((await signIn(wrong)).status).toBe(401);
+  for (let attempt = 0; attempt < 2; attempt++) expect((await signIn(wrong)).status).toBe(401);
   await later();
 
   // One address: many emails, whether or not anybody here has them.
@@ -306,8 +374,13 @@ test('no usable gym: a new person is told so and keeps the invitation, and someb
   expect(await refused.text()).toContain('No gym we can use');
   upstream.accounts.get(athlete.email)!.gyms = [gym('north', 200)];
   expect((await signIn(athlete, { invitation: token })).status).toBe(303);
+  // Somebody here without a gym left goes where the account can be deleted, unless they were going somewhere.
   upstream.accounts.get(athlete.email)!.gyms = [];
-  expect((await signIn(athlete)).status).toBe(303);
+  const landings = [await signIn(athlete), await signIn(athlete, { next: '/connections' })];
+  expect(landings.map(response => [response.status, response.headers.get('location')])).toEqual([[303, '/account'], [303, '/connections']]);
+  const account = await (await get('/account', cookieOf(landings[0]!))).text();
+  expect(account).toContain('No gym we can use');
+  expect(account).toContain('href="/account/delete"');
 });
 
 test('an AI app that sends somebody to sign in gets them back, after a wrong password too', async () => {
@@ -351,7 +424,7 @@ test('the password, the AimHarder email and its ID stay out of logs, telemetry a
 
 test('the ways in that this service no longer has are closed', async () => {
   const { cookie } = await participant('closed@example.invalid');
-  for (const path of ['sign-in/email', 'sign-up/email', 'sign-in/social', 'link-social', 'unlink-account', 'request-password-reset', 'reset-password', 'change-password', 'verify-password', 'send-verification-email', 'change-email'])
+  for (const path of ['sign-in/email', 'sign-up/email', 'sign-in/social', 'link-social', 'unlink-account', 'request-password-reset', 'reset-password', 'change-password', 'verify-password', 'send-verification-email', 'change-email', 'update-user'])
     expect((await portal.worker.dispatchFetch(`${origin}/api/auth/${path}`, { method: 'POST', headers: { origin, cookie, 'content-type': 'application/json' }, body: '{}' })).status, path).toBe(404);
   for (const path of ['callback/google?code=x&state=y', 'callback/other?code=x', 'reset-password/synthetic-token?callbackURL=/', 'verify-email?token=x', 'list-accounts'])
     expect((await get(`/api/auth/${path}`, cookie)).status, path).toBe(404);
@@ -366,7 +439,7 @@ test('the ways in that this service no longer has are closed', async () => {
 /** Runs the operator's offline command over exported rows, as docs/hosted-test-environment.md says. */
 function prepareLinks(rows: unknown) {
   return spawnSync(process.execPath, ['scripts/prepare-identity-links.ts'], { input: JSON.stringify(rows), encoding: 'utf8',
-    env: { PATH: process.env.PATH, AUTH_SECRET: secret, ...vault } });
+    env: { PATH: process.env.PATH, ...vault } });
 }
 test('the operator command lets people who connected AimHarder before sign in, and leaves a repeated account to the operator', async () => {
   const db = await database();
@@ -385,16 +458,20 @@ test('the operator command lets people who connected AimHarder before sign in, a
   await connect(people[1]!, twice);
   await connect(people[2]!, twice);
   expect((await signIn(early)).status).toBe(401);
+  // A link from the first deployment, whose person disconnected AimHarder while the earlier version was back.
+  const gone = everybody.find(userId => !people.includes(userId))!;
+  await db.prepare("INSERT INTO portal_aimharder_identity (userId,identityDigest,emailDigest) VALUES (?,'synthetic-stale-identity','synthetic-stale-email')").bind(gone).run();
 
   const exported = (await db.prepare('SELECT p.role,p.status,c.userId,c.revision,c.envelope FROM portal_participant p LEFT JOIN portal_aimharder_connection c ON c.userId=p.userId ORDER BY p.userId').all()).results;
   const run = prepareLinks(exported);
   expect(run.status, run.stderr).toBe(0);
   const plan = JSON.parse(run.stdout) as { links: number; sql: string };
-  expect(plan).toMatchObject({ participants: exported.length, links: 1, withoutConnection: exported.length - 3, repeated: [[everybody.indexOf(people[1]!) + 1, everybody.indexOf(people[2]!) + 1]] });
+  expect(plan).toMatchObject({ participants: exported.length, links: 1, withoutConnection: exported.length - 3, repeated: [[1, 2].map(index => { const row = everybody.indexOf(people[index]!); return { row: row + 1, revision: exported[row]!.revision }; })] });
   for (const secret of [early.email, twice.email, String(early.id), String(twice.id), early.password, ...people]) expect(run.stdout.includes(secret)).toBe(false);
 
-  // Applying it twice is the same as applying it once.
+  // It replaces the whole table, so a stale link goes and applying it twice is the same as applying it once.
   for (let time = 0; time < 2; time++) await db.exec(plan.sql);
+  expect((await db.prepare('SELECT userId FROM portal_aimharder_identity').all()).results).toEqual([{ userId: people[0] }]);
   const response = await signIn(early);
   expect(response.status).toBe(303);
   expect((await sessionOf(cookieOf(response)))!.user.id).toBe(people[0]);

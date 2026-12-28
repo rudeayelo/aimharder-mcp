@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { buildWorker } from '../build.mjs';
-import { enter } from './sign-in-fixture.js';
+import { identityKey, enter } from './sign-in-fixture.js';
 const origin = 'http://localhost:8802';
 const syntheticKey = Buffer.alloc(32, 17).toString('base64');
 let worker: Miniflare;
@@ -39,7 +39,7 @@ async function start(keys: Record<string,string> = {first:syntheticKey}, active 
     compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'], d1Databases: ['AUTH_DB','RECOVERY_DB'], resourcePersistencePath: directory,
     durableObjects: { ACCOUNT_CONNECTIONS: { className: 'AccountConnection', useSQLite: true } },
     bindings: { LOGNORTH_ENABLED:telemetryMode==='off'?'false':'true',LOGNORTH_URL:'https://telemetry.example.invalid',LOGNORTH_API_KEY:'lgn-'+ 'a'.repeat(64),LOGNORTH_ENVIRONMENT:'synthetic',LOGNORTH_RELEASE:'ticket99', RECOVERY_AUTHORITY_ID:'synthetic-authority', BASE_URL: origin, AUTH_SECRET: authSecret,
-      VAULT_KEYS: JSON.stringify(keys), VAULT_ACTIVE_KEY_ID: active },
+      IDENTITY_KEY: identityKey, VAULT_KEYS: JSON.stringify(keys), VAULT_ACTIVE_KEY_ID: active },
     outboundService: async request => {
       if(new URL(request.url).origin==='https://telemetry.example.invalid'){const batch=await request.json() as typeof batches[number];batches.push(batch);if(telemetryMode==='timeout')return new Promise<Response>(()=>{});return telemetryMode==='rejected'?new Response('PRIVATE ACK',{status:429}):Response.json({created:batch.events.length},{status:201});}
       if(new URL(request.url).origin==='https://synthetic-scheduler.invalid'){const matches=new URL(request.url).pathname===interrupt;const hit=matches&&interruptSkip--<=0;if(hit){interrupt=undefined;interruptSkip=0;}return new Response(null,{status:hit?503:204});}
@@ -102,7 +102,7 @@ beforeAll(async () => {
     await db.exec((await readFile('migrations/'+file,'utf8')).replaceAll('\n',' '));
   expect((await worker.dispatchFetch(origin+'/__fixture')).status).toBe(200);
   for (const [email,userId,username] of [['participant@example.invalid','portal-fixture','upstream-a@example.invalid'],['other@example.invalid','other-participant','upstream-b@example.invalid']] as const) {
-    portalCookies.set(email,await enter(worker,origin,authSecret,{userId,email:username,id:profiles.get(username)!.id}));
+    portalCookies.set(email,await enter(worker,origin,{userId,email:username,id:profiles.get(username)!.id}));
     expect((await post('/api/portal/aimharder/settings',{gymTimeZones:{'shared-gym':'Europe/Madrid'}},portalCookies.get(email)!)).status).toBe(200);
   }
 });

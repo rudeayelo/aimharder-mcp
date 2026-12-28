@@ -91,7 +91,7 @@ export async function startPortal(upstream: SyntheticAimHarder, name: string, ba
   if ((await worker.dispatchFetch(`${base}/__fixture`)).status !== 200) throw new Error('Fixture not provisioned');
   return {
     worker, assetsDirectory, logs, origin: base,
-    link: (userId, email) => linkIdentity(worker, secret, { userId, email, id: upstream.accounts.get(email)!.id }),
+    link: (userId, email) => linkIdentity(worker, { userId, email, id: upstream.accounts.get(email)!.id }),
     signIn: email => signIn(worker, base, email, upstream.accounts.get(email)!.password),
     dispose: () => worker.dispose(),
   };

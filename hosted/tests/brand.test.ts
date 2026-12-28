@@ -136,7 +136,7 @@ async function renderSurfaces(variant: string, brandModule?: string): Promise<Su
   const post = (path: string, body: unknown, headers: Record<string, string> = {}) => fetch(origin + path, { method: 'POST',
     headers: { origin, 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
   expect((await fetch(origin + '/__fixture')).status).toBe(200);
-  const cookie = await enter(worker, origin, secret, person);
+  const cookie = await enter(worker, origin, person);
   const pages: Record<string, string> = {};
   // There is no public home: signed out, the portal starts at Sign in.
   const signedOutHome = await fetch(origin + '/', { redirect: 'manual' });

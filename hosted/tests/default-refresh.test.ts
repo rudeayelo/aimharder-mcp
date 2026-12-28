@@ -39,7 +39,7 @@ beforeEach(async () => {
     database.prepare(`INSERT INTO oauthRefreshToken (id,token,clientId,userId,authorizationCodeId,expiresAt,createdAt,revoked,scopes)
       VALUES ('old-online-refresh','synthetic-old-token-digest','fixture-client','portal-fixture','old-online-grant',9999999999999,1,'2026-01-01T00:00:00.000Z','["mcp:access"]')`),
   ]);
-  cookie = await enter(worker, origin, authSecret, { userId: 'portal-fixture', email: 'upstream@example.invalid', id: 42 });
+  cookie = await enter(worker, origin, { userId: 'portal-fixture', email: 'upstream@example.invalid', id: 42 });
 });
 afterEach(async () => { await worker?.dispose(); });
 

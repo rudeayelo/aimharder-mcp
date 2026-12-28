@@ -74,7 +74,7 @@ beforeAll(async () => {
     .bind('old-feasibility-resource', origin + '/mcp', 'Previous feasibility resource', '["mcp:read"]').run();
   expect((await fetch(origin + '/__fixture')).status).toBe(200);
   await database.prepare("UPDATE oauthClient SET redirectUris=? WHERE clientId IN ('fixture-client','other-client')").bind(JSON.stringify([`${callbackOrigin}/callback`])).run();
-  cookie = await enter(worker, origin, authSecret, participant);
+  cookie = await enter(worker, origin, participant);
 });
 afterAll(async () => { await worker?.dispose(); if (callbackServer) await new Promise<void>((resolve, reject) => callbackServer.close(error => error ? reject(error) : resolve())); });
 test('a verified participant can inspect their connected clients without exposing tokens', async () => {
@@ -184,7 +184,7 @@ test('revoking one client immediately rejects its JWT and refresh while preservi
   expect(refresh.status).toBe(400);
   const originalIdentity = await (await fetch(origin + '/api/auth/get-session', { headers: { cookie } })).json() as { user: { id: string } };
   expect(originalIdentity.user.id).toBe('portal-fixture');
-  const foreignCookie = await enter(worker, origin, authSecret, otherPerson);
+  const foreignCookie = await enter(worker, origin, otherPerson);
   const foreignList = await fetch(origin + '/api/portal/connections', { headers: { cookie: foreignCookie } });
   expect(await foreignList.json()).toEqual({ connections: [] });
   expect((await fetch(origin + '/api/portal/connections/other-client/revoke', { method: 'POST', headers: { origin, cookie: foreignCookie } })).status).toBe(204);

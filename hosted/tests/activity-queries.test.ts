@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { buildWorker } from '../build.mjs';
-import { enter } from './sign-in-fixture.js';
+import { identityKey, enter } from './sign-in-fixture.js';
 const authSecret='synthetic-activity-query-auth-secret-long-enough';
 const origin = 'http://localhost:8798';
 const events:{context:Record<string,unknown>;trace_id:string;duration_ms:number}[]=[];
@@ -41,7 +41,7 @@ beforeAll(async()=>{
  worker=new Miniflare(convertV4MiniflareOptions({modules:true,scriptPath:'dist/activity-query-fixture-worker.js',port:8798,
  compatibilityDate:'2026-10-12',compatibilityFlags:['nodejs_compat'],d1Databases:['AUTH_DB','RECOVERY_DB'],resourcePersistencePath:directory,
  durableObjects:{ACCOUNT_CONNECTIONS:{className:'AccountConnection',useSQLite:true}},
- bindings: {LOGNORTH_ENABLED:'true',LOGNORTH_URL:'https://telemetry.invalid',LOGNORTH_API_KEY:'lgn-'+'a'.repeat(64),LOGNORTH_ENVIRONMENT:'test',LOGNORTH_RELEASE:'synthetic', RECOVERY_AUTHORITY_ID:'synthetic-authority',BASE_URL:origin,AUTH_SECRET:authSecret,VAULT_KEYS:JSON.stringify({first:Buffer.alloc(32,19).toString('base64')}),VAULT_ACTIVE_KEY_ID:'first'},
+ bindings: {LOGNORTH_ENABLED:'true',LOGNORTH_URL:'https://telemetry.invalid',LOGNORTH_API_KEY:'lgn-'+'a'.repeat(64),LOGNORTH_ENVIRONMENT:'test',LOGNORTH_RELEASE:'synthetic', RECOVERY_AUTHORITY_ID:'synthetic-authority',BASE_URL:origin,AUTH_SECRET:authSecret,IDENTITY_KEY: identityKey, VAULT_KEYS:JSON.stringify({first:Buffer.alloc(32,19).toString('base64')}),VAULT_ACTIVE_KEY_ID:'first'},
  outboundService:async request=>{
   const url=new URL(request.url);
   if(url.origin==='https://telemetry.invalid'){const batch=await request.json() as {events:typeof events};events.push(...batch.events);return Response.json({created:batch.events.length},{status:201});}
@@ -70,7 +70,7 @@ beforeAll(async()=>{
  for(const file of (await readdir('migrations')).filter(n=>/^\d+.*\.sql$/.test(n)).sort())await db.exec((await readFile('migrations/'+file,'utf8')).replaceAll('\n',' '));
  expect((await worker.dispatchFetch(origin+'/__fixture')).status).toBe(200);
  for(const [i,userId] of ['portal-fixture','other-participant'].entries()){
-  const cookie=await enter(worker,origin,authSecret,{userId,email:accounts[i]!.email,id:accounts[i]!.id});cookies.push(cookie);
+  const cookie=await enter(worker,origin,{userId,email:accounts[i]!.email,id:accounts[i]!.id});cookies.push(cookie);
   expect((await post('/api/portal/aimharder/settings',{defaultGym:'shared-gym',gymTimeZones:{'shared-gym':'Europe/Madrid'}},cookie)).status).toBe(200);
   const bearer=await token(cookie);const client=new Client({name:'remote-activity-harness',version:'1'},{versionNegotiation:{mode:{pin:'2026-07-28'}}});
   await client.connect(new StreamableHTTPClientTransport(new URL(origin+'/mcp'),{requestInit:{headers:{authorization:`Bearer ${bearer}`}}}));clients.push(client);

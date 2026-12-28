@@ -47,6 +47,8 @@ const settingsInput = z.object({ defaultGym: z.string().optional(), gymTimeZones
 /** A sign-in AimHarder has just accepted: `gyms` are the gyms it answered, in its order. */
 const signInInput = z.object({ username: z.string().min(1).max(512), password: z.string().min(1).max(4096), identity: z.number().int().positive().safe(), gyms: z.array(gymIdSchema) }).strict();
 export type AcceptedSignIn = z.infer<typeof signInInput>;
+/** With the revision of the connection it may replace, read before AimHarder was asked; null when there was none. */
+const signInOperation = signInInput.extend({ revision: z.string().nullable() });
 /** Whether a stored connection already holds these credentials of this account. */
 export const sameCredentials = (stored: ConnectionPayload, accepted: Pick<AcceptedSignIn, 'username' | 'password' | 'identity'>) =>
   stored.identity === accepted.identity && stored.configuration.password === accepted.password && aimharderEmail(stored.configuration.username) === aimharderEmail(accepted.username);
@@ -114,7 +116,7 @@ export class AccountConnection {
       const operation = await request.json() as { kind: string; input?: unknown; gymId?: string; authorization?: {grantId: string; clientId: string} };
       const row = await this.env.AUTH_DB.prepare('SELECT userId,revision,envelope FROM portal_aimharder_connection WHERE userId=?').bind(subject).first<ConnectionRow>();
       if (operation.kind === 'sign-in') {
-        const parsed = signInInput.safeParse(operation.input);
+        const parsed = signInOperation.safeParse(operation.input);
         if (!parsed.success) return Response.json({ status: 'invalid-settings' }, { status: 400 });
         const { username, password, identity, gyms } = parsed.data;
         // A connection this service can no longer read is replaced, not a reason to lock the person out.
@@ -124,6 +126,8 @@ export class AccountConnection {
           this.#client?.client.credentialsAccepted();
           return Response.json({ status: 'signed-in' });
         }
+        // Something else was saved since: this sign-in is not the latest, so it replaces nothing.
+        if ((row?.revision ?? null) !== parsed.data.revision) return Response.json({ status: 'connection-changed' }, { status: 409 });
         // Several gyms and none chosen yet: the first one AimHarder returned. Settings changes it later.
         const config: Configuration = stored?.identity === identity ? { ...stored.configuration, username, password }
           : configuration({ username, password, ...(gyms.length > 1 ? { defaultGym: gyms[0] } : {}) });

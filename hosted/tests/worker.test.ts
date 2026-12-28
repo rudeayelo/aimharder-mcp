@@ -94,7 +94,7 @@ test('unauthenticated MCP requests advertise maintained OAuth discovery without 
 test('a signed-in participant authorizes a PKCE client and queries their synthetic AimHarder account', async () => {
   const seed = await worker.dispatchFetch('http://localhost:8787/__fixture');
   expect(seed.status).toBe(200);
-  const cookie = await enter(worker, 'http://localhost:8787', authSecret, { userId: 'portal-fixture', email: 'upstream@example.invalid', id: 42 });
+  const cookie = await enter(worker, 'http://localhost:8787', { userId: 'portal-fixture', email: 'upstream@example.invalid', id: 42 });
   const verifier = 'synthetic-code-verifier-at-least-forty-three-characters';
   const challenge = Buffer.from(
     await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))

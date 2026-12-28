@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { buildWorker } from '../build.mjs';
-import { enter, signIn } from './sign-in-fixture.js';
+import { identityKey, enter, signIn } from './sign-in-fixture.js';
 
 // What a hosted person reads in the chat: the code stays, the text names the
 // portal page that fixes the problem, and no local-server advice leaks through.
@@ -92,7 +92,7 @@ beforeAll(async () => {
     compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'], d1Databases: ['AUTH_DB', 'RECOVERY_DB'], resourcePersistencePath: directory,
     durableObjects: { ACCOUNT_CONNECTIONS: { className: 'AccountConnection', useSQLite: true } },
     bindings: { RECOVERY_AUTHORITY_ID: 'synthetic-authority', BASE_URL: origin, AUTH_SECRET: authSecret,
-      VAULT_KEYS: JSON.stringify({ first: syntheticKey }), VAULT_ACTIVE_KEY_ID: 'first' },
+      IDENTITY_KEY: identityKey, VAULT_KEYS: JSON.stringify({ first: syntheticKey }), VAULT_ACTIVE_KEY_ID: 'first' },
     outboundService: async request => {
       const url = new URL(request.url);
       if (url.origin === origin) return worker.dispatchFetch(request);
@@ -120,7 +120,7 @@ beforeAll(async () => {
   for (const file of (await readdir('migrations')).filter(name => /^\d+.*\.sql$/.test(name)).sort())
     await db.exec((await readFile('migrations/' + file, 'utf8')).replaceAll('\n', ' '));
   expect((await worker.dispatchFetch(origin + '/__fixture')).status).toBe(200);
-  cookie = await enter(worker, origin, authSecret, { userId: 'portal-fixture', email: aimharderEmail, id: 42 });
+  cookie = await enter(worker, origin, { userId: 'portal-fixture', email: aimharderEmail, id: 42 });
 });
 afterAll(async () => { await worker?.dispose(); if (directory) await rm(directory, { recursive: true, force: true }); });
 beforeEach(() => { rejectSignIn = false; upstreamDown = false; failAfterRetry = 'off'; writes.length = 0; });

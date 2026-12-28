@@ -255,7 +255,7 @@ export async function handlePortal(request: Request, env: HostedEnvironment, aut
         const email = field('email').trim();
         const result = await signInWithAimHarder(request, env, auth, { email, password: field('password'), invitation });
         if ('session' in result)
-          return withCookies(result.session, redirect(continuation.oauthQuery ? `/api/auth/oauth2/authorize?${signedInJustNow(continuation.oauthQuery)}` : continuation.next || '/'));
+          return withCookies(result.session, redirect(continuation.oauthQuery ? `/api/auth/oauth2/authorize?${signedInJustNow(continuation.oauthQuery)}` : continuation.next || (result.noGym ? '/account' : '/')));
         if (invitation) return invitationPage(request, env, invitation, { email, failure: result.failure });
         // «Not now» leads somewhere only while this browser is signed in.
         const session = field('rejected') === '1' ? await auth.api.getSession({ headers: request.headers }) : null;

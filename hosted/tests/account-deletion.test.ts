@@ -8,7 +8,7 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { buildWorker } from '../build.mjs';
 import { savePermission } from './permissions-form.js';
-import { enter, postSignIn, signIn } from './sign-in-fixture.js';
+import { identityKey, enter, postSignIn, signIn } from './sign-in-fixture.js';
 const origin = 'http://localhost:8805';
 const secret = 'synthetic-account-connection-auth-secret-long-enough';
 const syntheticKey = Buffer.alloc(32, 17).toString('base64');
@@ -41,7 +41,7 @@ async function start(keys: Record<string,string> = {first:syntheticKey}, active 
     compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'], d1Databases: ['AUTH_DB','RECOVERY_DB'], resourcePersistencePath: directory,
     durableObjects: { ACCOUNT_CONNECTIONS: { className: 'AccountConnection', useSQLite: true } },
     bindings: { RECOVERY_AUTHORITY_ID:'synthetic-authority', BASE_URL: origin, AUTH_SECRET: secret,
-      VAULT_KEYS: JSON.stringify(keys), VAULT_ACTIVE_KEY_ID: active },
+      IDENTITY_KEY: identityKey, VAULT_KEYS: JSON.stringify(keys), VAULT_ACTIVE_KEY_ID: active },
     outboundService: async request => {
       if(request.url==='https://telemetry.example.invalid/api/v1/events/batch'){maintenanceBatches.push((await request.json() as {events:MaintenanceEvent[]}).events);return telemetryReply();}
       if (new URL(request.url).origin === origin) return worker.dispatchFetch(request);
@@ -104,8 +104,8 @@ beforeEach(async()=>{
     await db.exec((await readFile('migrations/'+file,'utf8')).replaceAll('\n',' '));
   expect((await worker.dispatchFetch(origin+'/__fixture')).status).toBe(200);
   for (const name of passwords.keys()) passwords.set(name,'synthetic-upstream-password');
-  portalCookies.set('participant@example.invalid',await enter(worker,origin,secret,{userId:'portal-fixture',email:'upstream-a@example.invalid',id:42}));
-  portalCookies.set('other@example.invalid',await enter(worker,origin,secret,{userId:'other-participant',email:'upstream-b@example.invalid',id:73}));
+  portalCookies.set('participant@example.invalid',await enter(worker,origin,{userId:'portal-fixture',email:'upstream-a@example.invalid',id:42}));
+  portalCookies.set('other@example.invalid',await enter(worker,origin,{userId:'other-participant',email:'upstream-b@example.invalid',id:73}));
 });
 afterEach(async()=>{ await worker?.dispose(); if(directory)await rm(directory,{recursive:true,force:true}); });
 

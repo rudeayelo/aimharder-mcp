@@ -38,7 +38,7 @@ beforeAll(async () => {
     await database.exec((await readFile(`migrations/${name}`, 'utf8')).replaceAll('\n', ' '));
   expect((await get('/__fixture')).status).toBe(200);
   upstream.accounts.set(person.email, { id: person.id, password: upstreamPassword, gyms: [{ role: 'client', gym: 'North Training', centre_url: 'north-training.aimharder.es', boid: 301 }] });
-  session = await enter(worker, origin, secret, person);
+  session = await enter(worker, origin, person);
 }, 60_000);
 afterAll(async () => { await worker?.dispose(); });
 

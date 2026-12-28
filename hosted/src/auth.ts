@@ -18,6 +18,8 @@ export interface HostedEnvironment extends TelemetryConfiguration {
   /** Request scoped, never accepted from external headers. */
   RECOVERY_LEASE?: string;
   AUTH_SECRET: string;
+  /** Keys the digests of who signs in with AimHarder (`identity-digest.ts`), and nothing else. */
+  IDENTITY_KEY?: string;
   BASE_URL: string;
   RESEND_API_KEY?: string;
   MAIL_FROM?: string;
@@ -32,7 +34,7 @@ export interface HostedEnvironment extends TelemetryConfiguration {
  */
 const closedPaths = ['/sign-in/email', '/sign-in/social', '/sign-up/email', '/link-social', '/unlink-account', '/list-accounts', '/account-info',
   '/refresh-token', '/get-access-token', '/request-password-reset', '/reset-password', '/change-password', '/verify-password', '/send-verification-email', '/verify-email',
-  '/change-email'];
+  '/change-email', '/update-user'];
 /** The closed ones that carry a value in the path; `disabledPaths` compares whole paths only. */
 const closedPatterns = ['/callback/:id', '/reset-password/:token'];
 

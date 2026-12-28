@@ -17,7 +17,7 @@ import { getIP } from 'better-auth/api';
 import { accountOperation, sameCredentials, type AcceptedSignIn } from './account-connection.js';
 import { openInvitation, participant, type Invitation } from './admission.js';
 import type { createAuth, HostedEnvironment } from './auth.js';
-import { emailDigest, identityDigest, keyedDigest, aimharderEmail } from './identity-digest.js';
+import { emailDigest, identityDigest, keyedDigest, aimharderEmail, usableIdentityKey } from './identity-digest.js';
 import { classifyError } from './telemetry.js';
 import { decryptConnection, type ConnectionRow } from './vault.js';
 
@@ -27,7 +27,8 @@ import { decryptConnection, type ConnectionRow } from './vault.js';
  * may not enter (suspended, or its email or invitation is another person's).
  */
 export type SignInFailure = 'refused' | 'too-many-attempts' | 'limited' | 'not-responding' | 'no-gym' | 'not-completed';
-export type SignInResult = { session: Response } | { failure: SignInFailure };
+/** `noGym`: the person is in, and the only thing to do is in Account. */
+export type SignInResult = { session: Response; noGym: boolean } | { failure: SignInFailure };
 
 const attemptWindow = 15 * 60_000;
 const attemptsPerEmail = 5;
@@ -38,12 +39,12 @@ const attemptsPerAddress = 20;
  * limit is reached. One statement, so parallel requests cannot pass together.
  * Every attempt counts, eligible or not: the limit does not tell who takes part.
  */
-async function reserveAttempt(env: HostedEnvironment, request: Request, email: string) {
+async function reserveAttempt(env: HostedEnvironment, identityKey: string, request: Request, email: string) {
   // Cloudflare's address of the caller (an IPv6 one by its /64); requests without one share a count.
   const address = getIP(request, { advanced: { ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] } } }) ?? 'unknown';
   const id = crypto.randomUUID();
-  const byEmail = await keyedDigest(env.AUTH_SECRET, 'attempt-email', aimharderEmail(email));
-  const byAddress = await keyedDigest(env.AUTH_SECRET, 'attempt-address', address);
+  const byEmail = await keyedDigest(identityKey, 'attempt-email', aimharderEmail(email));
+  const byAddress = await keyedDigest(identityKey, 'attempt-address', address);
   const now = Date.now();
   const reserved = await env.AUTH_DB.prepare(`INSERT INTO portal_sign_in_attempt (id,emailDigest,addressDigest,createdAt) SELECT ?1,?2,?3,?4
     WHERE (SELECT COUNT(*) FROM portal_sign_in_attempt WHERE emailDigest=?2 AND createdAt>?5)<?6
@@ -92,13 +93,13 @@ async function addressTaken(env: HostedEnvironment, address: string, userId: str
 /**
  * A person who already has an account consumes an invitation: it becomes theirs,
  * with its address and the AimHarder email they signed in with. False when the
- * invitation stopped being usable meanwhile.
+ * invitation stopped being usable meanwhile, or the person was suspended.
  */
 async function takeInvitation(env: HostedEnvironment, userId: string, invitation: Invitation, hashedEmail: string): Promise<boolean> {
   const now = Date.now();
   const taken = 'EXISTS (SELECT 1 FROM portal_invitation WHERE id=? AND acceptedUserId=? AND acceptedAt=?)';
   const [claimed] = await env.AUTH_DB.batch([
-    env.AUTH_DB.prepare('UPDATE portal_invitation SET acceptedUserId=?,acceptedAt=? WHERE id=? AND revokedAt IS NULL AND acceptedAt IS NULL AND expiresAt>?').bind(userId, now, invitation.id, now),
+    env.AUTH_DB.prepare("UPDATE portal_invitation SET acceptedUserId=?,acceptedAt=? WHERE id=? AND revokedAt IS NULL AND acceptedAt IS NULL AND expiresAt>? AND EXISTS (SELECT 1 FROM portal_participant WHERE userId=? AND status='active')").bind(userId, now, invitation.id, now, userId),
     env.AUTH_DB.prepare(`DELETE FROM user WHERE email=? AND id<>? AND NOT EXISTS (SELECT 1 FROM portal_participant WHERE userId=user.id) AND ${taken}`).bind(invitation.email, userId, invitation.id, userId, now),
     env.AUTH_DB.prepare(`UPDATE user SET email=?,updatedAt=? WHERE id=? AND email<>? AND ${taken}`).bind(invitation.email, new Date(now).toISOString(), userId, invitation.email, invitation.id, userId, now),
     env.AUTH_DB.prepare(`UPDATE portal_aimharder_identity SET emailDigest=NULL WHERE emailDigest=? AND userId<>? AND ${taken}`).bind(hashedEmail, userId, invitation.id, userId, now),
@@ -133,9 +134,9 @@ async function admitPerson(env: HostedEnvironment, invitation: Invitation, hashe
 }
 
 /** Whose account the AimHarder identity opens, admitting a new person who brings a valid invitation. */
-async function resolvePerson(env: HostedEnvironment, token: string, accepted: AcceptedSignIn): Promise<{ userId: string } | { failure: SignInFailure }> {
-  const hashedIdentity = await identityDigest(env.AUTH_SECRET, accepted.identity);
-  const hashedEmail = await emailDigest(env.AUTH_SECRET, accepted.username);
+async function resolvePerson(env: HostedEnvironment, identityKey: string, token: string, accepted: AcceptedSignIn): Promise<{ userId: string } | { failure: SignInFailure }> {
+  const hashedIdentity = await identityDigest(identityKey, accepted.identity);
+  const hashedEmail = await emailDigest(identityKey, accepted.username);
   // A second look when another request used the invitation or the identity in between.
   for (let look = 0; look < 2; look++) {
     const invitation = await openInvitation(env, token);
@@ -155,36 +156,51 @@ async function resolvePerson(env: HostedEnvironment, token: string, accepted: Ac
   return { failure: 'refused' };
 }
 
-/** Whether what AimHarder accepted replaces a connection saved with other credentials. */
-async function replacesCredentials(env: HostedEnvironment, userId: string, accepted: AcceptedSignIn): Promise<boolean> {
-  const row = await env.AUTH_DB.prepare('SELECT userId,revision,envelope FROM portal_aimharder_connection WHERE userId=?').bind(userId).first<ConnectionRow>();
-  if (!row) return false;
-  const stored = await decryptConnection(env, row).catch(() => null);
-  return !stored || !sameCredentials(stored, accepted);
+/**
+ * The saved connections this sign-in may replace, as they are before AimHarder
+ * is asked. An invitation may bring anybody back, with an AimHarder email this
+ * service has not seen, so with one it reads everybody's.
+ */
+async function savedBefore(env: HostedEnvironment, owner: string | null, invited: boolean): Promise<Map<string, ConnectionRow>> {
+  const rows = await env.AUTH_DB.prepare('SELECT userId,revision,envelope FROM portal_aimharder_connection WHERE ? OR userId=?').bind(invited ? 1 : 0, owner).all<ConnectionRow>();
+  return new Map(rows.results.map(row => [row.userId, row]));
 }
 
-async function enter(request: Request, env: HostedEnvironment, auth: ReturnType<typeof createAuth>, credentials: Credentials): Promise<SignInResult> {
+async function enter(request: Request, env: HostedEnvironment, identityKey: string, auth: ReturnType<typeof createAuth>, credentials: Credentials): Promise<SignInResult> {
   const username = credentials.email.trim();
-  if (!await openInvitation(env, credentials.invitation) && !await activeOwnerOf(env, await emailDigest(env.AUTH_SECRET, username))) return { failure: 'refused' };
+  const invited = Boolean(await openInvitation(env, credentials.invitation));
+  const owner = await activeOwnerOf(env, await emailDigest(identityKey, username));
+  if (!invited && !owner) return { failure: 'refused' };
+  const saved = await savedBefore(env, owner, invited);
   const accepted = await askAimHarder(env, username, credentials.password);
   if ('failure' in accepted) return accepted;
-  const person = await resolvePerson(env, credentials.invitation, accepted);
+  const person = await resolvePerson(env, identityKey, credentials.invitation, accepted);
   if ('failure' in person) return person;
-  // Before the new password is saved, so that stopping here ends too many sessions and never too few.
-  if (await replacesCredentials(env, person.userId, accepted)) await (await auth.$context).internalAdapter.deleteUserSessions(person.userId);
-  const saved = await accountOperation(env, person.userId, { kind: 'sign-in', input: accepted });
-  if (!saved.ok) return { failure: 'not-completed' };
-  return { session: await auth.openSession(request, person.userId) };
+  const connection = saved.get(person.userId);
+  const stored = connection && await decryptConnection(env, connection).catch(() => null);
+  // Other credentials end the person's sessions, before they are saved: stopping here ends too many and never too few.
+  if (connection && !(stored && sameCredentials(stored, accepted))) await (await auth.$context).internalAdapter.deleteUserSessions(person.userId);
+  // Saved only over that connection: AimHarder may have accepted a newer password while this request waited.
+  const answer = await accountOperation(env, person.userId, { kind: 'sign-in', input: { ...accepted, revision: connection?.revision ?? null } });
+  if (!answer.ok) return { failure: 'not-completed' };
+  const session = await auth.openSession(request, person.userId);
+  return session.ok ? { session, noGym: !accepted.gyms.length } : { failure: 'not-completed' };
 }
 
 /** Signs in with an AimHarder email and password, with an invitation (its token) or without one (empty). */
 export async function signInWithAimHarder(request: Request, env: HostedEnvironment, auth: ReturnType<typeof createAuth>, credentials: Credentials): Promise<SignInResult> {
+  // Without the key nobody can be recognized, and it is not their fault.
+  const identityKey = usableIdentityKey(env.IDENTITY_KEY);
+  if (!identityKey) {
+    env.TELEMETRY?.httpOutcome({ outcome: 'technical_failure', code: 'IDENTITY_KEY_UNAVAILABLE' });
+    return { failure: 'not-completed' };
+  }
   // No AimHarder account has these: there is nothing to ask or to count.
   if (!credentials.email.trim() || credentials.email.length > 512 || !credentials.password.trim() || credentials.password.length > 4096) return { failure: 'refused' };
-  const attempt = await reserveAttempt(env, request, credentials.email);
+  const attempt = await reserveAttempt(env, identityKey, request, credentials.email);
   if (!attempt) return { failure: 'too-many-attempts' };
   let result: SignInResult | undefined;
-  try { return result = await enter(request, env, auth, credentials); }
+  try { return result = await enter(request, env, identityKey, auth, credentials); }
   finally {
     if (result && 'session' in result) await attempt.clear();
     else if (result?.failure !== 'refused') await attempt.release();

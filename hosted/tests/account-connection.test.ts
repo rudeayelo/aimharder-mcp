@@ -7,7 +7,7 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { spawn } from 'node:child_process';
 import { buildWorker } from '../build.mjs';
-import { linkIdentity, signIn } from './sign-in-fixture.js';
+import { identityKey, linkIdentity, signIn } from './sign-in-fixture.js';
 const origin = 'http://localhost:8796';
 const syntheticKey = Buffer.alloc(32, 17).toString('base64');
 let worker: Miniflare;
@@ -44,7 +44,7 @@ async function start(keys: Record<string,string> = {first:syntheticKey}, active 
     compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'], d1Databases: ['AUTH_DB','RECOVERY_DB'], resourcePersistencePath: directory,
     durableObjects: { ACCOUNT_CONNECTIONS: { className: 'AccountConnection', useSQLite: true } },
     bindings: { RECOVERY_AUTHORITY_ID:'synthetic-authority', BASE_URL: origin, AUTH_SECRET: authSecret,
-      VAULT_KEYS: JSON.stringify(keys), VAULT_ACTIVE_KEY_ID: active,
+      IDENTITY_KEY: identityKey, VAULT_KEYS: JSON.stringify(keys), VAULT_ACTIVE_KEY_ID: active,
       LOGNORTH_ENABLED:'true',LOGNORTH_URL:'https://telemetry.example.invalid',LOGNORTH_API_KEY:'lgn-'+ 'a'.repeat(64),LOGNORTH_ENVIRONMENT:'synthetic',LOGNORTH_RELEASE:'review-94' },
     outboundService: async request => {
       if(request.url==='https://telemetry.example.invalid/api/v1/events/batch'){
@@ -112,8 +112,8 @@ beforeAll(async () => {
   for (const file of (await readdir('migrations')).filter(name=>/^\d+.*\.sql$/.test(name)).sort())
     await db.exec((await readFile('migrations/'+file,'utf8')).replaceAll('\n',' '));
   expect((await worker.dispatchFetch(origin+'/__fixture')).status).toBe(200);
-  await linkIdentity(worker, authSecret, { userId: 'portal-fixture', email: 'upstream-a@example.invalid', id: 42 });
-  await linkIdentity(worker, authSecret, { userId: 'other-participant', email: 'upstream-b@example.invalid', id: 73 });
+  await linkIdentity(worker, { userId: 'portal-fixture', email: 'upstream-a@example.invalid', id: 42 });
+  await linkIdentity(worker, { userId: 'other-participant', email: 'upstream-b@example.invalid', id: 73 });
 });
 afterAll(async()=>{ await worker?.dispose(); if(directory)await rm(directory,{recursive:true,force:true}); });
 

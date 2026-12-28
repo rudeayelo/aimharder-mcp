@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { buildWorker } from '../build.mjs';
-import { enter, postSignIn, signIn, upstreamPassword } from './sign-in-fixture.js';
+import { identityKey, enter, postSignIn, signIn, upstreamPassword } from './sign-in-fixture.js';
 const origin = 'http://localhost:8807';
 const secret = 'synthetic-account-connection-auth-secret-long-enough';
 const syntheticKey = Buffer.alloc(32, 17).toString('base64');
@@ -36,7 +36,7 @@ async function start(keys: Record<string,string> = {first:syntheticKey}, active 
     compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'], d1Databases: ['AUTH_DB','RECOVERY_DB'], resourcePersistencePath: directory,
     durableObjects: { ACCOUNT_CONNECTIONS: { className: 'AccountConnection', useSQLite: true } },
     bindings: { RECOVERY_AUTHORITY_ID:'synthetic-authority', BASE_URL: origin, AUTH_SECRET: secret,
-      VAULT_KEYS: JSON.stringify(keys), VAULT_ACTIVE_KEY_ID: active },
+      IDENTITY_KEY: identityKey, VAULT_KEYS: JSON.stringify(keys), VAULT_ACTIVE_KEY_ID: active },
     outboundService: async request => {
       if(new URL(request.url).origin==='https://synthetic-scheduler.invalid'){if(scheduled?.path===new URL(request.url).pathname){scheduled.entered();await scheduled.release;}const matches=new URL(request.url).pathname===interrupt;const hit=matches&&interruptSkip--<=0;if(hit){interrupt=undefined;interruptSkip=0;}return new Response(null,{status:hit?503:204});}
       if (new URL(request.url).origin === origin) return worker.dispatchFetch(request);
@@ -98,8 +98,8 @@ beforeAll(async () => {
   for (const file of (await readdir('migrations')).filter(name=>/^\d+.*\.sql$/.test(name)).sort())
     await db.exec((await readFile('migrations/'+file,'utf8')).replaceAll('\n',' '));
   expect((await worker.dispatchFetch(origin+'/__fixture')).status).toBe(200);
-  portalCookies.set('participant@example.invalid',await enter(worker,origin,secret,{userId:'portal-fixture',email:'upstream-a@example.invalid',id:42}));
-  portalCookies.set('other@example.invalid',await enter(worker,origin,secret,{userId:'other-participant',email:'upstream-b@example.invalid',id:73}));
+  portalCookies.set('participant@example.invalid',await enter(worker,origin,{userId:'portal-fixture',email:'upstream-a@example.invalid',id:42}));
+  portalCookies.set('other@example.invalid',await enter(worker,origin,{userId:'other-participant',email:'upstream-b@example.invalid',id:73}));
 });
 afterAll(async()=>{ await worker?.dispose(); if(directory)await rm(directory,{recursive:true,force:true}); });
 
