@@ -153,8 +153,8 @@ export async function handleHostedRequest(request:Request,env:HostedEnvironment,
   let thrown=false;
   try {
     // A form's address opened instead of posted to: its page, whose own rules then apply.
-    const home=formPage(request);
-    if(home)return response=new Response(null,{status:303,headers:{location:home,'cache-control':'no-store'}});
+    const itsPage=formPage(request);
+    if(itsPage)return response=new Response(null,{status:303,headers:{location:itsPage,'cache-control':'no-store'}});
     let lease:string|null;
     try{lease=await acquireRecoveryLease(env,null);}catch{telemetry?.httpOutcome({outcome:'technical_failure',code:'RECOVERY_UNAVAILABLE'});return response=unavailable();}
     if(!lease){telemetry?.httpOutcome({outcome:'technical_failure',code:'RECOVERY_UNAVAILABLE'});return response=unavailable();}

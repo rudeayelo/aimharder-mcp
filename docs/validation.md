@@ -11,7 +11,7 @@ Checked locally with synthetic accounts. No production or AimHarder request was 
 - Every address a portal form posts to, opened with GET, leads to the page the form lives on, signed in or not (`hosted/tests/portal-ui.test.ts`). The test failed on the code before the change: `/portal/sign-in` answered an empty 404. The `/api/portal/…` addresses still answer 405.
 - Privacy opens signed out and signed in, in English and Spanish, from the footer; its Back returns to the page the reader came from, each entry of its contents has its section, and it loads no script.
 - In Chromium, Privacy passes the text contrast check in Light and Dark and the 200% text check at 320 px. The rendered Spanish page was compared by script with the maintainer's text: every line is present as written.
-- Root `pnpm typecheck`, `pnpm test` (582 tests), `pnpm build` and `pnpm test:package` passed. Hosted `pnpm typecheck`, `pnpm build` and the whole suite (343 passed, 5 skipped) passed; the suite ran as five parallel shards.
+- Root `pnpm typecheck`, `pnpm test` (582 tests), `pnpm build` and `pnpm test:package` passed. Hosted `pnpm typecheck`, `pnpm build` and the whole suite (343 passed, 5 skipped) passed; the suite ran as parallel shards, and one file was repeated alone after two shards asked for the same port.
 
 ### Not verified here
 

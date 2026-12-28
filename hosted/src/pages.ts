@@ -34,7 +34,8 @@ export const portalPages: Readonly<Record<string, PageArea>> = {
 };
 
 /**
- * The address of every browser form and the page it lives on. Opening the
+ * The address of every browser form and the page it lives on (the main one,
+ * for the AimHarder settings, which first setup's gym step also posts). Opening the
  * address leads to that page (`formPage`), a failed form shows the error
  * screen of that page's area, and a new form is one more entry here.
  */
