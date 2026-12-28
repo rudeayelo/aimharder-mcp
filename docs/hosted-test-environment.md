@@ -4,7 +4,9 @@ Operator setup and record of the one hosted environment ([decision](adr/2026-12-
 
 It began as the operator setup for the local [invited portal](hosted-admission.md), [ticket #71](https://github.com/rudeayelo/aimharder-mcp/issues/71). On 2026-10-18 the user authorized creating this test environment without purchases or plan changes. This is not authorization for a production launch, billing activation, broader token permissions, a new mail provider or real AimHarder actions. The user subsequently supplied an existing Resend token for this mail gate; the [Resend decision](adr/2026-10-18-resend-transactional-delivery.md) records that additional authorization. The [test-environment decision](adr/2026-10-18-isolated-cloudflare-test-environment.md) records the boundary.
 
-Current deployment, 2026-12-27: `main` at `9ed4a426`, version `24aae25c`, deployment `2057e1bd`, on `https://aimdeeper.com` ([record](#host-switch-to-aimdeepercom-2026-12-27)).
+Current deployment, 2026-12-28: `main` at `24348af0`, version `aefe13db`, deployment `515876c0`, on `https://aimdeeper.com` ([record](#result-of-the-sign-in-rollout-2026-12-28)).
+
+Previous deployment, 2026-12-27: `main` at `9ed4a426`, version `24aae25c`, deployment `2057e1bd` ([record](#host-switch-to-aimdeepercom-2026-12-27)).
 
 Previous status, 2026-11-10: [the RFT publication rollout](hosted-rft-publication-deployment.md) is verified for integrated source `47446f44701a77cabd654f0524cdf6718ef48406`, exact module hash `236e70c4d33a747b2b7fc21f0c0c1fcbf57d319ae37991a9987264e1d6ab5c30`, preserved provider configuration and fresh native read-only RFT draft/ready behavior. No sporting write was performed. npm `0.5.5` is published; exact registry verification is recorded separately in that receipt.
 
@@ -103,7 +105,7 @@ Revoke a key only after confirming in the Resend dashboard that it is a sending 
 
 ## Rollout of the AimHarder sign-in
 
-How to deploy the version in which people [sign in with their AimHarder account](adr/2026-12-28-sign-in-with-the-aimharder-account.md). **Not done yet.** Deploying, deleting an account and the cleanup each need the maintainer's approval. Do steps 2 to 5 in one sitting. Read back every change before the next step, and keep every export private and outside the checkout.
+How to deploy the version in which people [sign in with their AimHarder account](adr/2026-12-28-sign-in-with-the-aimharder-account.md). **Deployed on 2026-12-28** ([result](#result-of-the-sign-in-rollout-2026-12-28)); the cleanup is still pending. The steps stay here because a second deployment after a rollback and a change of `IDENTITY_KEY` repeat them. Deploying, deleting an account and the cleanup each need the maintainer's approval. Do steps 2 to 5 in one sitting. Read back every change before the next step, and keep every export private and outside the checkout.
 
 **Before starting**
 
@@ -174,6 +176,37 @@ Before deploying the new version again, repeat steps 2 to 5 with the same `IDENT
 3. In Google's console remove the redirect, the JavaScript origin and the authorized domain of `aimdeeper.com`, or delete the client if nothing else uses it. The maintainer does this; there is no public API for it.
 
 **Changing `IDENTITY_KEY`.** Nobody can sign in until steps 2 to 4 are done with the new key and it is uploaded, so do both in one sitting. Failed attempts counted under the old key expire on their own. Rotating `AUTH_SECRET` does not touch the links. A restoration does not use `identity:prepare` either: it [puts the exported links back](hosted-account-deletion.md#trusted-restore-protocol).
+
+### Result of the sign-in rollout (2026-12-28)
+
+Approved by the maintainer. Times are UTC.
+
+**Read back by the operator from the provider:**
+
+- **Migration:** `0010-aimharder-identity.sql` applied once. Both tables existed with zero rows, and the foreign key check was empty.
+- **Links:** the first preparation found one repeated AimHarder identity, shared by the administrator and a suspended test account. With the maintainer's approval, the suspended account's saved connection was deleted by revision; the account stays, suspended. The second preparation gave one link, the administrator's, and no repeats. Two suspended accounts have no connection and no link.
+- **Deploy at 15:21:**
+
+  | Item | Value |
+  | --- | --- |
+  | Source | `24348af08473221a6b06bb806df1ba6343e9d24e` |
+  | Version | `aefe13db-fd34-46f2-865c-958582e80569` |
+  | Deployment | `515876c0-abaf-4706-98ec-e7eea35937ea` |
+  | Module SHA-256 | `92a63833b31e701dfb273a5a4f60814936906996096d36f7af92db2651129929` |
+  | Previous version, for the rollback | `24aae25c-6e54-41ec-a62d-cceda4dce2f5` |
+
+  The only new binding is the secret `IDENTITY_KEY`, and only `LOGNORTH_RELEASE` changed its value among the readable ones. The export was the same before and after the deploy.
+- **Smoke run:** the first one, seconds after the deploy, failed once: the page still named the previous stylesheet, which answered 404. The next run passed its 17 checks. The likely cause is the new version still spreading, which was not confirmed.
+
+**Read from service logs and stored state, after the maintainer's test:**
+
+- One successful sign-in at 15:25, and successful MCP requests before and after it.
+- One live authorization each for `aimdeeper-chatgpt` and `aimdeeper-hermes`, the same count as before the deploy.
+- No errors in LogNorth since the deploy.
+
+**Reported by the maintainer:** everything in the requested test works. It asked for signing in, seeing the same account, one question from ChatGPT and one from Hermes, and the link that recovers the password at AimHarder.
+
+**Not done:** sending an invitation (part of step 6), changing a real AimHarder password, and the cleanup.
 
 ## Complex prescription code-only rollout (2026-10-21)
 
