@@ -1,5 +1,5 @@
 // The production Worker with a real account store and a synthetic AimHarder,
-// for the AimHarder connection pages. Only AimHarder's login and identity
+// for the portal's pages. Only AimHarder's login and identity
 // endpoints are answered; any other outbound request fails the test.
 import { readFile, readdir } from 'node:fs/promises';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
@@ -26,7 +26,7 @@ export class SyntheticAimHarder {
   /** While set, identity requests wait for it. */
   hold: Promise<void> | undefined;
   /** Answers one AimHarder path («METHOD path») differently while set: a maintenance page, a refusal, another account. */
-  readonly overrides = new Map<string, () => Response>();
+  readonly overrides = new Map<string, () => Response | Promise<Response>>();
   /** Every request AimHarder received, as «METHOD path». */
   readonly calls: string[] = [];
   readonly unexpected: string[] = [];
@@ -69,17 +69,19 @@ export class SyntheticAimHarder {
   }
 }
 
-export type Portal = { worker: Miniflare; assetsDirectory: string; /** The origin the Worker serves (its BASE_URL). */ origin: string; /** Links a provisioned participant to a synthetic AimHarder account. */ link(userId: string, email: string): Promise<void>; /** Signs in with a synthetic account's current password and answers the cookie. */ signIn(email: string): Promise<string>; dispose(): Promise<void> };
+export type Portal = { worker: Miniflare; assetsDirectory: string; /** What the Worker wrote to its log. */ logs: string[]; /** The origin the Worker serves (its BASE_URL). */ origin: string; /** Links a provisioned participant to a synthetic AimHarder account. */ link(userId: string, email: string): Promise<void>; /** Signs in with a synthetic account's current password and answers the cookie. */ signIn(email: string): Promise<string>; dispose(): Promise<void> };
 
 /** Starts the Worker (with its Static Assets) and provisions the synthetic participants. */
 export async function startPortal(upstream: SyntheticAimHarder, name: string, base = origin, bindings: Record<string, string> = {}): Promise<Portal> {
   const { assetsDirectory } = await buildWorker('tests/account-connection-fixture-worker.ts', `dist/${name}.js`);
+  const logs: string[] = [];
   const worker = new Miniflare(convertV4MiniflareOptions({
     modules: true, scriptPath: `dist/${name}.js`, compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'],
     assets: { directory: assetsDirectory, routerConfig: { has_user_worker: true } }, d1Databases: ['AUTH_DB', 'RECOVERY_DB'],
     durableObjects: { ACCOUNT_CONNECTIONS: { className: 'AccountConnection', useSQLite: true } },
     bindings: { RECOVERY_AUTHORITY_ID: 'synthetic-authority', BASE_URL: base, AUTH_SECRET: secret, ...bindings,
       VAULT_KEYS: JSON.stringify({ first: Buffer.alloc(32, 23).toString('base64') }), VAULT_ACTIVE_KEY_ID: 'first' },
+    handleStructuredLogs: log => logs.push(log.message),
     outboundService: async request => new URL(request.url).origin === base ? worker.dispatchFetch(request) : upstream.answer(request as unknown as Request),
   }));
   await worker.ready;
@@ -89,7 +91,7 @@ export async function startPortal(upstream: SyntheticAimHarder, name: string, ba
     await database.exec((await readFile(`migrations/${file}`, 'utf8')).replaceAll('\n', ' '));
   if ((await worker.dispatchFetch(`${base}/__fixture`)).status !== 200) throw new Error('Fixture not provisioned');
   return {
-    worker, assetsDirectory, origin: base,
+    worker, assetsDirectory, logs, origin: base,
     link: (userId, email) => linkIdentity(worker, secret, { userId, email, id: upstream.accounts.get(email)!.id }),
     signIn: email => signIn(worker, base, email, upstream.accounts.get(email)!.password),
     dispose: () => worker.dispose(),
