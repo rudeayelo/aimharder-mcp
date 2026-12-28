@@ -8,7 +8,7 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { buildWorker } from '../build.mjs';
 import { savePermission } from './permissions-form.js';
-import { identityKey, enter, postSignIn, signIn } from './sign-in-fixture.js';
+import { cookieOf, enter, identityKey, invite, postSignIn, signIn } from './sign-in-fixture.js';
 const origin = 'http://localhost:8805';
 const secret = 'synthetic-account-connection-auth-secret-long-enough';
 const syntheticKey = Buffer.alloc(32, 17).toString('base64');
@@ -29,6 +29,7 @@ let synthetic: (request: QueryRequest) => Promise<Response> | Response = () => {
 const profiles = new Map([
   ['upstream-a@example.invalid', { id: 42, cookie: 'synthetic-a', gyms: [{ role: 'client', gym: 'A gym', centre_url: 'shared-gym.aimharder.es', boid: 200 }] }],
   ['upstream-b@example.invalid', { id: 73, cookie: 'synthetic-b', gyms: [{ role: 'client', gym: 'B gym', centre_url: 'shared-gym.aimharder.es', boid: 200 }] }],
+  ['upstream-c@example.invalid', { id: 91, cookie: 'synthetic-c', gyms: [{ role: 'client', gym: 'C gym', centre_url: 'shared-gym.aimharder.es', boid: 200 }] }],
 ]);
 const passwords = new Map([...profiles.keys()].map(name=>[name,'synthetic-upstream-password']));
 const portalCookies = new Map<string,string>();
@@ -283,6 +284,34 @@ test('controlled rollback cannot revive deleted identities or old grants and ret
  const refresh=await worker.dispatchFetch(origin+'/api/auth/oauth2/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',client_id:'fixture-client',refresh_token:refreshes.get(oldB)!,resource:origin+'/mcp'}).toString()});expect(refresh.status).toBe(400);
  const fresh=await enterB();expect((await call(fresh,'execute_booking_creation',{actionReference:prepared.actionReference,confirmed:true})).isError).toBe(true);expect((await call(fresh,'get_account_context')).structuredContent).toMatchObject({selectedGym:{name:'B gym'}});
  expect(writes).toEqual([]);
+});
+
+test('after a restore to before a password change, the links put back let everybody sign in to their account, and nobody deleted',async()=>{
+ const db=await worker.getD1Database('AUTH_DB');
+ await db.exec("UPDATE portal_participant SET role=CASE userId WHEN 'portal-fixture' THEN 'admin' ELSE 'user' END");
+ const joined=await postSignIn(worker,origin,{email:'upstream-c@example.invalid',password:passwords.get('upstream-c@example.invalid')!,invitation:await invite(worker,'third@example.invalid')});
+ expect(joined.status).toBe(303);
+ // A point from before the rollout: their connections, and no links.
+ const snapshot=(await backupFixture()).map(table=>table.name==='portal_aimharder_identity'?{...table,rows:[]}:table);
+ // Since then two people changed their AimHarder password, the only administrator among them, and one deleted the account.
+ for(const email of ['upstream-a@example.invalid','upstream-b@example.invalid']){passwords.set(email,'synthetic-changed-password');expect((await attempt(email)).status).toBe(303);}
+ expect((await post('/api/portal/account/delete',{confirmed:true},cookieOf(joined))).status).toBe(204);
+ expect((await worker.dispatchFetch(origin+'/__fixture/recovery/close')).status).toBe(200);
+ expect((await worker.dispatchFetch(origin+'/__fixture/recovery/seal')).status).toBe(200);
+ // The two steps docs/hosted-account-deletion.md adds to a restore: export the links before it…
+ const links=(await db.prepare('SELECT userId,identityDigest,emailDigest FROM portal_aimharder_identity').all()).results;
+ expect((await post('/__fixture/recovery/authorize',{bookmark:'synthetic-before-rollout',targetAt:Date.now()-60000})).status).toBe(200);
+ await restoreFixture(snapshot);
+ await applyNativeRecoveryPlan();
+ // …and put them back before reopening.
+ await db.batch([db.prepare('DELETE FROM portal_aimharder_identity'),db.prepare("INSERT INTO portal_aimharder_identity (userId,identityDigest,emailDigest) SELECT value->>'userId',value->>'identityDigest',value->>'emailDigest' FROM json_each(?) WHERE value->>'userId' IN (SELECT userId FROM portal_participant)").bind(JSON.stringify(links))]);
+ expect((await worker.dispatchFetch(origin+'/__fixture/recovery/open')).status).toBe(200);
+ const administrator=await enterA(),other=await enterB();
+ const user=async(cookie:string)=>((await (await worker.dispatchFetch(origin+'/api/auth/get-session',{headers:{cookie}})).json()) as {user:{id:string}}).user.id;
+ expect([await user(administrator),await user(other)]).toEqual(['portal-fixture','other-participant']);
+ expect((await worker.dispatchFetch(origin+'/admin/participants',{headers:{cookie:administrator},redirect:'manual'})).status).toBe(200);
+ expect((await attempt('upstream-c@example.invalid')).status).toBe(401);
+ expect((await db.prepare('SELECT COUNT(*) AS n FROM portal_aimharder_identity').first<{n:number}>())!.n).toBe(2);
 });
 
 test('restore authorization rejects dirty quarantine points and points beyond the selected seven-day backend horizon',async()=>{
