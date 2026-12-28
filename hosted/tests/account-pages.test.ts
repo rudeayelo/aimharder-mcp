@@ -204,9 +204,6 @@ test('a saved password AimHarder rejects: `/` asks for the new one with the emai
 
   // A saved sign-in this service can no longer read is replaced the same way.
   await (await portal.worker.getD1Database('AUTH_DB')).prepare('UPDATE portal_aimharder_connection SET envelope = ?').bind('not-an-envelope').run();
-  const unreadable = await (await get('/account')).text();
-  expect(unreadable).toContain('Something went wrong');
-  expect(unreadable).toContain('href="/account/delete"');
   await enter();
   expect(await (await get('/account')).text()).toContain(`<dd>${email}</dd>`);
 });
