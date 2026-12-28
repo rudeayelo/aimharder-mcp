@@ -179,6 +179,39 @@ test('the FAQ links AI apps only for participants', async () => {
   expect(await (await get('/faq', { cookie: session })).text()).toContain('<a class="link" href="/connections">Go to AI apps');
 });
 
+/** Every address a portal form posts to, and the page a reader who opens it is taken to. */
+const formAddresses = [
+  ['/portal/sign-in', '/sign-in'],
+  ['/portal/oauth/consent', '/consent'],
+  ['/portal/sign-out', '/account'],
+  ['/portal/aimharder/settings', '/account'],
+  ['/portal/account/delete', '/account/delete'],
+  ['/portal/connections/fixture-client/revoke', '/connections'],
+  ['/portal/invitations', '/admin/invitations'],
+  ['/portal/invitations/synthetic/revoke', '/admin/invitations'],
+  ['/portal/participants/other-participant/suspend', '/admin/participants'],
+  ['/portal/participants/other-participant/reactivate', '/admin/participants'],
+  ['/portal/permissions', '/admin/permissions'],
+  ['/preferences/theme', '/'],
+] as const;
+
+test('opening the address of any form leads to its page, never to a blank one, signed in or not', async () => {
+  for (const [address, home] of formAddresses) {
+    const opened = await get(address);
+    expect([opened.status, opened.headers.get('location')], address).toEqual([303, home]);
+    for (const cookie of ['', session]) {
+      let response = await get(address, cookie ? { cookie } : {});
+      for (let hop = 0; hop < 5 && response.status === 303; hop++) response = await get(response.headers.get('location')!, cookie ? { cookie } : {});
+      // The page's own rules apply: Sign in first, and «No access» for a participant who is not an administrator.
+      expect(response.status, `${address} ${cookie ? 'signed in' : 'signed out'}`).toBe(cookie && home.startsWith('/admin/') ? 403 : 200);
+      expect(await response.text(), address).toContain('<h1 class="page-title');
+    }
+  }
+  // The JSON API keeps its answers.
+  expect((await get('/api/portal/account/delete')).status).toBe(405);
+  expect((await get('/api/portal/aimharder/settings', { cookie: session })).status).toBe(405);
+});
+
 test('a Spanish catalog without every English text does not compile', () => {
   // @ts-expect-error Spanish lacks `b`.
   messages({ en: { a: 'A', b: 'B' }, es: { a: 'A' } });

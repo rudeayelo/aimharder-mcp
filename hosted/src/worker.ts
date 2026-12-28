@@ -17,7 +17,7 @@ import { handleParticipants } from './participants.js';
 import { handleInvitations } from './invitations.js';
 import { handlePreferences } from './ui/preferences.js';
 import { somethingWentWrong } from './ui/shell.js';
-import { pageArea } from './pages.js';
+import { formPage, pageArea } from './pages.js';
 import { participant } from './admission.js';
 import { currentGrant, grantClaim } from './oauth-grants.js';
 import { handleConnections } from './connections.js';
@@ -152,6 +152,9 @@ export async function handleHostedRequest(request:Request,env:HostedEnvironment,
   let response:Response|undefined;
   let thrown=false;
   try {
+    // A form's address opened instead of posted to: its page, whose own rules then apply.
+    const home=formPage(request);
+    if(home)return response=new Response(null,{status:303,headers:{location:home,'cache-control':'no-store'}});
     let lease:string|null;
     try{lease=await acquireRecoveryLease(env,null);}catch{telemetry?.httpOutcome({outcome:'technical_failure',code:'RECOVERY_UNAVAILABLE'});return response=unavailable();}
     if(!lease){telemetry?.httpOutcome({outcome:'technical_failure',code:'RECOVERY_UNAVAILABLE'});return response=unavailable();}
