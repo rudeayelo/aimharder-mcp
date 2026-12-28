@@ -13,6 +13,7 @@
     "schema:generate": "node scripts/generate-auth-schema.ts",
     "client:prepare": "node scripts/prepare-mcp-client.ts",
     "vault:prepare-rotation": "node scripts/prepare-vault-rotation.ts",
+    "identity:prepare": "node scripts/prepare-identity-links.ts",
     "recovery:prepare": "node scripts/prepare-recovery.ts"
   },
   "dependencies": {

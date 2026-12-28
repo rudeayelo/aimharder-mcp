@@ -2,11 +2,13 @@
 // Better Auth and account object, with a synthetic AimHarder at the outbound
 // boundary. What each case must show: the page, the session, what was stored
 // and how many requests AimHarder received.
+import { spawnSync } from 'node:child_process';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { startPortal, SyntheticAimHarder, type Portal } from './aimharder-portal-fixture.js';
+import { secret, startPortal, SyntheticAimHarder, vault, type Portal } from './aimharder-portal-fixture.js';
 import { allowApp, App, chatgpt, pressInConsent, registerApps, workerFetch } from './ai-apps-fixture.js';
 import { cookieOf, invite, postSignIn } from './sign-in-fixture.js';
+import { encryptConnection } from '../src/vault.js';
 
 const origin = 'http://localhost:8821';
 const telemetryOrigin = 'https://telemetry.example.invalid';
@@ -357,4 +359,45 @@ test('the ways in that this service no longer has are closed', async () => {
     expect((await get(path, cookie)).status, path).toBe(404);
   for (const path of ['aimharder', 'aimharder/replace', 'aimharder/password', 'aimharder/disconnect', 'password'])
     expect((await portal.worker.dispatchFetch(`${origin}/api/portal/${path}`, { method: 'POST', headers: { origin, cookie, 'content-type': 'application/json' }, body: '{}' })).status, path).toBeGreaterThanOrEqual(404);
+});
+
+/** Runs the operator's offline command over exported rows, as docs/hosted-test-environment.md says. */
+function prepareLinks(rows: unknown) {
+  return spawnSync(process.execPath, ['scripts/prepare-identity-links.ts'], { input: JSON.stringify(rows), encoding: 'utf8',
+    env: { PATH: process.env.PATH, AUTH_SECRET: secret, ...vault } });
+}
+test('the operator command lets people who connected AimHarder before sign in, and leaves a repeated account to the operator', async () => {
+  const db = await database();
+  const joined = await Promise.all(['one', 'two', 'three'].map(name => participant(`earlier-${name}@example.invalid`)));
+  const everybody = (await db.prepare('SELECT userId FROM portal_participant ORDER BY userId').all<{ userId: string }>()).results.map(row => row.userId);
+  const people = everybody.filter(userId => joined.some(person => person.userId === userId));
+  await db.batch(['portal_aimharder_identity', 'portal_aimharder_connection'].map(table => db.prepare(`DELETE FROM ${table}`)));
+  // As the previous version left them: a saved connection and no link. Two people had connected one AimHarder account.
+  const [early, twice] = [person(), person()];
+  const connect = async (userId: string, athlete: Athlete) => {
+    const revision = crypto.randomUUID();
+    const envelope = await encryptConnection(vault, userId, revision, { identity: athlete.id, configuration: { username: athlete.email, password: athlete.password, gymTimeZones: {}, defaultGym: undefined } as never });
+    await db.prepare('INSERT INTO portal_aimharder_connection (userId,revision,envelope,updatedAt) VALUES (?,?,?,1)').bind(userId, revision, envelope).run();
+  };
+  await connect(people[0]!, early);
+  await connect(people[1]!, twice);
+  await connect(people[2]!, twice);
+  expect((await signIn(early)).status).toBe(401);
+
+  const exported = (await db.prepare('SELECT p.role,p.status,c.userId,c.revision,c.envelope FROM portal_participant p LEFT JOIN portal_aimharder_connection c ON c.userId=p.userId ORDER BY p.userId').all()).results;
+  const run = prepareLinks(exported);
+  expect(run.status, run.stderr).toBe(0);
+  const plan = JSON.parse(run.stdout) as { links: number; sql: string };
+  expect(plan).toMatchObject({ participants: exported.length, links: 1, withoutConnection: exported.length - 3, repeated: [[everybody.indexOf(people[1]!) + 1, everybody.indexOf(people[2]!) + 1]] });
+  for (const secret of [early.email, twice.email, String(early.id), String(twice.id), early.password, ...people]) expect(run.stdout.includes(secret)).toBe(false);
+
+  // Applying it twice is the same as applying it once.
+  for (let time = 0; time < 2; time++) await db.exec(plan.sql);
+  const response = await signIn(early);
+  expect(response.status).toBe(303);
+  expect((await sessionOf(cookieOf(response)))!.user.id).toBe(people[0]);
+  expect((await signIn(twice)).status).toBe(401);
+
+  const unreadable = prepareLinks([{ ...exported.find(row => row.envelope), envelope: 'synthetic-not-an-envelope' }]);
+  expect([unreadable.status, unreadable.stdout]).toEqual([1, '']);
 });

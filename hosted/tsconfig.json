@@ -29,6 +29,7 @@
     "scripts/prepare-mcp-client.ts",
     "build.mjs",
     "scripts/prepare-vault-rotation.ts",
-    "scripts/prepare-recovery.ts"
+    "scripts/prepare-recovery.ts",
+    "scripts/prepare-identity-links.ts"
   ]
 }
