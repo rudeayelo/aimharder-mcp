@@ -18,7 +18,7 @@ import { participant } from './admission.js';
 import { revokeClient } from './oauth-grants.js';
 import { brand } from './brand.js';
 import { aiAppList, aiAppNames, appOfCallback, breakableHost, connectContent, guideContent, guideDescription, presentation, presentedMark, presentedName, type Presentation } from './ai-apps.js';
-import { callbackRegistered } from './client-registration.js';
+import { callbackRegistered, leadsToCallback } from './client-registration.js';
 import type { AiApp } from './ai-app-clients.js';
 import { aiApps } from './messages/ai-apps.js';
 import { common } from './messages/common.js';
@@ -85,26 +85,6 @@ function providerStep(env: HostedEnvironment, target: string): string | null {
   let url: URL;
   try { url = new URL(target, env.BASE_URL); } catch { return null; }
   return url.origin === new URL(env.BASE_URL).origin && providerSteps.has(url.pathname) ? url.pathname + url.search : null;
-}
-
-/**
- * Whether `target` is what the provider makes of this request's callback, as
- * written: Allow sets `code`, `state` and `iss` on it (URL.searchParams, which
- * reserializes its query), Deny appends `error`, `error_description`, `state`
- * and `iss` to its query as written. Nothing else may differ.
- */
-function returnsToCallback(redirectUri: string, target: string): boolean {
-  let answer: URL;
-  let made: URL;
-  try { answer = new URL(target); made = new URL(redirectUri); } catch { return false; }
-  const returned = (keys: string[]) => keys.flatMap(key => { const value = answer.searchParams.get(key); return value === null ? [] : [[key, value] as [string, string]]; });
-  if (answer.searchParams.has('code')) for (const [key, value] of returned(['code', 'state', 'iss'])) made.searchParams.set(key, value);
-  else {
-    const added = new URLSearchParams(returned(['error', 'error_description', 'state', 'iss'])).toString();
-    if (!added) return false;
-    made.search = made.search ? `${made.search}${made.search.endsWith('&') ? '' : '&'}${added}` : added;
-  }
-  return made.href === target;
 }
 
 /** The provider's error page for a client it does not accept (`/api/auth/error?error=invalid_client`), as a URL. */
@@ -302,10 +282,10 @@ export async function handleConnections(request: Request, env: HostedEnvironment
     // The provider's next step within the portal (signing in again, for one): only its own pages, followed here.
     const step = providerStep(env, target);
     if (step) return seeOther(step);
-    // Anything else is a callback, even on this host: leave only for this request's registered callback, as the provider makes it, kept absolute.
+    // Anything else is a callback, even on this host: leave only for this request's registered callback, with the provider's query, kept absolute.
     const client = await registeredCallbacks(env, query.get('client_id') ?? '');
     const redirectUri = query.get('redirect_uri') ?? '';
-    if (!client || !registeredPresentation(client, redirectUri) || !returnsToCallback(redirectUri, target)) return seeOther(unavailablePath);
+    if (!client || !registeredPresentation(client, redirectUri) || !leadsToCallback(redirectUri, target)) return seeOther(unavailablePath);
     const leave = seeOther(target);
     // The first app this person allows, with AimHarder connected: Settings celebrates it once (D15).
     // The grant ledger gets a row when an app first exchanges its code and keeps it when the app

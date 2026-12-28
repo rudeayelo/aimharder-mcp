@@ -6,6 +6,7 @@
 import { afterAll, afterEach, beforeAll, expect, test } from 'vitest';
 import { auth as authorizeSdk, Client, StreamableHTTPClientTransport, type OAuthClientProvider, type OAuthDiscoveryState, type StoredOAuthClientInformation, type StoredOAuthTokens } from '@modelcontextprotocol/client';
 import { SyntheticAimHarder, applyMigrations, migrationFiles, origin, startPortal, type Portal } from './aimharder-portal-fixture.js';
+import { leadsToCallback } from '../src/client-registration.js';
 import { App, allowApp, chatgpt, hermes, pressInConsent, registerApps, startAuthorization as startSharedAuthorization, workerFetch } from './ai-apps-fixture.js';
 
 const upstream = new SyntheticAimHarder();
@@ -411,6 +412,42 @@ test('a callback with a query of its own completes Allow and Deny, and keeps tha
   expect([returned.origin + returned.pathname, returned.searchParams.get('label'), returned.searchParams.get('state')]).toEqual(['https://apps.synthetic.example/callback', 'Alice Example', app.expectedState]);
   await new StreamableHTTPClientTransport(new URL(origin + '/mcp'), { authProvider: app, fetch }).finishAuth(returned.searchParams);
   expect((await accountContext(app)).structuredContent).toMatchObject({ selectedGym: { name: 'North Training' } });
+});
+
+test.each(['state', 'error', 'iss', 'code'])('a callback whose own query already has %s completes Deny and Allow, at that callback with the provider’s fields', async field => {
+  {
+    const callback = `https://apps.synthetic.example/callback?${field}=application-value`;
+    const app = new SelfRegisteringApp(`Has its own ${field}`, [callback]);
+    const at = (response: Response) => {
+      expect(response.status, field).toBe(303);
+      const url = new URL(response.headers.get('location')!);
+      expect(url.origin + url.pathname, field).toBe('https://apps.synthetic.example/callback');
+      return url.searchParams;
+    };
+    const denied = at(await pressInConsent(portal, (await consentFor(app, ana)).html, 'Deny', ana));
+    expect(denied.getAll(field), field).toContain('application-value');
+    expect(denied.getAll('error'), field).toContain('access_denied');
+    expect(denied.getAll('state'), field).toContain(app.expectedState);
+    const allowed = at(await pressInConsent(portal, (await consentFor(app, ana)).html, 'Allow', ana));
+    expect(allowed.get('state'), field).toBe(app.expectedState);
+    expect(allowed.get('code'), field).not.toBe('application-value');
+    await new StreamableHTTPClientTransport(new URL(origin + '/mcp'), { authProvider: app, fetch }).finishAuth(allowed);
+    expect((await accountContext(app)).structuredContent, field).toMatchObject({ selectedGym: { name: 'North Training' } });
+  }
+});
+
+// The provider builds its answer from the signed request's `redirect_uri`, the value the portal compares it with, so the public
+// boundary cannot produce an answer at another address: the comparison is tested on its own.
+test('an answer leads to the callback only at the callback’s own address; the query is the provider’s', () => {
+  const callback = 'https://apps.synthetic.example/callback?state=application-value';
+  for (const answer of [`${callback}&code=c&state=s&iss=i`, 'https://apps.synthetic.example/callback?error=access_denied', 'https://apps.synthetic.example/callback'])
+    expect(leadsToCallback(callback, answer), answer).toBe(true);
+  for (const answer of ['https://apps.synthetic.example/other?code=c', 'https://evil.example/callback?code=c', 'https://apps.synthetic.example:444/callback?code=c',
+    'http://apps.synthetic.example/callback?code=c', 'https://user@apps.synthetic.example/callback?code=c', 'https://apps.synthetic.example/callback?code=c#x',
+    'https://apps.synthetic.example/callback?code=c#', '/callback?code=c', '//apps.synthetic.example/callback?code=c'])
+    expect(leadsToCallback(callback, answer), answer).toBe(false);
+  expect(leadsToCallback('com.example.app:/oauth/callback', 'com.example.app:/oauth/callback?code=c')).toBe(true);
+  expect(leadsToCallback('com.example.app:/oauth/callback', 'com.example.other:/oauth/callback?code=c')).toBe(false);
 });
 
 test('an app’s name cannot close the quotation marks it is shown in', async () => {

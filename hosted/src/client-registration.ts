@@ -151,6 +151,20 @@ export function callbackRegistered(registered: readonly string[], uri: string): 
 }
 
 /**
+ * Whether the provider's answer to a decision leads to the request's callback,
+ * which `callbackRegistered` has already compared whole: the same scheme, user
+ * info, host, port and path, as URL gives them for both, and no fragment. The
+ * query is the provider's: it keeps the callback's own and adds its fields.
+ */
+export function leadsToCallback(redirectUri: string, answer: string): boolean {
+  let callback: URL;
+  let target: URL;
+  try { callback = new URL(redirectUri); target = new URL(answer); } catch { return false; }
+  const address = (url: URL) => [url.protocol, url.username, url.password, url.host, url.pathname].join('\n');
+  return !answer.includes('#') && address(target) === address(callback);
+}
+
+/**
  * A loopback HTTP callback's text with only its port taken out, or null for
  * any other callback. The texts are compared as written: a parser would drop
  * an empty `?` or lower a host's capitals, and so change more than the port.
