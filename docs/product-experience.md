@@ -52,7 +52,7 @@ A screen, email or document that types the name, domain, support address or a br
 
 ## Navigation map
 
-«Today» means the route exists in [`hosted/src`](../hosted/src) now, with today's minimal pages; «target» means the approved design adds it. A target route marked «set by» has no fixed path yet: the ticket decides it. Page codes (A2, D5, …) are the frame names in Figma.
+«Today» means the route exists in [`hosted/src`](../hosted/src) now; «target» means the approved design adds it. A target route marked «set by» has no fixed path yet: the ticket decides it. Page codes (A2, D5, …) are the frame names in Figma.
 
 ### Public visitor (signed out)
 
@@ -64,7 +64,7 @@ A screen, email or document that types the name, domain, support address or a br
 | Sign in from the AI app | `/sign-in`, reached from `/oauth2/authorize` | Today | #203 |
 | Accept invitation; expired; can't be used | `/accept-invitation?token=…` | Today | #203 |
 | AimHarder password recovery | AimHarder's own page, linked from the form | Today | #203 |
-| FAQ page | Set by #170 | Target | #170 |
+| FAQ page | `/faq` | Today | #170 |
 | Something went wrong | Any page on failure | Target | #170 |
 | Privacy | Set by #139 | Target, not designed yet; not linked until it exists | #139 |
 
@@ -88,7 +88,7 @@ A screen, email or document that types the name, domain, support address or a br
 | Delete account (F8), deleted (F9), pending (F10) | `/account/delete`, then `POST /portal/account/delete` | Today | #172 |
 | Session expired (E15) | Back to Sign in, then the same page | Today | #107 |
 | Sign out | `POST /portal/sign-out` from Account | Today | #172 |
-| FAQ page | Set by #170, linked from the footer | Target | #170 |
+| FAQ page | `/faq`, linked from the footer | Today | #170 |
 
 ### Administrator
 
@@ -166,7 +166,7 @@ The Kettle is a kettlebell-shaped character: blue body, dark circular face, oran
 
 - **Asset:** [kettle-body-32k.sog](../design/assets/kettle/README.md), a 32,768-Gaussian SOG body (414,243 bytes) with its provenance and licenses. Not the AI-generated videos and not the 17.8 MB source PLY.
 - **Eyes:** drawn by a separate procedural rig, two deformable recesses on a fitted curved face surface, so blinks and gaze move the whole recess. The recess floor is the brand accent (`#FFAB62`) by default, shaded in lightness only so it stays vivid instead of turning brown; the colour and the floor's minimum light are module options the lab can tune.
-- **Module:** one framework-free module in [`kettle/`](../kettle/README.md) (renderer, body, eye rig, clips as data, interaction), a private package never published to npm. No product page imports it yet: today its consumers are its local [lab](../kettle/README.md#the-lab) and the lab's tooling. The lab uses only the module's public API, so tuned values are the production values. The renderer is the module's own ([ADR](adr/2026-11-24-kettle-own-splat-renderer.md)); its CSP needs are listed in the [module README](../kettle/README.md#content-security-policy), and a page that shows the Kettle allows only those.
+- **Module:** one framework-free module in [`kettle/`](../kettle/README.md) (renderer, body, eye rig, clips as data, interaction), a private package never published to npm. Its consumers are the portal's celebration (D15), its local [lab](../kettle/README.md#the-lab) and the lab's tooling. The lab uses only the module's public API, so tuned values are the production values. The renderer is the module's own ([ADR](adr/2026-11-24-kettle-own-splat-renderer.md)); its CSP needs are listed in the [module README](../kettle/README.md#content-security-policy), and a page that shows the Kettle allows only those.
 - **Style direction** ([#146](https://github.com/rudeayelo/aimharder-mcp/issues/146)): strongly marked cartoon, in the manner of *The Amazing World of Gumball*, as expressive as a kettlebell with no mouth and no limbs allows. Character motion is stop-motion at 12 fps (on twos), and so is direct manipulation by default. The body carries strong anticipation, squash and stretch, overshoot and snappy holds; the eyes carry emotion through shape, size, lids, asymmetry and gaze. Every clip starts and ends on the same neutral pose; the [motion rules](#kettle-motion-spec) apply.
 - **Interaction per surface:** landing hero and landing footer — the eyes, and a little of the head, follow the cursor, and clicking or tapping the Kettle plays an emote; the hero also turns when dragged (*provisional*, see the [surface defaults](#kettle-motion-spec)). Portal — no interaction: the Kettle appears only in the D15 celebration and plays `tilted-spin` once. Touch — no cursor following, a tap plays an emote. Reduced motion — gaze following stays at a small amplitude and hops, spins and large deformations become a still pose. No sound.
 - **Animations:** decided in [#134](https://github.com/rudeayelo/aimharder-mcp/issues/134); their tuned values live in [`kettle/src/tuning.json`](../kettle/src/tuning.json). The portal uses only `tilted-spin`. `double-blink`, `curiosity`, `look-around` and `rock` stay in the module without a portal use; the landing ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)) decides whether it uses them. No code is removed.
@@ -237,7 +237,7 @@ Work without screens of its own: the Madrid policy ([#108](https://github.com/ru
 
 ## Implementation baseline
 
-The current hosted service predates the approved design:
+The approved portal design is implemented and [deployed](hosted-test-environment.md):
 
 - The portal ([portal.ts](../hosted/src/portal.ts)) renders single-column server HTML; signed in, `/` is the Settings index, or it leads to [first setup](../hosted/src/first-setup.ts) until the person has authorized an AI app. [connections.ts](../hosted/src/connections.ts) supplies the app setup page, consent and per-app revocation; [aimharder-sign-in.ts](../hosted/src/aimharder-sign-in.ts) signs people in and [account.ts](../hosted/src/account.ts) supplies Account and the gym settings; [mail.ts](../hosted/src/mail.ts) sends the invitation email that [email.ts](../hosted/src/email.ts) renders as HTML and plain text, in English or Spanish.
 - Connecting an app needs no operator step: an app registers itself on its first connection ([decision](adr/2026-12-28-ai-apps-register-themselves.md), [#151](https://github.com/rudeayelo/aimharder-mcp/issues/151)); ChatGPT and Hermes may instead use the shared client each environment registers once ([decision](adr/2026-12-25-one-shared-client-per-ai-app.md), [#185](https://github.com/rudeayelo/aimharder-mcp/issues/185)), whose client ID their guides show.
