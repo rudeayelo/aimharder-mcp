@@ -10,8 +10,11 @@ export const activityDeletionQuerySchema = z.object({
 }).strict();
 export type ActivityDeletionQuery = z.infer<typeof activityDeletionQuerySchema>;
 export const activityDeletionExecutionSchema = z.object({
-  gymId: gymIdSchema.optional(), actionReference: z.string().regex(/^[a-f0-9]{64}$/),
-  sourceActivityId: z.number().int().positive().safe(), confirmed: z.literal(true).optional(),
+  gymId: gymIdSchema.optional(),
+  actionReference: z.string().regex(/^[a-f0-9]{64}$/)
+    .describe('Unused, unexpired reference from the matching prepare_* tool.'),
+  sourceActivityId: z.number().int().positive().safe(),
+  confirmed: z.literal(true).optional().describe('Only if the account holder confirmed this exact preview.'),
 }).strict();
 export type ActivityDeletionExecution = z.infer<typeof activityDeletionExecutionSchema>;
 

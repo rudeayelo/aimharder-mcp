@@ -12,11 +12,18 @@ export type BookingCreationQuery = z.infer<typeof bookingCreationQuerySchema>;
 export const bookingCancellationQuerySchema = bookingCreationQuerySchema;
 export type BookingCancellationQuery = z.infer<typeof bookingCancellationQuerySchema>;
 export const bookingExecutionSchema = z.object({
-  gymId: gymIdSchema.optional(), actionReference: z.string().regex(/^[a-f0-9]{64}$/), confirmed: z.literal(true).optional(),
+  gymId: gymIdSchema.optional(),
+  actionReference: z.string().regex(/^[a-f0-9]{64}$/)
+    .describe('Unused, unexpired reference from the matching prepare_* tool.'),
+  confirmed: z.literal(true).optional().describe('Only if the account holder confirmed this exact preview.'),
 }).strict();
 export type BookingExecution = z.infer<typeof bookingExecutionSchema>;
 export const lateCancellationExecutionSchema = z.object({
-  gymId: gymIdSchema.optional(), actionReference: z.string().regex(/^[a-f0-9]{64}$/), confirmedCreditLoss: z.literal(true).optional(),
+  gymId: gymIdSchema.optional(),
+  actionReference: z.string().regex(/^[a-f0-9]{64}$/)
+    .describe('Unused, unexpired reference from the pending-credit-loss result.'),
+  confirmedCreditLoss: z.literal(true).optional()
+    .describe('Only if the account holder separately confirmed the possible credit loss.'),
 }).strict();
 export type LateCancellationExecution = z.infer<typeof lateCancellationExecutionSchema>;
 
