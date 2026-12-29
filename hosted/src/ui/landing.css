@@ -47,11 +47,14 @@ h2 { padding: 0 var(--gutter); text-align: center; text-wrap: balance; font: var
 }
 .top-sentinel { position: absolute; top: 0; left: 0; width: 1px; height: var(--edge); pointer-events: none; }
 .top .logo { flex-wrap: nowrap; margin-right: auto; font-size: min(1.25rem, 24px, 6.25vw); white-space: nowrap; }
-.top .button { flex: none; padding-inline: calc(var(--space-4) - var(--border-width-default)); font-size: min(.875rem, 5vw); }
+.top .button { flex: none; font-size: min(.875rem, 5vw); }
 .top-nav { display: none; gap: var(--space-1); margin-right: var(--space-3); }
 .top-nav a { display: flex; align-items: center; min-height: var(--size-control); padding: 0 var(--space-3); border-radius: var(--radius-sm); font: var(--text-label-s); color: var(--color-text-secondary); }
 .top-nav a:hover { color: var(--color-text-primary); }
 @media (min-width: 70em) { .top-nav { display: flex; } }
+
+/* The buttons' light starts at their very edge; where the system replaces the colors, their border is what draws them. */
+@media not (forced-colors: active) { :is(.top, .hero-act, .end-closing) .button { border: 0; } }
 
 /* A bubble of a conversation, in the hero and in the questions. */
 .bubble { width: fit-content; max-width: 100%; border-radius: var(--radius-lg); }
@@ -94,7 +97,7 @@ h1 { font: var(--text-display-hero-mobile); font-size: min(var(--font-size-5xl),
 h1 em { font-style: normal; color: var(--color-text-brand); }
 .hero-act { display: flex; margin-top: calc(var(--space-6) - var(--space-10)); }
 .hero-act .button { flex: 1; }
-.hero-act .button, .end-closing .button { padding-inline: calc(var(--space-10) - var(--border-width-default)); }
+.hero-act .button, .end-closing .button { padding-inline: var(--space-10); }
 .hero-works { order: 3; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); font: var(--text-body-s); }
 .hero-works span { display: flex; align-items: center; gap: var(--space-2); }
 .hero-works .mark { width: 20px; height: 20px; color: inherit; }
