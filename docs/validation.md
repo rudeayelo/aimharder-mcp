@@ -43,6 +43,64 @@ Retired host note (2026-11-25): `ahmcp.link` in entries dated before this note i
 - The rollback against the previous Worker; its behavior is reasoned from its code.
 - Deployment and the rollout steps in [hosted MCP authorization](hosted-mcp-authorization.md#rollout-of-self-registered-apps).
 
+## The public landing at `/` (part of #106, 2026-12-29)
+
+Implements [the public landing at `/`](adr/2026-12-29-public-landing-at-the-root.md) from the design approved in [#139](https://github.com/rudeayelo/aimharder-mcp/issues/139). Everything here was checked locally, with the real Worker in Miniflare, synthetic people and Chromium. Nothing was deployed, and AimHarder was not contacted.
+
+### Local evidence
+
+- `hosted/tests/landing.test.ts`, at the Worker's HTTP boundary: a visitor and an expired session get the landing; a session in first setup, with setup complete or suspended leads where it did before. The hero, the drawing and the FAQ name the same apps in both languages, and only the FAQ mentions the invitation.
+- `hosted/tests/landing-browser.test.ts`, in Chromium: no CSP violation and no request to another origin, also with the live Kettle; the Kettle's files are requested only after the page's `load`; Pause stops the questions and the drawing, and nothing runs once they are off-screen; without JavaScript and with reduced motion the page is still and complete and the FAQ opens; keyboard order and visible focus; no horizontal scroll or cut text from 320 to 1920, and at 390 with text at 200 %.
+- `hosted/tests/portal-ui.test.ts`: when the service fails, `/` leads a visitor to Sign in, not to Settings.
+- Each new test was seen to fail with its behavior broken.
+- Root: 582 tests passed. Hosted: 363 passed and 5 opt-in screenshot tests skipped, with four workers and 60-second limits. With the default 5-second limit and full parallelism, this machine also times out on tests that restart the Worker, on `main` as well.
+
+### Against the approved page
+
+Compared at 1280 and 390, Light and Dark, English and Spanish, and in English at 320, 768, 1120 and 1920, with movement reduced and the reference drawn with the same two apps. At 1280 and 1920 less than 0.1 % of the pixels differ. On narrow screens the page is 12 px shorter, because AimHarder's name is less tall than its logo. The other differences are the absence of Privacy and the live hero.
+
+### Sizes and times
+
+Transferred with Brotli at quality 4, through a local proxy that stands for the CDN:
+
+| File | Transferred | On disk |
+| --- | --- | --- |
+| HTML (English) | 20.2 KB | 95.4 KB |
+| `portal.css` | 9.2 KB | 44.9 KB |
+| `landing.css` | 7.6 KB | 27.4 KB |
+| Fonts: Geist, Krona One | 29.4 KB, 10.4 KB | the same |
+| `landing.js` | 3.9 KB | 8.8 KB |
+| **Total without the Kettle** | **80.6 KB** | |
+| Hero picture, 390 / 1280 | 40.0 KB / 56.7 KB | the same |
+| Drawing's picture, one per layout | 343.7 KB / 343.2 KB | the same |
+| After the page is usable: `landing-kettle.js`, the Kettle's body | 153.1 KB, 414.2 KB | 582.5 KB, 414.2 KB |
+
+At 390 with the processor slowed four times, three runs each:
+
+| | No network limit | 1.6 Mbit/s, 150 ms |
+| --- | --- | --- |
+| Largest paint | the headline, 136–204 ms | the headline, 700–736 ms |
+| Longest task before `load` | 60 ms | 65 ms |
+| `load` | 93–205 ms | 854–862 ms |
+| First request for the Kettle | 201–253 ms | 907–917 ms |
+| Longest task after it | 151 ms | 154 ms |
+| Layout shift | 0.0034 | 0.0042–0.0048 |
+
+The layout shift is not zero. Two things add to it. While the hero's last answer is written, Chromium counts its second line as moved when it is uncovered: 0.0034. The position of each word was read in every frame, and none moves. On a slow network the headline also moves 4 px when its font replaces the system's: 0.0008.
+
+At 1280 the largest paint is the picture of the Kettle, in the same frame as the headline.
+
+### Contrast on real pixels
+
+The text's color was compared with the worst pixel behind it, every 160 px of the page, at 1280 and 390, Light and Dark, with the translucent header over each part. All the text reaches 4.5:1 (3:1 for large text). The lowest are the header's links at the top in Light, 4.53:1. The exception is the first half of the wordmark, a logo: 2.5:1 at worst in Light, 3.4:1 in Dark.
+
+### Not verified here
+
+- Safari, Firefox and a real phone. WebGL ran on one desktop machine.
+- «Ready in 2 minutes», with a real first connection.
+- That the support address receives mail.
+- The page on the hosted service.
+
 ## Operating the hosted service (#211, 2026-12-29)
 
 [#211](https://github.com/rudeayelo/aimharder-mcp/issues/211), implementing [operating the hosted service](adr/2026-12-29-hosted-operations.md). Checked locally with synthetic data, and on Cloudflare by the operator. No request was made to AimHarder, and nothing was deployed to the live service.
