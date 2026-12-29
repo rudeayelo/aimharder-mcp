@@ -68,6 +68,7 @@ const slots = (page: Page) => page.locator('.ask-play').evaluate(play => [...pla
 test('the hero plays once and rests as it was written, with the live Kettle in the picture’s place; no CSP violation, nothing from another origin', async () => {
   const { page, context, requested, errors } = await open();
   const talk = page.locator('.hero-talk'), before = await talk.boundingBox();
+  const fontsReady = await page.evaluate(() => document.fonts.ready.then(() => performance.now()));
   await page.waitForSelector('.hero-talk[data-talk=playing]');
   await page.waitForSelector('.hero-kettle.is-live canvas', { timeout: 30_000 });
   // The Kettle's script and body are asked for only after the page has everything of its own.
@@ -79,6 +80,11 @@ test('the hero plays once and rests as it was written, with the live Kettle in t
   await page.waitForSelector('.hero-talk[data-talk=done]', { timeout: 30_000 });
   expect(await talk.locator('.bubble').evaluateAll(bubbles => bubbles.map(bubble => [getComputedStyle(bubble).opacity, bubble.classList.contains('writing')]))).toEqual(Array(4).fill(['1', false]));
   expect(await talk.boundingBox()).toEqual(before);
+  // A written answer has its final lines from the first word: nothing on the page shifts, by the browser's own measure.
+  expect(await page.evaluate(after => new Promise(resolve => {
+    new PerformanceObserver(list => resolve(list.getEntries().filter(shift => shift.startTime > after).length)).observe({ type: 'layout-shift', buffered: true });
+    setTimeout(resolve, 500, 0);
+  }), fontsReady)).toBe(0);
   expect((await watch(page)).draws).toBeGreaterThan(0);
   expect((await watch(page)).violations).toEqual([]);
   expect(errors).toEqual([]);

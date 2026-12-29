@@ -37,12 +37,14 @@ export function prepare(bubble) {
 /** The size of a bubble at each step (with the dots, after each group of words, complete) and the words each step adds. */
 export function measure(bubble) {
   const text = bubble.querySelector('span'), words = [...bubble.querySelectorAll('i')];
-  bubble.style.width = bubble.style.height = text.style.width = '';
+  bubble.style.width = bubble.style.height = text.style.width = text.style.flex = '';
   text.style.display = 'block';
   const { width, height } = bubble.getBoundingClientRect(), full = { width: Math.ceil(width), height };
   const before = text.offsetLeft, top = text.offsetTop, after = parseFloat(getComputedStyle(bubble).paddingRight);
   const line = parseFloat(getComputedStyle(words[0]).lineHeight);
   text.style.width = `${full.width - before - after}px`;
+  // Beside an icon the text is a flex item, and would wrap again while the bubble is narrower than it.
+  text.style.flex = 'none';
   const steps = [{ width: 2 * after + bubble.querySelector('.dots').offsetWidth, height: line + 2 * top, words: [] }];
   for (let i = 0, right = steps[0].width; i < words.length;) {
     // A group never crosses to the next line.

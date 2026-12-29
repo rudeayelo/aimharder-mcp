@@ -84,9 +84,9 @@ At 390 with the processor slowed four times, three runs each:
 | `load` | 93–205 ms | 854–862 ms |
 | First request for the Kettle | 201–253 ms | 907–917 ms |
 | Longest task after it | 151 ms | 154 ms |
-| Layout shift | 0.0034 | 0.0042–0.0048 |
+| Layout shift | 0 | 0–0.0008 |
 
-The layout shift is not zero. Two things add to it. While the hero's last answer is written, Chromium counts its second line as moved when it is uncovered: 0.0034. The position of each word was read in every frame, and none moves. On a slow network the headline also moves 4 px when its font replaces the system's: 0.0008.
+On a slow network the headline can move 4 px when its font replaces the system's: that is the 0.0008. An earlier build also shifted 0.0034 while the hero's last answer was written, because its last word wrapped to a second line until the bubble was wide enough. It was fixed, and the browser test now fails if anything on the page shifts after the fonts are ready.
 
 At 1280 the largest paint is the picture of the Kettle, in the same frame as the headline.
 
