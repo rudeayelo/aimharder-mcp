@@ -1,6 +1,6 @@
 # Hosted environment
 
-Operator setup and record of the one hosted environment ([decision](adr/2026-12-27-one-hosted-environment-on-the-final-domain.md)). It started as an isolated test environment and is now the definitive one, on `https://aimdeeper.com`. The Worker and database keep the names `aimharder-mcp-pilot-test` and `aimharder-mcp-pilot-test-auth` because they identify stored data. This file, `wrangler.test.example.jsonc` and `smoke:test-environment` keep their names too. Dated sections below are records and keep their words. Being on the final domain does not open invitations: the decision lists what is still pending.
+To release, go back or restore, use the [operations guide](hosted-operations.md). This file is the record of the one hosted environment ([decision](adr/2026-12-27-one-hosted-environment-on-the-final-domain.md)). It started as an isolated test environment and is now the definitive one, on `https://aimdeeper.com`. The Worker and database keep the names `aimharder-mcp-pilot-test` and `aimharder-mcp-pilot-test-auth` because they identify stored data. This file, `wrangler.test.example.jsonc` and `smoke:test-environment` keep their names too. Dated sections below are records and keep their words. Being on the final domain does not open invitations: the decision lists what is still pending.
 
 It began as the operator setup for the local [invited portal](hosted-admission.md), [ticket #71](https://github.com/rudeayelo/aimharder-mcp/issues/71). On 2026-10-18 the user authorized creating this test environment without purchases or plan changes. This is not authorization for a production launch, billing activation, broader token permissions, a new mail provider or real AimHarder actions. The user subsequently supplied an existing Resend token for this mail gate; the [Resend decision](adr/2026-10-18-resend-transactional-delivery.md) records that additional authorization. The [test-environment decision](adr/2026-10-18-isolated-cloudflare-test-environment.md) records the boundary.
 
@@ -119,7 +119,7 @@ How to deploy the version in which people [sign in with their AimHarder account]
 
 **Steps**
 
-1. **Migration.** Apply `hosted/migrations/0010-aimharder-identity.sql` once to `AUTH_DB`, in the way described [below](#standard-pinned-deployment-setup) (not with `wrangler d1 migrations apply`). It only adds two tables and two indexes, which the deployed version ignores.
+1. **Migration.** Apply `hosted/migrations/0010-aimharder-identity.sql` once to `AUTH_DB`, through the direct D1 API (not with `wrangler d1 migrations apply`, because the database had no migration ledger yet). It only adds two tables and two indexes, which the deployed version ignores.
    *Check:* both tables exist with zero rows, and `PRAGMA foreign_key_check` is empty.
 2. **Export.** Read these rows through the private D1 path, straight into the next step. The envelope is encrypted.
 
@@ -148,7 +148,7 @@ How to deploy the version in which people [sign in with their AimHarder account]
    | `SELECT COUNT(*) FROM portal_participant p JOIN portal_aimharder_identity i ON i.userId=p.userId WHERE p.role='admin' AND p.status='active'` | `activeAdministrators` |
 
    The two numbers differ from each other as soon as there is an ordinary participant. If one does not match its own field, repeat steps 2 to 4.
-5. **Deploy** the new version. Tell the maintainer before starting: from this export until the check after the deployment, nobody connects, replaces or disconnects AimHarder in the portal. Then repeat the export of step 2 and compare it with the one the links came from: the same people and the same revisions. If anything differs, repeat steps 2 to 4 and compare again. Deploy with the same settings and secrets plus `IDENTITY_KEY`, in the [secrets file](#standard-pinned-deployment-setup), with the value of step 3. Leave the two Google secrets in place; the new version does not read them.
+5. **Deploy** the new version. Tell the maintainer before starting: from this export until the check after the deployment, nobody connects, replaces or disconnects AimHarder in the portal. Then repeat the export of step 2 and compare it with the one the links came from: the same people and the same revisions. If anything differs, repeat steps 2 to 4 and compare again. Deploy with the same settings and secrets plus `IDENTITY_KEY`, in a private file passed to `wrangler deploy --secrets-file`, with the value of step 3. Leave the two Google secrets in place; the new version does not read them.
    *Check:* export once more and compare again. If it differs, repeat steps 2 to 4 at once: somebody changed their connection during the deployment and may not be able to sign in. Then the [smoke script](#anonymous-smoke-checks) passes.
 6. **Verify with real use,** by the maintainer: sign in with AimHarder, see the same account with its Administration, default gym and AI apps, and ask one question from ChatGPT and one from Hermes without authorizing them again. Send one invitation. Look at LogNorth for errors.
 
@@ -163,7 +163,7 @@ Invitations sent before the deploy still work; their email names the earlier way
 
 Before deploying the new version again, repeat steps 2 to 5 with the same `IDENTITY_KEY`, because people may have connected, replaced or disconnected an account meanwhile. The links are replaced whole, so none from the first deployment is left over. After the cleanup below this rollback is no longer usable: nobody could sign in.
 
-**Cleanup, later.** Only when the maintainer decides that the earlier version will not come back. It is a separate operator step and there is no migration file for it, so nobody applies it by accident.
+**Cleanup, later.** [Done on 2026-12-29](#result-of-the-old-sign-in-cleanup-2026-12-29), so the rollback above is no longer usable. The steps, as written at the time: only when the maintainer decides that the earlier version will not come back. It is a separate operator step and there is no migration file for it, so nobody applies it by accident.
 
 1. Erase the old portal passwords, Google links and unfinished sign-ups:
 
@@ -177,7 +177,7 @@ Before deploying the new version again, repeat steps 2 to 5 with the same `IDENT
 2. Delete the Worker secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 3. In Google's console remove the redirect, the JavaScript origin and the authorized domain of `aimdeeper.com`, or delete the client if nothing else uses it. The maintainer does this; there is no public API for it.
 
-**Changing `IDENTITY_KEY`.** Nobody can sign in until steps 2 to 4 are done with the new key and it is uploaded, so do both in one sitting. Failed attempts counted under the old key expire on their own. Rotating `AUTH_SECRET` does not touch the links. A restoration does not use `identity:prepare` either: it [puts the exported links back](hosted-account-deletion.md#trusted-restore-protocol).
+**Changing `IDENTITY_KEY`.** Nobody can sign in until steps 2 to 4 are done with the new key and it is uploaded, so do both in one sitting. Failed attempts counted under the old key expire on their own. Rotating `AUTH_SECRET` does not touch the links. A restoration does not use `identity:prepare` either: it [puts the sealed links back](hosted-account-deletion.md#trusted-restore-protocol).
 
 ### Result of the sign-in rollout (2026-12-28)
 
@@ -209,6 +209,19 @@ Approved by the maintainer. Times are UTC.
 **Reported by the maintainer:** everything in the requested test works. It asked for signing in, seeing the same account, one question from ChatGPT and one from Hermes, and the link that recovers the password at AimHarder.
 
 **Not done:** sending an invitation (part of step 6), changing a real AimHarder password, and the cleanup.
+
+### Result of the old sign-in cleanup (2026-12-29)
+
+Approved by the maintainer, who accepts that the version with portal passwords and Google can no longer come back. Times are UTC.
+
+**Read back by the operator from the provider:**
+
+- **Rows erased at 05:37:55:** `account` from 4 (three portal passwords, one Google link) to 0, `portal_verification_delivery` from 2 to 0 and `portal_pending_admission` from 2 to 0. The counts of users, participants, connections, identity links, consents and refresh tokens did not change, and the foreign key check was empty. D1's own history keeps the erased rows until its window passes; a [restoration](hosted-account-deletion.md) within it erases them again before reopening.
+- **Secrets deleted at 05:37:57:** `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. No other binding changed. Deleting them created version `ea333c6e-193b-4184-8eac-90bbffc288c2` (deployment `e45c81d8-84c0-4906-812e-0e8d9ce29073`) with the same code.
+- **Google client:** an authorization request with the old client ID answers that the client was not found. Its copy in the password manager is archived.
+- **Checks:** the smoke run passed its 17 checks. An authorized `/mcp` request answered 200 at 05:42:47, the scheduled maintenance completed at 05:40, and LogNorth showed no new error.
+
+**Not done:** a sign-in with a real account after the cleanup. The two suspended accounts stay, with their email and no way to sign in.
 
 ### Result of the self-registered apps rollout (2026-12-28)
 
@@ -314,49 +327,9 @@ Future upgrades must preserve the independent authority/history, keys, exact app
 
 The other Workers of the account are outside this environment. The account's `default_usage_model: standard` did not establish its paid/free plan. A subsequent authenticated dashboard inspection established Workers Free as the current plan, with 100,000 requests/day and 10ms CPU/request. Billing and Email Sending HTTP 403 responses do not authorize a purchase, plan switch or permission expansion.
 
-## Standard pinned deployment setup
+## Releasing, restoring and the private config
 
-Current deployment requirement: preserve compatibility date `2026-10-12` and include **both** `nodejs_compat` and `global_fetch_strictly_public` in the private effective configuration. The latter [canonical self-JWKS routing correction](hosted-mcp-authorization.md#actual-chatgpt-discovery-defect-and-proposed-routing-correction-2026-10-19) now has independent actual deployment/read-back, the original synthetic-invalid-token probe changing from 500 to 401, successful ChatGPT 18-tool discovery and authenticated account-context calls with JWKS 200. The flag-only rollout preserved the exact production bundle 76686e4 digest, all 12 bindings, same resources/namespace, protected owner data/custody, open authority epoch one, cron and domain. Earlier activation and anonymous checks alone did not exercise this authenticated own-zone path. Exact client wire revision and remaining full-pilot acceptance are unobserved.
-
-The private hosted package pins official Wrangler `4.151.1`, matching the Miniflare version already exercised by the Worker feasibility gate. Use its ordinary commands, not a separate deployment framework. Install root and hosted dependencies with their frozen lockfiles, then run from `hosted/`:
-
-```sh
-pnpm typecheck
-pnpm test
-pnpm build
-```
-
-Copy `hosted/wrangler.test.example.jsonc` into a private directory outside the checkout. Resolve `account_id` and the dedicated `database_id` there, using fresh operator read-back of the exact resource names. Replace `main`, `assets.directory` and `migrations_dir` with absolute paths to this checkout's `hosted/dist/worker.js`, `hosted/dist-assets/worker/` and `hosted/migrations/`. `pnpm build` writes both the bundle and its Static Assets directory (the portal stylesheet, fonts and scripts under `/assets/`, with their `_headers`); deploy them from the same build. Do not put operational IDs, credentials, recipient addresses or raw provider responses in the template, repository or shared logs. Keep the resolved file private. The template includes no secret or email binding and does not create a database automatically.
-
-Supply the path as `TEST_WORKER_CONFIG` in a trusted local environment. A local dry-run does not authorize upload or routing:
-
-```sh
-WRANGLER_SEND_METRICS=false pnpm exec wrangler deploy --dry-run --config "$TEST_WORKER_CONFIG" --outdir dist/wrangler-dry-run
-```
-
-`no_bundle: true` uploads the already-reviewed production bundle. Do not substitute a test entry or let a deployment rebuild with different dependency/export conditions. The committed compatibility date/flags and separate hosted lockfile must match the tested build. Before applying changes, inspect the effective configuration and confirm that only the resources of this environment are targeted.
-
-For a fresh installation only, after an exact-name lookup proves the dedicated database does not already exist and effective account permissions have been checked, an authorized operator may create it with the official command or equivalent API, then capture its returned ID privately. The current database already exists as recorded below; reuse that exact resource rather than running create again:
-
-```sh
-WRANGLER_SEND_METRICS=false pnpm exec wrangler d1 create aimharder-mcp-pilot-test-auth --location weur
-```
-
-`weur` is a placement hint, not a hard jurisdiction or residency guarantee. On a new, empty database only, apply `0001-auth.sql` then `0002-invitations.sql` in order and read back the expected schema and zero identities/participants before activation. Wrangler normally records applied migrations in its ledger. In this environment both SQL files were instead applied through the direct D1 API and their resulting schema was read back. That operation does not create Wrangler migration-ledger entries. Do not run `wrangler d1 migrations apply` against this already-initialized database: it would attempt to replay the initial `CREATE` statements. Verify and explicitly adopt the existing schema into a reviewed migration ledger before using Wrangler for later migrations; ledger adoption is separate from applying the initial SQL again.
-
-Inject a fresh `AUTH_SECRET` as a platform secret in the same initial upload as the production bundle and D1 binding. The pinned Wrangler supports `deploy --secrets-file`: prepare a fresh mode-0600 JSON file outside the checkout from a cryptographically secure value in a trusted operator process, pass only its private path as `TEST_WORKER_SECRETS_FILE`, and delete it in a `finally` cleanup after the command finishes. Do not print its contents or place the value in command arguments, a manifest or a `.vars` file. Discard Wrangler debug output rather than persisting raw upload metadata; keep its telemetry disabled. There is no public bootstrap path.
-
-Deploy with the fixed configuration only after the database is ready:
-
-```sh
-WRANGLER_SEND_METRICS=false pnpm exec wrangler deploy --config "$TEST_WORKER_CONFIG" --secrets-file "$TEST_WORKER_SECRETS_FILE" --strict --upload-source-maps=false --autoconfig=false
-```
-
-Keep binding types as they are deployed. Plain-text settings such as `BASE_URL` and `MAIL_FROM` belong in the private config's `vars`, which replaces the deployed plain-text set, so the private config must list every var. The secrets file carries only platform secrets: a fresh `AUTH_SECRET` on first installation, or a new or replacement secret such as `IDENTITY_KEY` or `RESEND_API_KEY`.
-
-This avoids activating a first version without its authentication secret. The secrets file applies additively; omitted existing secrets are preserved. For later rotation, use the platform-secret path and preserve the secret binding instead of replacing it with a plain-text variable.
-
-The custom-domain route can provision its DNS/certificate; read back the Worker deployment, bindings and domain association and verify normal HTTPS. Do not disable TLS verification. Leave existing DNS/scripts/routes untouched. Do not enable Worker logs or dump full request URLs: invitation URLs contain capabilities. Do not apply a plan change if any command requires one. Remote access, deployment success and a standard usage model are not a verified operating-cost estimate.
+These are in the [operations guide](hosted-operations.md): the private config, the release and rollback commands, the migration ledger and restoring the data.
 
 ## Anonymous smoke checks
 

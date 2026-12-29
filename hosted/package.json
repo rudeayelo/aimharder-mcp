@@ -14,7 +14,8 @@
     "client:prepare": "node scripts/prepare-mcp-client.ts",
     "vault:prepare-rotation": "node scripts/prepare-vault-rotation.ts",
     "identity:prepare": "node scripts/prepare-identity-links.ts",
-    "recovery:prepare": "node scripts/prepare-recovery.ts"
+    "release:hosted": "node scripts/release.ts",
+    "restore": "esbuild scripts/restore.ts --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/restore.mjs && node node_modules/.cache/restore.mjs"
   },
   "dependencies": {
     "@better-auth/mcp": "1.7.10",

@@ -1,5 +1,7 @@
 # Configure a local AimHarder MCP server
 
+This guide is for the local npm package. [AimDeeper](../README.md#use-aimdeeper), the hosted service, needs none of it.
+
 Your MCP client runs the server locally over stdio, using one AimHarder account per process. Install Node.js 24 or newer. The examples pin `aimharder-mcp@0.6.0`.
 
 ## Environment variables
@@ -78,6 +80,8 @@ Live checks used one account at one location (9NBC). Other membership and authen
 
 ## Optional hosted LogNorth configuration
 
+Only for the operator of the hosted service.
+
 Hosted telemetry is disabled by default and does not affect local stdio. The
 example Worker manifest explicitly sets `LOGNORTH_ENABLED` to `false`; anonymous
 preview supplies no telemetry configuration and blocks all outbound providers.
@@ -95,7 +99,10 @@ Invalid enabled configuration disables only telemetry with a fixed diagnostic.
 Omitted/false activation sends nothing and produces no disabled-mode warnings.
 
 Delivery uses one invocation-local, bounded batch through `waitUntil`, with no
-retry or persistent buffer. HTTP, all 18 hosted tools and both maintenance phases are implemented; the [observability specification](lognorth-observability-spec.md) defines their contract. The [controlled native receipt](hosted-telemetry-native-receipt.md) records observed read/maintenance delivery and verified disabling. The later [bounded scheduled CPU capture](hosted-telemetry-cpu-capture.md) establishes scheduled CPU and baseline evidence but stops at 2/5 unavailable samples after transport closure, leaving that original run incomplete. The later [unavailable-only repetition](hosted-telemetry-cpu-capture.md) supplies five fresh samples and completes the required bounded resource matrix. That validation ended with export disabled and the owned temporary observer/tail removed. The later [owner-authorized sustained activation](hosted-telemetry-sustained-activation.md) leaves export enabled only on the deployed Worker, with environment `production` since the [host switch](hosted-test-environment.md#host-switch-to-aimdeepercom-2026-12-27) (`pilot-test` before); the example manifest remains default-off. Unpatched LogNorth 0.29.0 drops `context.path` values beginning with `/.`, including legitimate OAuth discovery routes. The owner-authorized [temporary destination patch](hosted-telemetry-compatibility-validation.md) now permits the exact `/.well-known/` namespace; twenty actual discovery observations were read back successfully. Emission alone still does not establish storage, exhaustive history or full native resource acceptance.
+retry or persistent buffer. HTTP, all 18 hosted tools and both maintenance phases emit events; the
+[observability specification](https://github.com/rudeayelo/aimharder-mcp/blob/main/docs/lognorth-observability-spec.md) defines their contract, and the
+[observability guide](https://github.com/rudeayelo/aimharder-mcp/blob/main/docs/hosted-observability.md) records what was verified and what the deployed
+service exports. Emission alone does not establish storage or exhaustive history.
 To disable, set `LOGNORTH_ENABLED=false` through a separately authorized
 configuration deployment, preserving other bindings/secrets. An already-started
 batch may finish within its two-second deadline; disabling does not erase stored

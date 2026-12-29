@@ -2,6 +2,21 @@
 
 For contributor setup. End users should use the [README](../README.md) and [configuration guide](configuration.md). The npm archive includes compiled code and consumer docs, not these development files.
 
+## Two entry points
+
+The [local package and AimDeeper](../README.md#choose-how-to-use-it) share the AimHarder API client, its input schemas and its domain logic, all in `src/`. Everything else is separate:
+
+| | Local package | AimDeeper |
+| --- | --- | --- |
+| Tool registration, descriptions and results | `src/server.ts` | `hosted/src/worker.ts` and the tool modules beside it |
+| Error and notice wording | `src/errors.ts`, `src/client.ts` | The same, adapted in `hosted/src/chat-texts.ts` |
+| Tests | `tests/` | `hosted/tests/` |
+| Delivery | An [npm release](releasing.md), from a changeset | A [deployment by the operator](hosted-operations.md) |
+
+Tools are registered in each one. A tool added to one does not appear in the other, while a change to a shared input schema, including its argument descriptions, reaches both. When you change a shared feature, evaluate both: registration and contracts, tests, and documentation. A change may belong to only one of them, such as portal pages or environment variables; say so in the pull request.
+
+Neither delivery triggers the other. A shared fix reaches everybody only after an npm release and a deployment.
+
 ## Checkout and local checks
 
 Use Node 24, as recorded in [`.node-version`](../.node-version), and pnpm 12.5.1:
@@ -16,6 +31,13 @@ pnpm build
 ```
 
 `pnpm test` uses anonymized HTTP fixtures through MCP, rejects unexpected requests and checks an isolated package install. Build after source edits.
+
+After a build, CI lints the tool definitions with the pinned `mcpspan-lint`. Errors fail the step; warnings are only listed, with the token total of the definitions ([decision](adr/2026-12-29-lint-tool-definitions.md)). It lists the tools and calls none, so placeholder credentials are enough:
+
+```sh
+AIMHARDER_USERNAME=placeholder@example.invalid AIMHARDER_PASSWORD=placeholder \
+  pnpm exec mcpspan-lint -- node dist/index.js
+```
 
 `pnpm test:publication` runs the account-audience parser, the publication preparation, transport/read-back regressions and complete publication/deletion MCP journey without credentials. Its RFT cases compare round, repetition and time fields with the independently inspected official editor, keep missing results in draft and reject conflicting persisted scores. Run this after every publication-contract correction; CI includes the same files in `pnpm test`. See the [repeatable investigation workflow](research/2026-11-10-rft-publication-contract.md#repeatable-verification).
 

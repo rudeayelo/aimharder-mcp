@@ -1,5 +1,7 @@
 # Connect Claude Desktop
 
+This guide is for the local npm package. [AimDeeper](../../README.md#use-aimdeeper), the invitation-only hosted service, is a separate remote connection, not verified with Claude on the web or Claude Desktop.
+
 Claude Desktop configures local stdio servers in `mcpServers` JSON. Its [official guide](https://modelcontextprotocol.io/docs/develop/connect-local-servers) uses `npx`. This package has **not been tested** in Claude Desktop.
 
 ## Run the published package with `npx`
@@ -42,5 +44,3 @@ If Claude does not receive your credentials, follow the [private-file setup](../
 ```
 
 Replace the paths and restart Claude. On Windows, escape backslashes in JSON or use forward slashes. The private file holds the credentials; Claude's config holds only its path.
-
-Claude web connectors use a separate remote-server setup; these steps are for local stdio.

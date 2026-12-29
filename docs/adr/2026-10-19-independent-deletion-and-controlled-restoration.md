@@ -4,6 +4,13 @@ Status: accepted implementation design on 2026-10-19 for [#83](https://github.co
 
 Amended, 2026-12-28, by [sign in with the AimHarder account](2026-12-28-sign-in-with-the-aimharder-account.md): the seal has no sign-in methods, and a restoration empties the old `account` rows instead of writing a disabled-password marker. Signing in asks AimHarder again, which is the fresh proof this decision requires. Everything else below is unchanged.
 
+Amended, 2026-12-29, by [operating the hosted service](2026-12-29-hosted-operations.md):
+
+- D1 keeps **30 days** of history on Workers Paid, not the seven of the Free plan assumed below. Restore points stay limited to seven days and the cleanup deadline to 23. The data of a deleted account normally leaves the backups 30 days after the deletion, and **at most 53 days** after it if the cleanup failed until its deadline. This replaces every «thirty days» maximum below.
+- A lease taken more than one hour before, with the gate closed, is **abandoned** and the operator can discard it. This replaces the rule below that a lost lease needs proof that its execution stopped: the final authorization of every sporting action requires its own lease row, so without it that execution can no longer send anything to AimHarder. Portal forms are the [accepted exception](2026-12-29-hosted-operations.md#decision). Leases still have no expiry, and the drain still requires zero.
+- One command, `pnpm restore`, runs the protocol over D1 bindings. The offline native-SQL plan described below no longer exists.
+- The seal also has the **identity links**: user IDs and keyed digests, whose key is in neither database. `RECOVERY_DB` has them only while a restore is in progress, because opening the service deletes the seal. This amends the rule below about what belongs there; it still has no email, token, password or credential copy.
+
 ## Context
 
 The [identity/custody requirements](2026-10-15-hosted-identity-and-credential-custody.md) require immediate account deletion and at most thirty days of earlier encrypted backups, anchored to the original deletion. Restoring `AUTH_DB` also restores its grant generations, connections, sessions and operation journal. Neither the [action journal](2026-10-19-confirmed-hosted-action-coordination.md) nor the [suspension generation](2026-10-19-hosted-participant-suspension.md) can independently establish current authority after its own rollback.

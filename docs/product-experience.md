@@ -27,7 +27,7 @@ The portal never claims that a query worked: an authorized app is not evidence t
 4. **There is no Home.** The signed-in landing is the **Settings index** with two entries: Account and AI apps. On desktop the two are tabs and Settings opens on Account. When AimHarder rejects the saved password, `/` asks for the current one first, with «Not now» to go on to Settings, where a notice leads back to it. Administrators also get a way in to Administration.
 5. **First setup is a linear onboarding that resumes where the person left:** choose the default gym, only with several gyms (D3) → connect the AI app (D5, D6). Two steps with several gyms, and no step count with one. It needs no new stored state: a person who never authorized an app is in onboarding; anyone who ever did lands on Settings ([#112](https://github.com/rudeayelo/aimharder-mcp/issues/112)).
 6. **No suggested first question in the portal.** Example questions live in the FAQ.
-7. **AI apps: any app that speaks MCP with OAuth.** «Connect an app» (D5) is one generic guide: copy the address, add it as an MCP server or custom connector, sign in and allow. Apps register themselves ([#151](https://github.com/rudeayelo/aimharder-mcp/issues/151), [decision](adr/2026-12-28-ai-apps-register-themselves.md)), and the consent page (D10) tells known web apps, apps on this device and unknown addresses apart by the address the app returns to. ChatGPT and Hermes keep a step-by-step guide (D6) and a shared client ID; Claude has none and connects with the generic guide. (Until 2026-12-28 only ChatGPT and Hermes were offered.)
+7. **AI apps: ChatGPT, Hermes and any app that can register itself.** «Connect an app» (D5) is one generic guide: copy the address, add it as an MCP server or custom connector, sign in and allow. It works for an app that supports OAuth with Dynamic Client Registration as a public client with PKCE ([#151](https://github.com/rudeayelo/aimharder-mcp/issues/151), [decision](adr/2026-12-28-ai-apps-register-themselves.md)), and the consent page (D10) tells known web apps, apps on this device and unknown addresses apart by the address the app returns to. ChatGPT and Hermes keep a step-by-step guide (D6) and a shared client ID; Claude has none and would use the generic guide; no real Claude on the web has been tried. (Until 2026-12-28 only ChatGPT and Hermes were offered.)
 8. **Language and Theme live in the footer on every width.** The header has only the logo.
 9. **The Kettle appears in the portal only in the celebration** (D15) after the first authorized app: `tilted-spin` once at 200 px, and the poster without WebGL or with reduced motion. There is no Kettle guide in onboarding.
 10. **Scripts are first-party and only an improvement:** every page works without them. Pages where a password is typed or an AI app is authorized carry no script; their «Loading» frames are not built.
@@ -52,7 +52,7 @@ A screen, email or document that types the name, domain, support address or a br
 
 ## Navigation map
 
-«Today» means the route exists in [`hosted/src`](../hosted/src) now, with today's minimal pages; «target» means the approved design adds it. A target route marked «set by» has no fixed path yet: the ticket decides it. Page codes (A2, D5, …) are the frame names in Figma.
+«Today» means the route exists in [`hosted/src`](../hosted/src) now; «target» means the approved design adds it. A target route marked «set by» has no fixed path yet: the ticket decides it. Page codes (A2, D5, …) are the frame names in Figma.
 
 ### Public visitor (signed out)
 
@@ -64,7 +64,7 @@ A screen, email or document that types the name, domain, support address or a br
 | Sign in from the AI app | `/sign-in`, reached from `/oauth2/authorize` | Today | #203 |
 | Accept invitation; expired; can't be used | `/accept-invitation?token=…` | Today | #203 |
 | AimHarder password recovery | AimHarder's own page, linked from the form | Today | #203 |
-| FAQ page | Set by #170 | Target | #170 |
+| FAQ page | `/faq` | Today | #170 |
 | Something went wrong | Any page on failure | Target | #170 |
 | Privacy | `/privacy`, linked from the footer of every page | Today | AIMH-26 |
 
@@ -88,7 +88,7 @@ A screen, email or document that types the name, domain, support address or a br
 | Delete account (F8), deleted (F9), pending (F10) | `/account/delete`, then `POST /portal/account/delete` | Today | #172 |
 | Session expired (E15) | Back to Sign in, then the same page | Today | #107 |
 | Sign out | `POST /portal/sign-out` from Account | Today | #172 |
-| FAQ page | Set by #170, linked from the footer | Target | #170 |
+| FAQ page | `/faq`, linked from the footer | Today | #170 |
 
 ### Administrator
 
@@ -166,7 +166,7 @@ The Kettle is a kettlebell-shaped character: blue body, dark circular face, oran
 
 - **Asset:** [kettle-body-32k.sog](../design/assets/kettle/README.md), a 32,768-Gaussian SOG body (414,243 bytes) with its provenance and licenses. Not the AI-generated videos and not the 17.8 MB source PLY.
 - **Eyes:** drawn by a separate procedural rig, two deformable recesses on a fitted curved face surface, so blinks and gaze move the whole recess. The recess floor is the brand accent (`#FFAB62`) by default, shaded in lightness only so it stays vivid instead of turning brown; the colour and the floor's minimum light are module options the lab can tune.
-- **Module:** one framework-free module in [`kettle/`](../kettle/README.md) (renderer, body, eye rig, clips as data, interaction), a private package never published to npm. No product page imports it yet: today its consumers are its local [lab](../kettle/README.md#the-lab) and the lab's tooling. The lab uses only the module's public API, so tuned values are the production values. The renderer is the module's own ([ADR](adr/2026-11-24-kettle-own-splat-renderer.md)); its CSP needs are listed in the [module README](../kettle/README.md#content-security-policy), and a page that shows the Kettle allows only those.
+- **Module:** one framework-free module in [`kettle/`](../kettle/README.md) (renderer, body, eye rig, clips as data, interaction), a private package never published to npm. Its consumers are the portal's celebration (D15), its local [lab](../kettle/README.md#the-lab) and the lab's tooling. The lab uses only the module's public API, so tuned values are the production values. The renderer is the module's own ([ADR](adr/2026-11-24-kettle-own-splat-renderer.md)); its CSP needs are listed in the [module README](../kettle/README.md#content-security-policy), and a page that shows the Kettle allows only those.
 - **Style direction** ([#146](https://github.com/rudeayelo/aimharder-mcp/issues/146)): strongly marked cartoon, in the manner of *The Amazing World of Gumball*, as expressive as a kettlebell with no mouth and no limbs allows. Character motion is stop-motion at 12 fps (on twos), and so is direct manipulation by default. The body carries strong anticipation, squash and stretch, overshoot and snappy holds; the eyes carry emotion through shape, size, lids, asymmetry and gaze. Every clip starts and ends on the same neutral pose; the [motion rules](#kettle-motion-spec) apply.
 - **Interaction per surface:** landing hero and landing footer — the eyes, and a little of the head, follow the cursor, and clicking or tapping the Kettle plays an emote; the hero also turns when dragged (*provisional*, see the [surface defaults](#kettle-motion-spec)). Portal — no interaction: the Kettle appears only in the D15 celebration and plays `tilted-spin` once. Touch — no cursor following, a tap plays an emote. Reduced motion — gaze following stays at a small amplitude and hops, spins and large deformations become a still pose. No sound.
 - **Animations:** decided in [#134](https://github.com/rudeayelo/aimharder-mcp/issues/134); their tuned values live in [`kettle/src/tuning.json`](../kettle/src/tuning.json). The portal uses only `tilted-spin`. `double-blink`, `curiosity`, `look-around` and `rock` stay in the module without a portal use; the landing ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)) decides whether it uses them. No code is removed.
@@ -234,14 +234,14 @@ Each area maps to its Figma page and the ticket that implements it. Frame links 
 | Privacy | [Privacy · Round 12](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=400-5) | AIMH-26 |
 | Landing | Not designed yet | [#139](https://github.com/rudeayelo/aimharder-mcp/issues/139), then [#106](https://github.com/rudeayelo/aimharder-mcp/issues/106) |
 
-Work without screens of its own: the Madrid policy ([#108](https://github.com/rudeayelo/aimharder-mcp/issues/108)), service-authored MCP wording ([#115](https://github.com/rudeayelo/aimharder-mcp/issues/115)), support activation ([#116](https://github.com/rudeayelo/aimharder-mcp/issues/116)) and integrated acceptance ([#117](https://github.com/rudeayelo/aimharder-mcp/issues/117)). Other clients ([#111](https://github.com/rudeayelo/aimharder-mcp/issues/111)) is not offered in the pilot and waits for [#151](https://github.com/rudeayelo/aimharder-mcp/issues/151).
+Work without screens of its own: the Madrid policy ([#108](https://github.com/rudeayelo/aimharder-mcp/issues/108)), service-authored MCP wording ([#115](https://github.com/rudeayelo/aimharder-mcp/issues/115)), support activation ([#116](https://github.com/rudeayelo/aimharder-mcp/issues/116)) and integrated acceptance ([#117](https://github.com/rudeayelo/aimharder-mcp/issues/117)). Other clients ([#111](https://github.com/rudeayelo/aimharder-mcp/issues/111)) connect with the generic guide if they can register themselves ([#151](https://github.com/rudeayelo/aimharder-mcp/issues/151)).
 
 ## Implementation baseline
 
-The current hosted service predates the approved design:
+The approved portal design is implemented and [deployed](hosted-test-environment.md):
 
 - The portal ([portal.ts](../hosted/src/portal.ts)) renders single-column server HTML; signed in, `/` is the Settings index, or it leads to [first setup](../hosted/src/first-setup.ts) until the person has authorized an AI app. [connections.ts](../hosted/src/connections.ts) supplies the app setup page, consent and per-app revocation; [aimharder-sign-in.ts](../hosted/src/aimharder-sign-in.ts) signs people in and [account.ts](../hosted/src/account.ts) supplies Account and the gym settings; [mail.ts](../hosted/src/mail.ts) sends the invitation email that [email.ts](../hosted/src/email.ts) renders as HTML and plain text, in English or Spanish.
-- Connecting an app needs no operator step: an app registers itself on its first connection ([decision](adr/2026-12-28-ai-apps-register-themselves.md), [#151](https://github.com/rudeayelo/aimharder-mcp/issues/151)); ChatGPT and Hermes may instead use the shared client each environment registers once ([decision](adr/2026-12-25-one-shared-client-per-ai-app.md), [#185](https://github.com/rudeayelo/aimharder-mcp/issues/185)), whose client ID their guides show.
+- Connecting an app needs no operator step: an app that supports Dynamic Client Registration with public PKCE registers itself on its first connection ([decision](adr/2026-12-28-ai-apps-register-themselves.md), [#151](https://github.com/rudeayelo/aimharder-mcp/issues/151)); ChatGPT and Hermes use the shared client each environment registers once ([decision](adr/2026-12-25-one-shared-client-per-ai-app.md), [#185](https://github.com/rudeayelo/aimharder-mcp/issues/185)), whose client ID their guides show.
 - There is no first-successful-query indicator, and none is planned.
 - The hosted service reads its name, domain, support address and portal colors from [brand.ts](../hosted/src/brand.ts) ([#141](https://github.com/rudeayelo/aimharder-mcp/issues/141)); `hosted/tests/brand.test.ts` fails if a page, email, consent screen or the MCP server description shows a retired name or if hosted source hard-codes a brand value. Live hostnames and the mail sender are deployment configuration; since the [host switch](hosted-test-environment.md#host-switch-to-aimdeepercom-2026-12-27) of 2026-12-27 they are `https://aimdeeper.com` and `noreply@aimdeeper.com`. The portal footer and the emails show the support address; it receives no mail until [#116](https://github.com/rudeayelo/aimharder-mcp/issues/116), which must be active before anybody is invited.
 - The portal loads the Kettle module in one place: the celebration over Settings after the first authorized AI app, through [celebration.js](../hosted/browser/celebration.js).

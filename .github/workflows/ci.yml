@@ -29,6 +29,11 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - name: Lint tool definitions (errors fail, warnings are only listed)
+        env:
+          AIMHARDER_USERNAME: placeholder@example.invalid
+          AIMHARDER_PASSWORD: placeholder
+        run: pnpm exec mcpspan-lint -- node dist/index.js
       - run: pnpm test:package
       - name: Install hosted feasibility dependencies
         working-directory: hosted

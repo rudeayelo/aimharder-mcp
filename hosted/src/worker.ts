@@ -10,7 +10,7 @@ import { createAuth, type HostedEnvironment } from './auth.js';
 import { handleAdministration } from './administration.js';
 import {maintainDeletedAccounts} from './recovery-maintenance.js';
 import { handleAccountDeletion } from './account-deletion.js';
-import { acquireRecoveryLease, releaseRecoveryLease } from './recovery-authority.js';
+import { withRecoveryLease } from './recovery-authority.js';
 import { handlePortal, signInFirst } from './portal.js';
 import { handleFirstSetup } from './first-setup.js';
 import { handleParticipants } from './participants.js';
@@ -155,11 +155,12 @@ export async function handleHostedRequest(request:Request,env:HostedEnvironment,
   let response:Response|undefined;
   let thrown=false;
   try {
-    let lease:string|null;
-    try{lease=await acquireRecoveryLease(env,null);}catch{telemetry?.httpOutcome({outcome:'technical_failure',code:'RECOVERY_UNAVAILABLE'});return response=unavailable();}
-    if(!lease){telemetry?.httpOutcome({outcome:'technical_failure',code:'RECOVERY_UNAVAILABLE'});return response=unavailable();}
-    try{return response=await dispatchHostedRequest(request,{...env,RECOVERY_LEASE:lease,...(telemetry?{TELEMETRY:telemetry}:{})},resolveConnection);}
-    finally{await releaseRecoveryLease(env,lease);}
+    let admitted=false;
+    try{
+      const answer=await withRecoveryLease(env,null,lease=>{admitted=true;return dispatchHostedRequest(request,{...env,RECOVERY_LEASE:lease,...(telemetry?{TELEMETRY:telemetry}:{})},resolveConnection);});
+      if(answer)return response=answer;
+    }catch(error){if(admitted)throw error;}
+    telemetry?.httpOutcome({outcome:'technical_failure',code:'RECOVERY_UNAVAILABLE'});return response=unavailable();
   }catch(error){
     if(area)return response=somethingWentWrong(request,area,500);
     thrown=true;throw error;
