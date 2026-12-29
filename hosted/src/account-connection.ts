@@ -1,4 +1,4 @@
-import { acquireRecoveryLease, releaseRecoveryLease, recoveryEpoch, deletedIdentity } from './recovery-authority.js';
+import { withRecoveryLease, recoveryEpoch, deletedIdentity } from './recovery-authority.js';
 import { z } from 'zod';
 import { AimHarderClient, type ActivityDeletionDispatch, type AccountContext, publicationRecoveryFacts, type ActivityPublicationRecovery, type BookingCancellationDispatch, type BookingCreationDispatch } from '../../src/client.js';
 import { gymIdSchema, readConfiguration, type Configuration } from '../../src/config.js';
@@ -25,16 +25,11 @@ export async function accountOperation(env: HostedEnvironment, subject: string, 
   if (!env.ACCOUNT_CONNECTIONS) return Response.json({ status: 'unavailable' }, { status: 503 });
   // A separate lease covers the complete actor await even if an HTTP transport
   // returns streaming headers before its asynchronous tool callback finishes.
-  const lease=await acquireRecoveryLease(env);
-  if(!lease)return Response.json({status:'unavailable'},{status:503});
-  let response: Response;
-  try{response=await env.ACCOUNT_CONNECTIONS.get(env.ACCOUNT_CONNECTIONS.idFromName(subject)).fetch('https://account.internal/', {
+  const accounts=env.ACCOUNT_CONNECTIONS;
+  const response=await withRecoveryLease(env,env.RECOVERY_LEASE??null,lease=>accounts.get(accounts.idFromName(subject)).fetch('https://account.internal/', {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-portal-subject': subject, 'x-recovery-lease':lease }, body: JSON.stringify(operation),
-  });}catch(error){await releaseRecoveryLease(env,lease).catch(()=>undefined);throw error;}
-  // A completed operation, possibly a write, reaches the caller even when lease
-  // cleanup fails; a failed release leaves the same lease row it always did.
-  await releaseRecoveryLease(env,lease).catch(()=>undefined);
-  return response;
+  }));
+  return response??Response.json({status:'unavailable'},{status:503});
 }
 
 /** Trusted binding-only cleanup. The actor independently requires a deletion tombstone. */
@@ -69,7 +64,7 @@ export class AccountConnection {
   readonly #actions:AccountActionCoordinator;
   private readonly env:HostedEnvironment;
   constructor(private readonly state: DurableObjectState, env: HostedEnvironment) {this.env={...env};this.#actions=new AccountActionCoordinator(state.storage,this.env,promise=>state.waitUntil(promise));}
-  alarm():Promise<void>{const result=this.#queue.then(async()=>{const lease=await acquireRecoveryLease(this.env,null);if(!lease)return;try{const subject=await this.state.storage.get<string>('owner');if(subject)await this.#actions.sweep(subject);}finally{await releaseRecoveryLease(this.env,lease);}});this.#queue=result.catch(()=>undefined);return result;}
+  alarm():Promise<void>{const result=this.#queue.then(async()=>{await withRecoveryLease(this.env,null,async()=>{const subject=await this.state.storage.get<string>('owner');if(subject)await this.#actions.sweep(subject);});});this.#queue=result.catch(()=>undefined);return result;}
   fetch(request: Request): Promise<Response> {
     const result = this.#queue.then(() => this.#remembering(request));
     this.#queue = result.then(() => undefined, () => undefined);

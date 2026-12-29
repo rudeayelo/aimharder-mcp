@@ -3,7 +3,9 @@ const opaque=z.string().min(1).max(256);
 export const securitySnapshotSchema=z.object({
  users:z.array(z.object({userId:opaque,role:z.enum(['admin','user']),status:z.enum(['active','suspended']),accessGeneration:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER-1),revision:opaque.nullable()}).strict()).max(100),
  policies:z.array(z.object({role:z.enum(['admin','user']),publication:z.union([z.literal(0),z.literal(1)]),deletion:z.union([z.literal(0),z.literal(1)])}).strict()).length(2),
- clients:z.array(z.object({clientId:opaque,disabled:z.number().int().nullable()}).strict()).max(100),
+ clients:z.array(z.object({clientId:opaque,disabled:z.number().int().nullable()}).strict()),
+ /** Who signs in as whom: keyed digests, whose key is in neither database. */
+ links:z.array(z.object({userId:opaque,identityDigest:opaque,emailDigest:opaque.nullable()}).strict()),
 }).strict().superRefine((value,ctx)=>{
  for(const [kind,ids] of [['users',value.users.map(row=>row.userId)],['clients',value.clients.map(row=>row.clientId)],['policies',value.policies.map(row=>row.role)]] as const)if(new Set(ids).size!==ids.length)ctx.addIssue({code:'custom',message:`Duplicate ${kind}`});
 });
@@ -24,17 +26,19 @@ export function projectionPlan(snapshot:SecuritySnapshot,deleted:string[],invite
  for(const row of users)add('UPDATE portal_participant SET role=?,status=?,accessGeneration=? WHERE userId=?',row.role,row.status,row.accessGeneration+1,row.userId);
  for(const row of snapshot.policies)add('UPDATE portal_activity_policy SET publication=?,deletion=? WHERE role=?',row.publication,row.deletion,row.role);
  add('UPDATE oauthClient SET disabled=1');
- for(const row of snapshot.clients)add('UPDATE oauthClient SET disabled=? WHERE clientId=?',row.disabled,row.clientId);
+ // One statement for all of them: apps register themselves, so there is no small limit to their number.
+ add("UPDATE oauthClient SET disabled=sealed.value->>'disabled' FROM json_each(?) AS sealed WHERE oauthClient.clientId=sealed.value->>'clientId'",JSON.stringify(snapshot.clients));
  for(const row of users)add('DELETE FROM portal_aimharder_connection WHERE userId=? AND (? IS NULL OR revision<>?)',row.userId,row.revision,row.revision);
- // Marker is LAST. Sequential native API application is safely resumable while
- // the independent gate remains closed; no cross-database transaction is assumed.
+ // Only people who are still here get their link, so nobody deleted comes back.
+ add('DELETE FROM portal_aimharder_identity');
+ add("INSERT INTO portal_aimharder_identity(userId,identityDigest,emailDigest) SELECT value->>'userId',value->>'identityDigest',value->>'emailDigest' FROM json_each(?) WHERE value->>'userId' IN (SELECT userId FROM portal_participant)",JSON.stringify(snapshot.links));
+ // Marker is LAST: the application database is one batch and the authority another, and no transaction covers both.
  add('INSERT OR REPLACE INTO portal_recovery_checkpoint(id,epoch,checkpoint,auditId) VALUES (1,?,?,?)',epoch+1,checkpoint,auditId);
  return statements;
 }
 
-/** Both native and binding operators record deadline evidence before deleting it.
- * SQLite wall time prevents a prepared plan from freezing its audit clock. The
- * completion postlude catches deadline crossings during a staged cleanup. */
+/** The operator records deadline evidence before deleting it. The completion postlude, on SQLite's
+ * own clock, catches a deadline crossed while the cleanup ran. */
 export function retentionAuditPlan(deleted:string[],residual:string[],checkpoint:string,auditId:string,preparedAt:number){
  const clock="MAX(?,CAST(strftime('%s','now') AS INTEGER)*1000+CAST(substr(strftime('%f','now'),4,3) AS INTEGER))";
  const present=new Set(residual);const before:RecoveryStatement[]=[];const after:RecoveryStatement[]=[];

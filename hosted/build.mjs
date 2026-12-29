@@ -75,7 +75,7 @@ export async function buildWorker(entry = 'src/worker.ts', outfile = 'dist/worke
     conditions: ['workerd', 'worker', 'browser'],
     mainFields: ['module', 'main'],
     target: 'es2023',
-    external: ['node:*'],
+    external: ['node:*', 'cloudflare:*'],
     metafile: true,
     ...options,
     define: { ...options.define, PORTAL_ASSETS: JSON.stringify(manifest) },
