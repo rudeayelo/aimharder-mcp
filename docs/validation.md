@@ -2,6 +2,19 @@
 
 Retired host note (2026-11-25): `ahmcp.link` in entries dated before this note is the retired host, kept as it was observed or decided at the time. The service moves to `askharder.com`, with the isolated test environment at `pilot-test.askharder.com`, in [#142](https://github.com/rudeayelo/aimharder-mcp/issues/142). There is no redirect, and the old hosts are removed once the switch is verified. Superseded, 2026-12-27: that switch was deployed, and the product is now AimDeeper on `aimdeeper.com` ([decision](adr/2026-12-27-product-name-aimdeeper.md)).
 
+## Support address activation (#116, 2026-12-29)
+
+The maintainer configured Cloudflare Email Routing, a Resend key and Gmail; see [operating the support address](hosted-test-environment.md#support-mail). No message content or recipient address was read or recorded here.
+
+**Reported by the maintainer:** a test message to `support@aimdeeper.com` arrived in his Google Workspace mailbox, and his reply arrived as `support@aimdeeper.com`.
+
+**Observed:**
+
+- Public DNS: `aimdeeper.com` has the three `route*.mx.cloudflare.net` `MX` records and the SPF record of Email Routing, and no DMARC record.
+- Resend: one message from `support@aimdeeper.com`, created 2026-12-29 16:15 UTC, with last event `delivered`.
+
+**Not observed:** the forwarding rule, its destination, the catch-all setting, the scope of the new key, and whether the reply stayed in the sender's thread.
+
 ## Privacy page and form addresses opened directly (AIMH-26, 2026-12-29)
 
 Checked locally with synthetic accounts. No production or AimHarder request was made, and nothing was deployed.

@@ -21,7 +21,7 @@ Invitation, verification and recovery emails were one English plain-text message
 
 ## Consequences
 
-- Every email shows the support address. It receives no mail until [#116](https://github.com/rudeayelo/aimharder-mcp/issues/116), which must be active before the first real invitation is sent.
+- Every email shows the support address. It receives no mail until [#116](https://github.com/rudeayelo/aimharder-mcp/issues/116), which must be active before the first real invitation is sent. Active since 2026-12-29 ([decision](2026-12-29-support-mail-through-cloudflare-and-google.md)).
 - The verification email says its link works for 1 hour. It also needs the invitation to be current: an invitee who signs up just before the invitation expires can find the link refused within that hour. This is a known limit of the approved copy; the expiry rules are unchanged.
 - The invitation offers Google because Google sign-in is part of the service's configuration. A deployment without Google credentials must change the invitation text.
 - Delivery is unchanged: same recipients, expiry, one bounded request, no retry, generic recovery answers, discarded provider bodies and no logged content.

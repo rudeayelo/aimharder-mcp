@@ -4,7 +4,7 @@ Status: accepted on 2026-10-18 after the user supplied an existing Resend creden
 
 Amended, 2026-12-28: the invitation is the only email left, because [people sign in with AimHarder](2026-12-28-sign-in-with-the-aimharder-account.md) and there is nothing to verify or recover. The delivery rules below are unchanged.
 
-Superseded in part, 2026-12-29: support mail is not handled in Resend Inboxes. Cloudflare forwards it to a mailbox at Google and the replies go out through Resend, as the privacy text the maintainer approved says ([product experience](../product-experience.md#support-and-help)). The setup is still pending.
+Superseded in part, 2026-12-29: support mail is not handled in Resend Inboxes. Cloudflare forwards it to a mailbox at Google and the replies go out through Resend; see [support mail through Cloudflare and Google](2026-12-29-support-mail-through-cloudflare-and-google.md).
 
 Superseded in part, 2026-11-24: the support address `support@ahmcp.link` is superseded by `support@askharder.com` in the [provisional product name and domain decision](2026-11-24-provisional-product-name-and-domain.md). The Resend Inboxes choice and its pending activation are unchanged; current sending configuration stays in place until the host switch in [#142](https://github.com/rudeayelo/aimharder-mcp/issues/142).
 
