@@ -1,0 +1,24 @@
+# ADR: the public landing at `/`
+
+Status: accepted on 2026-12-29 for [#106](https://github.com/rudeayelo/aimharder-mcp/issues/106). It replaces «No public home» in [portal shell, static files, page CSP, language and theme](2026-12-25-portal-shell-assets-csp-and-preferences.md) and adds its scripts to that inventory.
+
+## Context
+
+The landing shares the root domain with the portal ([one hosted environment](2026-12-27-one-hosted-environment-on-the-final-domain.md)). Until now `/` sent everybody without a session to Sign in. The [approved page](../product-experience.md#landing) moves, shows a live 3D Kettle and has much more style and script than a portal page.
+
+## Decision
+
+- **The session decides what `/` is.** Without one, expired or never there, it is the landing (`200`). With one, nothing changes: first setup, the Settings index, the saved password that AimHarder rejected, or Sign in for a person whose access is suspended or who has no saved sign-in. The answer is in `signInFirst` (`hosted/src/portal.ts`), where `/` was redirected before. Signing out still ends at Sign in, and a private page still leads a signed-out reader there and back.
+- **The landing builds its own document.** It has its own header and order of footer, so it does not go through `page()`. It uses the shell's logo, Language and Theme controls and response headers, the shared components, and `portal.css`. The rest is `landing.css` and its scripts, which no portal page links.
+- **The same CSP as the celebration,** nothing wider: own files, no inline style or script, `connect-src 'self'` for the Kettle's body. What a drawing with a variable number of apps would need inline is an SVG attribute or a class.
+- **Complete without a script.** The server writes the finished page: the conversation, two exchanges, the drawing and a `<details>` FAQ. Scripts only add movement, and with reduced motion they add none. The hero's conversation waits hidden for its script only where scripts run, and shows by itself after three seconds.
+- **The live Kettle comes last.** `landing.js` imports `landing-kettle.js` (the Kettle module with three.js) only after the page's `load` event, in an idle moment, with the hero on screen and without reduced motion. A picture of the same pose holds its place, stays when WebGL is missing or fails, and is replaced only when the live one looks the same.
+- **One list of apps,** in `hosted/src/landing.ts`, used by the hero, the drawing and the FAQ. An app is on it only when a real connection from it to the hosted service is on record.
+
+## Consequences
+
+- A visitor without a session now reads the session store only if the browser sends a session cookie; the page itself needs no data.
+- The logo of a public page, and Back on the FAQ without a page to return to, lead a signed-out reader to the landing instead of Sign in.
+- three.js is published twice, in `celebration.js` and `landing-kettle.js`, because each is one self-contained file. Nobody downloads both on one page.
+- The smoke check expects `200` and the way to Sign in at `/`.
+- The landing's colors, sizes and text styles are variables of the Figma export like the portal's, so `portal.css` carries them on every page.

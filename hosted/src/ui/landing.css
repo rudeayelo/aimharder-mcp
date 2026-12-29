@@ -1,10 +1,9 @@
 /*
  * The landing (src/landing.ts), linked after portal.css: the logo, the buttons,
  * the FAQ, the Language and Theme controls and every token come from there.
- * Colors are roles; the landing's own ones are in stylesheet.ts.
+ * Colors are roles, from the Figma export like every other token.
  */
 :root {
-  --radius-bar: 22px; /* a button's radius (10) plus the bar's padding (12) */
   --edge: var(--space-2); /* from the window's edge to a container */
   --bar-pad: var(--space-3);
   --gutter: calc(var(--edge) + var(--bar-pad)); /* text and the header's items */
@@ -17,7 +16,7 @@
 @media (min-width: 70em) {
   :root {
     --edge: var(--space-4); --gutter: max(var(--space-16), calc((100% - 1152px) / 2));
-    --hero-radius: var(--radius-xl); --section: calc(2 * var(--space-12));
+    --hero-radius: var(--radius-xl); --section: var(--space-24);
   }
 }
 html { scroll-behavior: smooth; scroll-padding-top: calc(var(--edge) + var(--bar-height)); }
@@ -42,7 +41,7 @@ h2 { padding: 0 var(--gutter); text-align: center; text-wrap: balance; font: var
 /* Translucent where the browser can blur the page behind it, unless the system asks for less transparency. */
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   @media not (prefers-reduced-transparency: reduce) {
-    .top::before { background: var(--bar-bg); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+    .top::before { background: var(--color-header-floating-bg); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
     .top.is-floating .top-nav a { color: var(--color-text-primary); }
   }
 }
@@ -91,7 +90,7 @@ h2 { padding: 0 var(--gutter); text-align: center; text-wrap: balance; font: var
 /* Above the live Kettle's stage, which is larger than the Kettle. */
 .hero-message, .hero-act, .hero-works, .hero-talk { position: relative; z-index: 1; }
 .hero-message { display: flex; flex-direction: column; gap: var(--space-4); }
-h1 { font: 600 min(2.75rem, 18.5vw)/1.09 var(--font-family-ui); letter-spacing: -1.1px; overflow-wrap: break-word; }
+h1 { font: var(--text-display-hero-mobile); font-size: min(var(--font-size-5xl), 18.5vw); line-height: min(var(--font-line-height-4xl), 1.1em); letter-spacing: var(--text-display-hero-mobile-tracking); overflow-wrap: break-word; }
 h1 em { font-style: normal; color: var(--color-text-brand); }
 .hero-act { display: flex; margin-top: calc(var(--space-6) - var(--space-10)); }
 .hero-act .button { flex: 1; }
@@ -131,7 +130,7 @@ h1 em { font-style: normal; color: var(--color-text-brand); }
   .hero { display: grid; grid-template-columns: 480px minmax(0, 1fr); align-items: center; gap: 0; min-height: 640px; padding-inline: calc(var(--gutter) - var(--edge)); }
   .hero-copy { display: flex; flex-direction: column; }
   .hero-message { gap: var(--space-6); }
-  h1 { font-size: min(3.75rem, 88px); line-height: 1.067; letter-spacing: -1.5px; }
+  h1 { font: var(--text-display-hero-desktop); font-size: min(var(--font-size-6xl), 88px); line-height: min(var(--font-line-height-6xl), 1.07em); letter-spacing: var(--text-display-hero-desktop-tracking); }
   .hero-lead { font: var(--text-body-l); }
   .hero-act { margin-top: var(--space-8); }
   .hero-act .button { flex: none; }
@@ -162,10 +161,10 @@ h1 em { font-style: normal; color: var(--color-text-brand); }
 
 /* Questions: one surface of text behind a conversation. The lines share the height, so they stay evenly spaced at any text size. */
 .ask { padding-top: var(--section); }
-.ask-stage { position: relative; margin-top: var(--space-6); padding: var(--space-16) var(--space-5) calc(2 * var(--space-12)); }
+.ask-stage { position: relative; margin-top: var(--space-6); padding: var(--space-16) var(--space-5) var(--space-24); }
 .ask-texture {
   position: absolute; inset: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; max-width: 1920px; margin: 0 auto;
-  font: var(--text-heading-s); color: var(--color-text-secondary); opacity: var(--texture-opacity); user-select: none; pointer-events: none;
+  font: var(--text-heading-s); color: var(--color-questions-texture); user-select: none; pointer-events: none;
   --side: 14%; --cap: 14%;
   mask-image: linear-gradient(transparent, black var(--cap) calc(100% - var(--cap)), transparent), linear-gradient(90deg, transparent, black var(--side) calc(100% - var(--side)), transparent); mask-composite: intersect;
 }
@@ -230,7 +229,7 @@ h1 em { font-style: normal; color: var(--color-text-brand); }
 .net-from { font: var(--text-heading-m); letter-spacing: -.4px; white-space: nowrap; }
 .net-app { display: flex; align-items: center; gap: var(--space-3); white-space: nowrap; }
 .net-app .mark { width: 40px; height: 40px; color: inherit; }
-.net-name { font: var(--text-body-l); font-weight: var(--font-weight-medium); }
+.net-name { font: var(--text-label-l); }
 /* A line and what runs along it: 1 and 3 px, both on the same middle, so every edge falls on a whole pixel. */
 .net-leg { position: relative; --ease-0: rgb(0 0 0 / .12); --ease-1: rgb(0 0 0 / .45); --ease-2: rgb(0 0 0 / .83); }
 .net-leg .net-wire, .net-run { position: absolute; }
@@ -307,7 +306,7 @@ h1 em { font-style: normal; color: var(--color-text-brand); }
 .help-write a { text-decoration: underline; text-underline-offset: .2em; text-decoration-thickness: 1px; }
 .help .faq { margin-top: var(--space-8); border-color: var(--color-border-default); }
 .help .faq-item { border-color: var(--color-border-default); }
-.help summary { gap: var(--space-6); padding: var(--space-4) 0; font: var(--text-body-l); font-weight: var(--font-weight-medium); }
+.help summary { gap: var(--space-6); padding: var(--space-4) 0; font: var(--text-label-l); }
 .help summary .icon { width: var(--size-icon); height: var(--size-icon); color: var(--color-icon-secondary); transition: transform 200ms ease-out; }
 .help .faq-answer { max-width: 38rem; padding: 0 calc(var(--space-6) + var(--size-icon)) var(--space-6) 0; font: var(--text-body-m); color: var(--color-text-secondary); }
 @media (min-width: 70em) {
@@ -317,8 +316,8 @@ h1 em { font-style: normal; color: var(--color-text-brand); }
 }
 
 /* Closing and footer: one dark container, with the margin and the corners of the hero, so the page ends as it starts. */
-.end { margin: 0 var(--edge) var(--edge); padding: var(--space-16) calc(var(--gutter) - var(--edge)) var(--space-6); border-radius: var(--hero-radius); background: var(--end-bg); color: var(--color-text-primary); }
-.end-closing { display: flex; flex-direction: column; gap: var(--space-8); }
+.end { margin: 0 var(--edge) var(--edge); padding: var(--space-16) calc(var(--gutter) - var(--edge)) var(--space-6); border-radius: var(--hero-radius); background: var(--color-closing-bg); }
+.end-closing { display: flex; flex-direction: column; gap: var(--space-8); color: var(--color-text-primary); }
 .end-closing h2 { padding: 0; text-align: left; color: var(--color-text-secondary); }
 .end-closing h2 span { display: block; color: var(--color-text-primary); }
 .end-closing .button { align-self: flex-start; }
