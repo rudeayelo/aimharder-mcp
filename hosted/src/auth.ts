@@ -151,6 +151,9 @@ export function createAuth(env: HostedEnvironment) {
         resources: [{ identifier: `${env.BASE_URL}/mcp`, name: brand.name, allowedScopes: ['mcp:access', 'offline_access'] }],
         resourceSeedMode: 'merge',
         scopes: ['openid', 'profile', 'offline_access', 'mcp:access'],
+        // An app may ask for every scope it reads here (ChatGPT does), and a self-registered one is refused any it cannot have.
+        // `openid` and `profile` stay valid for the shared clients, whose guides ask for them.
+        advertisedMetadata: { scopes_supported: registrationScopes },
         grantTypes: ['authorization_code', 'refresh_token'],
         // Apps register themselves as public PKCE clients (client-registration.ts), each with these two scopes, whatever it asks for.
         allowDynamicClientRegistration: true,

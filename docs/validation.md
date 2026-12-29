@@ -33,7 +33,7 @@ Checked locally with synthetic accounts. No production or AimHarder request was 
 
 ## AI apps register themselves (part of #151, 2026-12-28)
 
-[Part of #151](https://github.com/rudeayelo/aimharder-mcp/issues/151), implementing [AI apps register themselves](adr/2026-12-28-ai-apps-register-themselves.md). Everything here was checked locally, with a synthetic AimHarder, a synthetic participant and the real Worker, Better Auth, D1, workerd and MCP SDK. No production or AimHarder request was made for it. It was deployed later that day ([record](hosted-test-environment.md#result-of-the-self-registered-apps-rollout-2026-12-28)); the real apps are still untested.
+[Part of #151](https://github.com/rudeayelo/aimharder-mcp/issues/151), implementing [AI apps register themselves](adr/2026-12-28-ai-apps-register-themselves.md). Everything here was checked locally, with a synthetic AimHarder, a synthetic participant and the real Worker, Better Auth, D1, workerd and MCP SDK. No production or AimHarder request was made for it. It was deployed later that day ([record](hosted-test-environment.md#result-of-the-self-registered-apps-rollout-2026-12-28)); the real apps are in [their own record](hosted-test-environment.md#real-ai-apps-without-a-client-id-2026-12-29).
 
 ### Local evidence
 

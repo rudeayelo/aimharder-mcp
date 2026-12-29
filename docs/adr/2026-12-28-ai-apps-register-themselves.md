@@ -15,7 +15,7 @@ In both, the name is only what the app says. What can be trusted is the callback
 ## Decision
 
 - **Open DCR, without CIMD for now.** The documentation of the six target apps offers DCR or automatic registration, so one mechanism is enough. CIMD would make our server fetch addresses chosen by strangers, which on Workers needs a protected transport of our own. It is recorded as a later addition, for when an app needs it or DCR is withdrawn.
-- **Self-registered apps are public clients.** PKCE is required, no client secret is ever issued, and each is registered with the scopes `mcp:access` and `offline_access`, whatever it asks for: it may be granted both.
+- **Self-registered apps are public clients.** PKCE is required, no client secret is ever issued, and each is registered with the scopes `mcp:access` and `offline_access`, whatever it asks for: it may be granted both. The discovery documents advertise exactly these two, because an app may ask for every scope it reads there. `openid` and `profile` stay valid for the shared clients. (Added on 2026-12-29: until then all four were advertised, and ChatGPT could not connect.)
 - **The callback decides what the consent page says.** There are three cases:
 
   | Callback | Title names | Notice |
@@ -29,7 +29,7 @@ In both, the name is only what the app says. What can be trusted is the callback
 - **Limits.** 30 registrations an hour for each IP address, counted in D1 like the sign-in attempts, because the library counts in the memory of one Worker instance. A request body is at most 16 KB. The scheduled maintenance deletes a self-registered client that nobody has authorized, 7 days or more after its registration. A client somebody authorized stays while any grant for it exists, revoked or not: an app keeps its client ID after a revocation and comes back with it, so deleting the client would leave the app at «This app can’t connect» while the revoke page says it can connect again. Deleting a portal account removes its grants, so its clients then fall under the same rule. (Corrected on 2026-12-28, before deployment: the first version also deleted a client whose last authorization was revoked.)
 - **The two shared clients stay.** `aimdeeper-chatgpt` and `aimdeeper-hermes` keep their IDs and callbacks, and maintenance never deletes them. The guides stop asking for them only after each app is tested without one.
 - **The previous MCP protocol version is served too.** The endpoint accepts 2025-11-25 in the SDK's stateless mode next to 2026-07-28. Authorization is the same for both.
-- **Only tested apps are named in public.** The landing page lists the apps tested end to end against the hosted service.
+- **The landing page names the six target apps.** The first version of this decision named only the apps tested end to end against the hosted service. On 2026-12-29 the maintainer decided that Muse and OpenClaw stay on the page and are tested later.
 
 ## Alternatives rejected
 
@@ -55,7 +55,7 @@ A throwaway prototype on 2026-12-28 ran the real Worker locally with DCR open an
 - A synthetic 2025-11-25 client is refused with 400 by the endpoint as configured today. With the stateless mode it initializes, lists 18 tools and reads the account context. A [third-party report](https://mcptower.com/blog/how-muse-calls-mcp-servers) observed Muse using that version.
 - Registration accepted a 3,000-character name and a burst of 12 requests, and issued a secret to a client that did not state its authentication method. It refused `javascript:` and non-loopback HTTP callbacks.
 - **Known risk:** the library refuses `raycast://mcp-oauth-callback`, one of the callbacks in Raycast's published metadata. What Raycast sends when it registers was not observed.
-- **Not tested:** ChatGPT without a client ID, Claude on the web, Muse and Raycast.
+- **Not tested in the prototype:** ChatGPT without a client ID, Claude on the web, Muse and Raycast. The results against the hosted service are in the [environment record](../hosted-test-environment.md#real-ai-apps-without-a-client-id-2026-12-29).
 
 ## Implementation (2026-12-28)
 
