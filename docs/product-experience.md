@@ -233,7 +233,7 @@ Each area maps to its Figma page and the ticket that implements it. Frame links 
 | Settings index, desktop tabs, celebration (D15) | Portal · Round 6 and 7 (D); Portal · Round 3 · Settings | [#112](https://github.com/rudeayelo/aimharder-mcp/issues/112) |
 | Landing and Privacy | Not designed yet | [#139](https://github.com/rudeayelo/aimharder-mcp/issues/139), then [#106](https://github.com/rudeayelo/aimharder-mcp/issues/106) |
 
-Work without screens of its own: the Madrid policy ([#108](https://github.com/rudeayelo/aimharder-mcp/issues/108)), service-authored MCP wording ([#115](https://github.com/rudeayelo/aimharder-mcp/issues/115)), support activation ([#116](https://github.com/rudeayelo/aimharder-mcp/issues/116)) and integrated acceptance ([#117](https://github.com/rudeayelo/aimharder-mcp/issues/117)). Other clients ([#111](https://github.com/rudeayelo/aimharder-mcp/issues/111)) is not offered in the pilot and waits for [#151](https://github.com/rudeayelo/aimharder-mcp/issues/151).
+Work without screens of its own: the Madrid policy ([#108](https://github.com/rudeayelo/aimharder-mcp/issues/108)), service-authored MCP wording ([#115](https://github.com/rudeayelo/aimharder-mcp/issues/115)), support activation ([#116](https://github.com/rudeayelo/aimharder-mcp/issues/116)) and integrated acceptance ([#117](https://github.com/rudeayelo/aimharder-mcp/issues/117)). Other clients ([#111](https://github.com/rudeayelo/aimharder-mcp/issues/111)) connect with the generic guide, because apps register themselves ([#151](https://github.com/rudeayelo/aimharder-mcp/issues/151)).
 
 ## Implementation baseline
 

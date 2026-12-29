@@ -7,7 +7,7 @@ Ask an AI app about your AimHarder classes, workouts, bookings, activity and per
 There are two ways. Both use your own AimHarder account and offer the same [tools](#tools).
 
 - **The local npm package, `aimharder-mcp`.** Your AI app starts it on your computer. Choose it if you are comfortable installing Node.js and editing your app's configuration, or if you do not want a service to store your password. [Set it up](#use-the-local-package).
-- **AimDeeper, the hosted service.** It runs at `https://aimdeeper.com` and your AI app connects to it over the internet, with nothing to install. It is an invitation-only pilot, with no open registration. Choose it if you have an invitation. [Set it up](#use-aimdeeper).
+- **AimDeeper, the hosted service.** It runs at `https://aimdeeper.com` and your AI app connects to it over the internet, with nothing to install. It is an invitation-only pilot, not a launched service, and has no open registration. Choose it if you have an invitation. [Set it up](#use-aimdeeper).
 
 | | Local package | AimDeeper |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ There are two ways. Both use your own AimHarder account and offer the same [tool
 | Gym time zone | Assumes `Europe/Madrid` for queries; bookings and activity changes need the zone [you configure](docs/configuration.md#discover-your-gym-and-check-its-time-zone) | `Europe/Madrid`, for queries and actions |
 | [Confirmation preferences](docs/write-confirmations.md) | Environment variables | **Settings › Account** |
 | Publishing and deleting activity | Available | The administrator allows each one by role; both start disabled for ordinary participants |
-| Ending access | Remove the server from your app | Revoke an app in **Settings › AI apps**, or delete your account in **Settings › Account**; the administrator can suspend access |
+| Ending access | Remove the server from your app | Revoke an app in **Settings › AI apps**, or delete your AimDeeper account in **Settings › Account**; the administrator can suspend access |
 | Updates | You choose the version | The operator updates the service |
 
 The two are released separately: a new npm version does not change AimDeeper, and an AimDeeper update does not change the package you have installed.
@@ -72,9 +72,9 @@ The number after `aimharder-mcp@` in your app's configuration is the version you
 3. Follow **Connect an app**: add `https://aimdeeper.com/mcp` to your AI app as an MCP server or custom connector, choose OAuth if it asks, then sign in and allow the app. ChatGPT and Hermes have a step-by-step guide there. Never put your AimHarder password in the AI app or in a conversation.
 4. Ask an AimHarder question.
 
-The [participant guide](https://github.com/rudeayelo/aimharder-mcp/blob/main/docs/hosted-pilot-acceptance.md#participant-setup) has more detail, and [access and lifecycle controls](https://github.com/rudeayelo/aimharder-mcp/blob/main/docs/hosted-pilot-acceptance.md#access-and-lifecycle-controls) explains Settings, revoking an app and deleting the account.
+The [participant guide](https://github.com/rudeayelo/aimharder-mcp/blob/main/docs/hosted-pilot-acceptance.md#participant-setup) has more detail, and [access and lifecycle controls](https://github.com/rudeayelo/aimharder-mcp/blob/main/docs/hosted-pilot-acceptance.md#access-and-lifecycle-controls) explains Settings, revoking an app and deleting your AimDeeper account.
 
-ChatGPT on the web, a Codex Apps connector and Hermes have been used with AimDeeper. Claude Code, OpenClaw and Codex CLI, connected directly, have only reached a local copy of the service with test data. Claude on the web, Muse, Raycast and mobile apps have not been verified. Connecting ChatGPT on the web to AimDeeper is not the same as adding the local package to ChatGPT desktop.
+ChatGPT on the web and Hermes have been used with AimDeeper. Claude Code, OpenClaw and Codex CLI, connected directly, have only reached a local copy of the service with test data. Claude on the web, Muse, Raycast and mobile apps have not been verified. Connecting ChatGPT on the web to AimDeeper is not the same as adding the local package to ChatGPT desktop.
 
 **Updates.** There is no version to choose or install. If your app still shows old tools after an update, refresh or reconnect the server in the app.
 

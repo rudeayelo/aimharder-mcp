@@ -14,6 +14,18 @@ Agents read the tool definitions in every session. A definition error can make a
 - Descriptions live in the shared input schemas, so the hosted service has the same ones.
 - A description never says more than the server does. `confirmed` states the condition for sending it, not that the server always requires it, because booking creation and publication confirmations [can be turned off](2026-10-30-account-write-confirmation-preference.md). The server accepts `acknowledgePossibleDuplicate` and does nothing with it, and its description says so.
 
+## Evidence
+
+Checked locally on 2026-12-29 with `mcpspan-lint` 0.17.0:
+
+| | Before | After |
+| --- | --- | --- |
+| Errors | 0 | 0 |
+| Warnings, all `argument-description-missing` | 66 | 50 |
+| Tokens of definitions in a session, as the linter estimates them | 4,849 | 5,165 |
+
+The `tools/list` answers before and after differ only in 16 added descriptions. A tool renamed with spaces makes the same command exit 1 with `name-invalid`.
+
 ## Consequences
 
 - The linter lists the tools and calls none, so the step needs no real credentials. In a network namespace without interfaces it gives the same result, and a hook on Node's sockets, DNS, UDP and `fetch` recorded no use in the linter or the server.

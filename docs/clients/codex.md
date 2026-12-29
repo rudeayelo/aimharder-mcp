@@ -1,6 +1,6 @@
 # Connect Codex CLI
 
-This guide is for the local npm package. [AimDeeper](../../README.md#use-aimdeeper), the invitation-only hosted service, is a separate remote connection; a Codex Apps connector has used it, but Codex CLI, connected directly, has only reached a local copy with test data.
+This guide is for the local npm package. [AimDeeper](../../README.md#use-aimdeeper), the invitation-only hosted service, is a separate remote connection; Codex CLI, connected directly, has only reached a local copy of it with test data.
 
 Codex configures local stdio servers in `~/.codex/config.toml`. Its [MCP guide](https://developers.openai.com/codex/mcp) describes the configuration shared by the CLI and IDE extension. The published package authenticated a read-only account query in Codex CLI; see [validation](https://github.com/rudeayelo/aimharder-mcp/blob/main/docs/validation.md). A connection in the Codex desktop app has not been separately checked.
 
