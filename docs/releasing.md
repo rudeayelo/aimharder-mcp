@@ -4,7 +4,7 @@ The public versions `aimharder-mcp@0.1.0`, `0.1.1`, `0.1.2`, and `0.2.0` passed 
 
 An npm release does not deploy the hosted service, and a [hosted release](hosted-operations.md) does not publish the package or change an installed version.
 
-**Activation status:** Changesets and GitHub Actions publish every release through the configured GitHub App and npm OIDC trusted publisher. `npm view aimharder-mcp version` shows the latest one. npm publishing access requires two-factor authentication and disallows bypass-2FA tokens; the trusted publisher remains active.
+**Activation status:** The normal release path is Changesets and GitHub Actions, through the configured GitHub App and npm OIDC trusted publisher. `npm view aimharder-mcp version` shows the latest one. npm publishing access requires two-factor authentication and disallows bypass-2FA tokens; the trusted publisher remains active.
 
 ## One-time setup and current configuration
 
