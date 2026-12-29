@@ -45,7 +45,7 @@ Retired host note (2026-11-25): `ahmcp.link` in entries dated before this note i
 
 ## Operating the hosted service (#211, 2026-12-29)
 
-[#211](https://github.com/rudeayelo/aimharder-mcp/issues/211), implementing [operating the hosted service](adr/2026-12-29-hosted-operations.md). Checked locally with synthetic data, and on Cloudflare by the operator. No request was made to AimHarder, and nothing was deployed to the live service.
+[#211](https://github.com/rudeayelo/aimharder-mcp/issues/211), implementing [operating the hosted service](adr/2026-12-29-hosted-operations.md). Checked locally with synthetic data, and on Cloudflare by the operator. No request was made to AimHarder, and nothing was deployed to the live service by that delivery; the [release record](hosted-test-environment.md#first-release-with-the-release-command-2026-12-29) came later the same day.
 
 ### Local evidence
 
@@ -73,7 +73,8 @@ By the operator, on 2026-12-29:
 
 ### Not verified here
 
-- `release:hosted deploy` and `rollback` against Cloudflare.
+- `release:hosted rollback` against Cloudflare. `deploy` was first used in the [release of 2026-12-29](hosted-test-environment.md#first-release-with-the-release-command-2026-12-29).
+- A restore of the production database.
 
 ## Sign in with the AimHarder account (#203, 2026-12-28)
 
