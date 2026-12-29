@@ -153,7 +153,7 @@ Rules:
 
 - **Apps.** The hero, the drawing and the FAQ name the same apps in the same order, from one list. An app is on it only when a real connection from it to the hosted service is on record: ChatGPT and Hermes today. The drawing holds from two to six. Marks show that an app works with the service, not a partnership.
 - **Access.** Only the FAQ says that the pilot is by invitation.
-- **AimHarder** is written as text in the drawing. Its logo is not used without permission.
+- **AimHarder** is shown by its logo in the drawing, one file per theme.
 - **Conversations are examples:** fictional people, numbers and classes. Nothing real is fetched. They carry no «Example» label.
 - **Credentials.** The copy says that the password is stored encrypted and that the service can decrypt it to sign in; it never claims zero storage or end-to-end encryption.
 - **Confirmation** is explained in Settings. The landing promises neither that everything is confirmed nor that nothing is.
@@ -263,7 +263,6 @@ Use the terms in [CONTEXT.md](../CONTEXT.md), especially portal account, AimHard
 
 ## Open questions
 
-- Whether AimHarder's logo can take the place of its name in the landing's drawing ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)).
 - Privacy policy content beyond the design draft.
 - Before a commercial version, regenerating the Kettle body with an Apache-2.0 autoencoder; the free pilot can publish it as it is (see the [asset notes](../design/assets/kettle/README.md#licenses)).
 - Support inbox activation, coordinated with the maintainer ([#116](https://github.com/rudeayelo/aimharder-mcp/issues/116)).

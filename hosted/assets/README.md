@@ -9,6 +9,7 @@ Files here are published by Workers Static Assets under `/assets/`. The build (`
 | `fonts/krona-one-latin-400-normal.woff2` | Krona One, the wordmark face, Latin subset | `@fontsource/krona-one` 5.3.1, [SIL OFL 1.1](fonts/OFL-Krona-One.txt) |
 | `email/logo-light-2x.png`, `email/logo-light-3x.png` | Email header logo: the lockup on its light plate (168 × 48 at 1x), the default image | Figma «Logo plate» 305:2206 exported at 2x and 3x; the plate's radius/md (10 px) corners cut transparent, as the Round 9 header draws them |
 | `email/logo-dark-2x.png`, `email/logo-dark-3x.png` | Email header logo in our Dark, transparent, same box | Figma «R9 · Email header · 390 · Dark · Dark logo» 311:800 exported at 2x and 3x, cropped to the plate box, and the `surface/raised` Dark background removed against the two logo colors |
+| `aimharder/logo-light.svg`, `aimharder/logo-dark.svg` | AimHarder's logo for each theme, in the landing's drawing | AimHarder's own files; the trademark is theirs. Used without a recorded permission, by the maintainer's decision ([#106](https://github.com/rudeayelo/aimharder-mcp/issues/106)) |
 
 Page scripts are listed by the pages that load them (`scripts` in `src/ui/shell.ts`) and need `script-src 'self'` in that page's CSP:
 

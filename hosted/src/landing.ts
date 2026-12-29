@@ -80,7 +80,7 @@ function network(locale: Locale, t: Text): string {
   const names = apps.map((app, i) => `<span class="net-app net-app--${halfRowsFromMiddle(i, apps.length)}">${mark(app.mark)}<span class="net-name">${escape(app.name)}</span></span>`).join('');
   return `<section class="net" id="how-it-works" aria-labelledby="net-title"><div class="net-flow">
 <div class="net-intro"><h2 id="net-title">${escape(t.startTitle)}</h2><p>${escape(t.startText(brand.name))}</p></div>
-<span class="net-from" aria-hidden="true">AimHarder</span>
+<span class="net-from" aria-hidden="true">${(['light', 'dark'] as const).map(theme => `<img${attributes({ class: `net-from-${theme}`, src: asset(`aimharder/logo-${theme}.svg`), alt: '', loading: 'lazy' })}>`).join('')}</span>
 <span class="net-leg" aria-hidden="true"><i class="net-wire"></i><i class="net-run"><i class="net-pulse"></i><i class="net-pulse"></i></i></span>
 <span class="net-kettle" aria-hidden="true">${picture({ from: '70em', wide: { file: 'kettle/kettle-network-wide.webp', width: 3136, height: 2016 }, narrow: { file: 'kettle/kettle-network-narrow.webp', width: 3136, height: 2080 }, lazy: true })}</span>
 <span class="net-fans" aria-hidden="true">${networkFans(apps.length)}</span>

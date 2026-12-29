@@ -234,7 +234,17 @@ h1 em { font-style: normal; color: var(--color-text-brand); }
 .net, .help { scroll-margin-top: calc(var(--space-6) - var(--section)); }
 .net-intro { margin-bottom: var(--space-10); text-align: center; }
 .net-intro p { max-width: 27rem; margin: var(--space-3) auto 0; font: var(--text-body-l); color: var(--color-text-secondary); text-wrap: balance; }
-.net-from { font: var(--text-heading-m); letter-spacing: var(--text-heading-m-tracking); white-space: nowrap; }
+/* AimHarder's logo: each file has its own margins, so the box shows only the drawing. The one of the other theme is not loaded. */
+.net-from { position: relative; overflow: hidden; width: var(--logo); height: calc(var(--logo) * .24); }
+.net-from img { position: absolute; max-width: none; }
+.net-from-light { left: calc(var(--logo) * -12 / 415.75); top: calc(var(--logo) * (.12 - 150.4 / 415.75)); width: calc(var(--logo) * 450 / 415.75); }
+.net-from-dark { display: none; left: calc(var(--logo) * -32.25 / 294.25); top: calc(var(--logo) * (.12 - 77.25 / 294.25)); width: calc(var(--logo) * 404 / 294.25); }
+:root[data-theme=dark] .net-from-light { display: none; }
+:root[data-theme=dark] .net-from-dark { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) .net-from-light { display: none; }
+  :root:not([data-theme=light]) .net-from-dark { display: block; }
+}
 .net-app { display: flex; align-items: center; gap: var(--space-3); white-space: nowrap; }
 .net-app .mark { width: 40px; height: 40px; color: inherit; }
 .net-name { font: var(--text-label-l); }
@@ -258,7 +268,7 @@ h1 em { font-style: normal; color: var(--color-text-brand); }
 .net-kettle img { display: block; width: 700%; max-width: none; height: auto; }
 
 /* Narrow: one axis in the middle of the page, and the apps on both sides of it. */
-.net-flow { --k: 144px; --side: 90px; --first: 68px; --pitch: 92px; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; width: calc(100% - 2 * var(--gutter)); margin: 0 auto; }
+.net-flow { --k: 144px; --logo: 184px; --side: 90px; --first: 68px; --pitch: 92px; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; width: calc(100% - 2 * var(--gutter)); margin: 0 auto; }
 .net-flow > *, .net-fan { grid-column: 1; }
 .net-leg {
   grid-row: 3; width: 3px; height: 84px; margin: var(--space-1) 0 -10px;
@@ -281,12 +291,12 @@ h1 em { font-style: normal; color: var(--color-text-brand); }
 
 /* Wide: the words at the top left, AimHarder and the Kettle at the bottom left, the apps on the right. */
 @media (min-width: 70em) {
-  .net-flow { --k: 184px; --axis: 324px; --fan: 480px; --fade: 40px; max-width: 1152px; grid-template-columns: auto minmax(4rem, 1fr) var(--k) calc(var(--fan) - var(--k) * .25) auto; align-items: start; justify-items: stretch; }
+  .net-flow { --k: 184px; --logo: 200px; --axis: 324px; --fan: 480px; --fade: 40px; max-width: 1152px; grid-template-columns: auto minmax(4rem, 1fr) var(--k) calc(var(--fan) - var(--k) * .25) auto; align-items: start; justify-items: stretch; }
   .net-flow > *, .net-fan--wide { grid-row: 1; }
   .net-intro { grid-column: 1 / 5; margin: 0; padding-top: 12px; text-align: left; }
   .net-intro h2 { text-align: left; }
   .net-intro p { margin-inline: 0; }
-  .net-from { grid-column: 1; margin-top: calc(var(--axis) - .5lh); }
+  .net-from { grid-column: 1; margin-top: calc(var(--axis) - var(--logo) * .12); }
   .net-leg {
     grid-column: 2; width: auto; height: 3px; margin: calc(var(--axis) - 1px) -10px 0 var(--space-3); --end: 13px;
     mask-image: linear-gradient(90deg, transparent, var(--ease-0) calc(var(--fade) * .25), var(--ease-1) calc(var(--fade) * .5), var(--ease-2) calc(var(--fade) * .75), black var(--fade) calc(100% - var(--end) - var(--fade)), var(--ease-2) calc(100% - var(--end) - var(--fade) * .75), var(--ease-1) calc(100% - var(--end) - var(--fade) * .5), var(--ease-0) calc(100% - var(--end) - var(--fade) * .25), transparent calc(100% - var(--end)));
