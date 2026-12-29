@@ -44,17 +44,29 @@ export function appOfCallback(uri: string): AiApp | null {
  * never the name (docs/adr/2026-12-28-ai-apps-register-themselves.md).
  * `app`: an operator-registered client as it always was, or a self-registered
  * one returning to a known web app's exact callback, named by us. `device`: a
- * loopback address or a private scheme, named by the app. `unknown`: any other
+ * loopback address or a private scheme, named by the app, or by us when `known`. `unknown`: any other
  * HTTPS address, named by its host as the browser sends it (punycode, with its
  * port). Null: the portal never shows or follows this callback.
  */
 export type Presentation =
   | { kind: 'app'; name: string; mark: MarkName | null }
-  | { kind: 'device'; name: string | null }
+  | { kind: 'device'; name: string | null; known: DeviceApp | null }
   | { kind: 'unknown'; host: string; name: string | null };
 
 /** Muse has no mark here: the right to show it is not settled. */
 const knownMarks: Record<KnownWebApp, MarkName | null> = { chatgpt: 'chatgpt', claude: 'claude', muse: null };
+
+/**
+ * Apps on the person's own device that we name ourselves, by the exact name
+ * each registers (observed on 2026-12-29). Another program on that device could
+ * use the same name, so their consent page keeps the device notice. A name is
+ * never enough for a callback that leaves the device.
+ */
+type DeviceApp = { name: string; mark: MarkName };
+const knownDeviceApps = new Map<string, DeviceApp>([
+  ['Hermes Agent', { name: 'Hermes', mark: 'hermes' }],
+  ['Raycast MCP Client', { name: 'Raycast', mark: 'raycast' }],
+]);
 
 /** Double quotation marks of any kind (straight, curly, low, angle and full-width): one in a name would close the quotes it is shown in. */
 const doubleQuotes = /["“”„‟«»＂〝〞〟]/gu;
@@ -73,7 +85,7 @@ export function presentation(client: { clientId: string; name: string | null }, 
   try { url = new URL(callback); } catch { return null; }
   if (url.protocol === 'https:') return { kind: 'unknown', host: url.host, name };
   if (url.protocol === 'http:' && !loopbackHosts.has(url.hostname)) return null;
-  return { kind: 'device', name };
+  return { kind: 'device', name, known: knownDeviceApps.get(name ?? '') ?? null };
 }
 
 /** A host that wraps only after its dots on a narrow screen, never hidden or cut short (a zero-width space after each). */
@@ -82,12 +94,15 @@ export const breakableHost = (host: string) => host.replaceAll('.', '.\u200b');
 /** The app's name as a list, a question or the celebration shows it. */
 export function presentedName(locale: Locale, shown: Presentation): string {
   const t = aiApps(locale);
-  return shown.kind === 'app' ? shown.name : shown.kind === 'device' ? shown.name ? t.quoted(shown.name) : t.unnamedApp : breakableHost(shown.host);
+  if (shown.kind === 'app') return shown.name;
+  if (shown.kind === 'unknown') return breakableHost(shown.host);
+  return shown.known?.name ?? (shown.name ? t.quoted(shown.name) : t.unnamedApp);
 }
 
 /** The mark beside the name: the app's own, a device or a globe. */
 export function presentedMark(shown: Presentation, options: { large?: boolean } = {}): string {
   if (shown.kind === 'app') return shown.mark ? mark(shown.mark, options) : '';
+  if (shown.kind === 'device' && shown.known) return mark(shown.known.mark, options);
   return iconMark(shown.kind === 'device' ? 'monitor' : 'globe', options);
 }
 

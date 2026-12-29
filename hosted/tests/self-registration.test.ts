@@ -5,6 +5,7 @@
 // clients that stay.
 import { afterAll, afterEach, beforeAll, expect, test } from 'vitest';
 import { auth as authorizeSdk, Client, StreamableHTTPClientTransport, type OAuthClientProvider, type OAuthDiscoveryState, type StoredOAuthClientInformation, type StoredOAuthTokens } from '@modelcontextprotocol/client';
+import { marks } from '../src/ui/icons.js';
 import { SyntheticAimHarder, applyMigrations, migrationFiles, origin, startPortal, type Portal } from './aimharder-portal-fixture.js';
 import { leadsToCallback } from '../src/client-registration.js';
 import { App, allowApp, chatgpt, hermes, pressInConsent, registerApps, startAuthorization as startSharedAuthorization, workerFetch } from './ai-apps-fixture.js';
@@ -126,6 +127,30 @@ test('an app that asks for every scope the discovery documents advertise, as Cha
     const next = new URL((await answer.json() as { url: string }).url, origin);
     expect([path, next.origin, next.pathname, next.searchParams.get('error_description')]).toEqual([path, origin, '/consent', null]);
   }
+});
+
+test('Hermes and Raycast on this device get our name and their mark, and keep the notice; the same names anywhere else do not', async () => {
+  for (const [registered, name, mark] of [['Hermes Agent', 'Hermes', marks.hermes], ['Raycast MCP Client', 'Raycast', marks.raycast]] as const) {
+    const app = new SelfRegisteringApp(registered, ['http://127.0.0.1:7600/callback']);
+    const page = await consentFor(app, ana);
+    expect(page.title).toBe(`Allow ${name}?`);
+    expect(page.text).toContain(mark.body);
+    expect(page.text).toContain('The app sets its own name and we can’t check it.');
+    await allow(app, ana);
+    const list = decode(await (await get('/connections', ana)).text());
+    expect(list).toContain(`<span class="row-title">${name}</span>`);
+    expect(list).toContain(mark.body);
+    expect(await listed(ana)).toContainEqual({ clientId: app.id, name });
+    expect((await submit(`/portal/connections/${app.id}/revoke`, ana)).status).toBe(303);
+    // The name alone is worth nothing: on another domain the page names the domain, without the mark.
+    const elsewhere = await consentFor(new SelfRegisteringApp(registered, ['https://asistente.example/oauth/callback']), ana);
+    expect(elsewhere.title).toContain('asistente.');
+    expect(elsewhere.text).toContain('We don’t know this app');
+    expect(elsewhere.text).not.toContain(mark.body);
+  }
+  // Only the exact names: anything else stays in quotes, also a name every object has.
+  for (const name of ['Raycast', 'Hermes Agent 2', 'constructor'])
+    expect((await consentFor(new SelfRegisteringApp(name, ['http://127.0.0.1:7601/callback']), ana)).title).toBe(`Allow “${name}”?`);
 });
 
 test('an app with only the address registers itself, connects, lists and calls the tools in both protocol versions, and is revoked in Settings', async () => {

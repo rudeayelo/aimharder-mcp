@@ -305,7 +305,7 @@ No migration, setting or binding changed, and the command's smoke checks passed.
 - An authorization request with ChatGPT's registered client and those scopes reaches the sign-in page.
 - `/privacy` answers 200, and `/portal/sign-in` opened directly leads to `/sign-in`.
 
-Not checked in this record: the real ChatGPT, which the maintainer tests with his account.
+**ChatGPT, after this release.** At 23:33 it registered itself again with its stable callback, reached the consent page and was authorized. A tool call succeeded at 23:34, and the maintainer reports that everything works. The logs show no revocation from Settings in that test, so revoking ChatGPT and connecting it again is not proven here for the hosted service.
 
 ## Complex prescription code-only rollout (2026-10-21)
 
