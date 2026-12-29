@@ -99,7 +99,7 @@ While it runs, usually less than 15 minutes, the service answers «Something wen
 pnpm restore 2026-01-31T09:30:00Z
 ```
 
-Write the time with its time zone. Use a checkout of the commit that is live, so that the migrations match. The command checks that the time can be restored and asks you to type `restore` before it closes the service. Then, saying each step:
+Write the time with its time zone. Use a checkout of the commit that is live, so that the migrations match. The command checks that the time can be restored and that no cleanup is overdue, and asks you to type `restore` before it closes the service. Then, saying each step:
 
 1. It closes the gate, discards the abandoned leases and waits for the requests in progress to finish.
 2. It seals who has access now, and saves the identity links in `restore-identity-links.json`, next to the private config and readable only by its owner.
@@ -109,7 +109,7 @@ Write the time with its time zone. Use a checkout of the commit that is live, so
 6. It applies the seal, puts the identity links back and opens the service.
 7. It deletes the file with the identity links.
 
-**If it stops, run it again with the same time.** It continues where it was. The service stays closed meanwhile. It never asks Cloudflare for the same restore twice: if the answer did not arrive, it says what the database shows and what to look at in the dashboard.
+**If it stops, run it again with the same time.** It continues where it was. The service stays closed meanwhile, and opens only by finishing the restore. Until the restore point is recorded, each run asks you to confirm the time, and you can give another one. It never asks Cloudflare for the same restore twice: if the answer did not arrive, it says what the database shows and what to look at in the dashboard.
 
 A lease is abandoned when it was taken more than one hour before and the gate is closed. So a request that crashed just before the restore can keep it waiting for up to an hour.
 
@@ -122,13 +122,13 @@ A lease is abandoned when it was taken more than one hour before and the gate is
 
 ### The identity links were lost
 
-Without that file, somebody whose saved connection the restore removed has no way in, and `owner:prepare` does not help as it is: the database allows one administrator invitation ever, and the used one is still there.
+If Cloudflare was not asked to restore yet, run the command again: it saves them again.
 
-If nothing was restored yet, run the command again: it saves them again. If the data was already restored, the last resort needs the maintainer's decision. After the cleanup and before opening, turn the used invitation into an ordinary one (`UPDATE portal_invitation SET role='user' WHERE role='admin'`), give the SQL that `owner:prepare` writes another ID and apply it, for an address nobody uses here. That makes a **new** administrator account, without the settings of the old one, which stays active until the new one suspends it. The other people affected need new invitations.
+If the data was already restored, the command stops before it cleans the restored data, and the service stays closed. Do not open it by hand. Without that file, somebody whose saved connection the restore removed has no way in, and `owner:prepare` does not help: the database allows one administrator invitation ever, and the used one is still there. Tell the maintainer. Time Travel still keeps the database as it was just before the restore, with those links.
 
 ### A cleanup is overdue
 
-The maintenance has 23 days to remove the data of a deleted account from the live database. If it misses that deadline, the incident is recorded for good and the service refuses to open after a restore, because the promise about backups may be broken. There is no command to clear it. Tell the maintainer, with the last successful maintenance and what failed.
+The maintenance has 23 days to remove the data of a deleted account from the live database. If it misses that deadline, the incident is recorded for good and the service refuses to open after a restore, because the promise about backups may be broken. The restore command checks this before it closes the service. There is no command to clear it. Tell the maintainer, with the last successful maintenance and what failed.
 
 ## Alerts
 

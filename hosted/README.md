@@ -36,7 +36,7 @@ The [participant administration guide](../docs/hosted-participants.md) covers th
 
 The [operations guide](../docs/hosted-operations.md) covers `pnpm release:hosted` (check, deploy and rollback) and `pnpm restore`, both run only by the operator. The [account deletion guide](../docs/hosted-account-deletion.md) covers what deleting an account removes, the independent `RECOVERY_DB` authority and what a restore guarantees for deleted accounts.
 
-Retention enforcement also requires the actual five-minute tombstone-only scheduled handler/trigger and independent cleanup health. It purges known deleted active data even under a closed gate or held original read, queues memory erasure afterward, never reopens and records a cleanup deadline 23 days after original deletion plus sticky overdue incident. Verify Free trigger capacity/CPU and provider invocations separately; missing/failed maintenance is not proven expiry.
+Retention enforcement also requires the actual five-minute tombstone-only scheduled handler/trigger and independent cleanup health. It purges known deleted active data even under a closed gate or held original read, queues memory erasure afterward, never reopens and records a cleanup deadline 23 days after original deletion plus sticky overdue incident. Verify trigger capacity/CPU and provider invocations separately; missing/failed maintenance is not proven expiry.
 
 ## Portal pages
 

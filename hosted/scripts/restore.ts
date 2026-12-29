@@ -24,11 +24,13 @@ export interface Restoring {
 }
 interface SavedLinks { checkpoint: string; links: IdentityLink[] }
 
+const overdue = 'The data of a deleted account passed its cleanup deadline, so the service could not reopen after a restore. See «A cleanup is overdue» in docs/hosted-operations.md.';
 const moment = (time: number) => new Date(time).toISOString();
 
 export async function restoreService({ env, targetAt, linksFile, timeTravel, migrate, confirm, say, pause }: Restoring): Promise<void> {
   const recovery = env.RECOVERY_DB!, application = env.AUTH_DB;
-  const savedLinks = async () => JSON.parse(await readFile(linksFile, 'utf8').catch(() => 'null')) as SavedLinks | null;
+  const savedLinks = async () => JSON.parse(await readFile(linksFile, 'utf8').catch(error => { if (error.code === 'ENOENT') return 'null'; throw error; })) as SavedLinks | null;
+  const authorized = (checkpoint: string) => recovery.prepare('SELECT bookmark,targetAt FROM recovery_restore WHERE checkpoint=?').bind(checkpoint).first<{ bookmark: string; targetAt: number }>();
   /**
    * The native restore leaves no trace of its own, so the application database carries a mark before it:
    * the restored copy, from an earlier moment, cannot have it. It uses the row that the reconciliation
@@ -48,24 +50,32 @@ export async function restoreService({ env, targetAt, linksFile, timeTravel, mig
     for (let look = 0; look < 90; look++) {
       await pause();
       const now = await last();
-      if (now?.status === 'overdue') throw new Stop('The data of a deleted account passed its cleanup deadline, so the service cannot reopen. See «A cleanup is overdue» in docs/hosted-operations.md.');
+      if (now?.status === 'overdue') throw new Stop(`${overdue} The service stays closed.`);
       if (now && now.lastAttemptAt !== before && now.status === 'ok') return;
     }
     throw new Stop('No maintenance run finished well in 15 minutes. The service stays closed. Check that the scheduled runs of the Worker work, then run this command again.');
   };
 
   let head = await recoveryHead(env);
-  if (head.gate === 'open') {
-    if (await savedLinks()) {
-      await rm(linksFile);
-      return say('The earlier restore had finished and the service is open. Its saved identity links are now deleted. For another restore, run this command again.');
-    }
-    if (!await cleanRestorePoint(env, targetAt)) throw new Stop('The service cannot go back to that time. It has to be in the last seven days, not while the service was closed for a restore, nor while a deleted account was still being removed. Nothing was changed.');
+  const open = head.gate === 'open';
+  if (open && await savedLinks()) {
+    await rm(linksFile);
+    return say('The earlier restore had finished and the service is open. Its saved identity links are now deleted. For another restore, run this command again.');
+  }
+  if (!open) say('The service is already closed. Continuing.');
+  // Until the restore point is recorded, the time can still change, so every run checks it and asks.
+  const requireClean = async (state: string) => {
+    if (!await cleanRestorePoint(env, targetAt)) throw new Stop(`The service cannot go back to that time. It has to be in the last seven days, not while the service was closed for a restore, nor while a deleted account was still being removed. ${state}`);
+  };
+  if (!await authorized(head.checkpoint)) {
+    const state = open ? 'Nothing was changed.' : 'The service stays closed. It opens again only by finishing a restore.';
+    if (await recovery.prepare("SELECT userId FROM recovery_deleted WHERE status='overdue' LIMIT 1").first()) throw new Stop(`${overdue} ${state}`);
+    await requireClean(state);
     await timeTravel.bookmarkAt(targetAt);
     say(`The service will go back to ${moment(targetAt)}. What people changed here since then is lost; AimHarder keeps its classes, bookings and activity.`);
     say('It is closed to everybody until this ends, usually less than 15 minutes. Then everybody signs in again and connects their AI apps again.');
-    if (!await confirm()) throw new Stop('Nothing was changed.');
-  } else say('The service is already closed. Continuing.');
+    if (!await confirm()) throw new Stop(state);
+  }
 
   // A deletion that was already admitted changes the checkpoint until the last lease ends, so it is read again after that.
   await closeRecovery(env, head.checkpoint);
@@ -81,35 +91,41 @@ export async function restoreService({ env, targetAt, linksFile, timeTravel, mig
   head = await recoveryHead(env);
   const { checkpoint, epoch } = head;
 
-  const authorized = () => recovery.prepare('SELECT bookmark,targetAt FROM recovery_restore WHERE checkpoint=?').bind(checkpoint).first<{ bookmark: string; targetAt: number }>();
-  if (!await authorized()) {
-    if (!await recovery.prepare('SELECT checkpoint FROM recovery_snapshot WHERE checkpoint=?').bind(checkpoint).first()) await sealRecovery(env, checkpoint);
+  const saveLinks = async () => {
     const { results: links } = await application.prepare('SELECT userId,identityDigest,emailDigest FROM portal_aimharder_identity').all<IdentityLink>();
     await writeFile(`${linksFile}.new`, JSON.stringify({ checkpoint, links } satisfies SavedLinks), { mode: 0o600 });
     await rename(`${linksFile}.new`, linksFile);
     say('Saved who has access now and the identity links.');
+  };
+  if (!await authorized(checkpoint)) {
+    // The wait can take an hour, and the time may have left the last seven days.
+    await requireClean('The service is closed. Run this command again with a later time.');
+    if (!await recovery.prepare('SELECT checkpoint FROM recovery_snapshot WHERE checkpoint=?').bind(checkpoint).first()) await sealRecovery(env, checkpoint);
+    await saveLinks();
     await mark('authorized', epoch, checkpoint);
     await authorizeRestorePoint(env, checkpoint, await timeTravel.bookmarkAt(targetAt), targetAt);
   }
-  const restore = (await authorized())!;
+  const restore = (await authorized(checkpoint))!;
   if (restore.targetAt !== targetAt) throw new Stop(`The restore that was started goes back to ${moment(restore.targetAt)}. Run this command again with that time.`);
 
+  const before = await marked(checkpoint);
+  // Nothing was asked of Cloudflare yet, so the database still has the links.
+  if (before === 'authorized' && !await savedLinks()) await saveLinks();
   const saved = await savedLinks();
   if (saved?.checkpoint !== checkpoint) throw new Stop('The file with the saved identity links is missing. The service stays closed. See «The identity links were lost» in docs/hosted-operations.md.');
 
-  const notRestored = () => new Stop([
-    'Cloudflare was asked once to restore the database, and the database still has its later data. This command never asks twice. The service stays closed.',
+  const notRestored = (what: string) => new Stop([
+    `${what} The database still has its later data. This command never asks twice. The service stays closed.`,
     'Look at Time Travel of that database in the Cloudflare dashboard. If no restore is running there, do it by hand, and then run this command again:',
     `  pnpm exec wrangler d1 time-travel restore AUTH_DB --config "$HOSTED_CONFIG" --bookmark ${restore.bookmark}`,
   ].join('\n'));
-  const before = await marked(checkpoint);
-  if (before === 'requested') throw notRestored();
+  if (before === 'requested') throw notRestored('An earlier run stopped while it asked Cloudflare to restore the database, so Cloudflare may have been asked or not.');
   if (before === 'authorized') {
     await mark('requested', epoch, checkpoint);
     say('Asking Cloudflare to restore the database.');
-    const uncertain = await timeTravel.restore(restore.bookmark).then(() => false, () => true);
-    if (await marked(checkpoint)) throw notRestored();
-    if (uncertain) throw new Stop('Cloudflare did not confirm the restore, but the database already has its earlier data. Look at Time Travel of that database in the Cloudflare dashboard and, when no restore is running, run this command again to continue.');
+    const failure = await timeTravel.restore(restore.bookmark).then(() => null, error => redact(String(error)));
+    if (await marked(checkpoint)) throw notRestored(failure ? `Cloudflare was asked to restore the database and it failed: ${failure}.` : 'Cloudflare confirmed the restore, but it does not show.');
+    if (failure) throw new Stop('Cloudflare did not confirm the restore, but the database already has its earlier data. Look at Time Travel of that database in the Cloudflare dashboard and, when no restore is running, run this command again to continue.');
   }
   say(`The database has its data from ${moment(targetAt)}.`);
 

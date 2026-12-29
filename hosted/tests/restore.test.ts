@@ -82,7 +82,7 @@ async function startAgain() {
 }
 
 /** One run of the command. Each change it makes leaves a new state behind, and the process stops in the `stopAt`th one: before the operation that follows the change. */
-async function runOnce({ stopAt = Infinity, loseAnswer = false, confirmed = true } = {}): Promise<{ stopped: boolean; error?: string }> {
+async function runOnce({ stopAt = Infinity, loseAnswer = false, refuse = false, confirmed = true } = {}): Promise<{ stopped: boolean; error?: string }> {
   let states = 0, changed = true, stopped = false;
   const step = <T>(operation: () => Promise<T>, changes = true): Promise<T> => {
     if (stopped || changed && ++states === stopAt) { stopped = true; return Promise.reject(new Error('The process stopped')); }
@@ -97,16 +97,16 @@ async function runOnce({ stopAt = Infinity, loseAnswer = false, confirmed = true
       env: { ...real, AUTH_DB: database(real.AUTH_DB), RECOVERY_DB: database(real.RECOVERY_DB!) }, targetAt, linksFile,
       timeTravel: {
         bookmarkAt: time => step(async () => `bookmark-of-${time}`, false),
-        restore: bookmark => step(async () => { expect(bookmark).toBe(`bookmark-of-${targetAt}`); await nativeRestore(); if (loseAnswer) throw new Error('No answer'); }),
+        restore: bookmark => step(async () => { expect(bookmark).toBe(`bookmark-of-${targetAt}`); if (refuse) throw new Error('Cloudflare Time Travel answered 403: not allowed'); await nativeRestore(); if (loseAnswer) throw new Error('No answer'); }),
       },
       migrate: () => step(async () => { await real.AUTH_DB.prepare('INSERT INTO d1_migrations(name) VALUES (?)').bind(newest).run(); }),
       confirm: () => step(async () => confirmed),
       say: line => output.push(line),
-      // Time passes: the last request ends and the deployed Worker runs its maintenance. It erases memory late: only once the command had to wait for it.
+      // Time passes: the last request ends and the deployed Worker runs its maintenance. It erases memory late: only once the command has reconciled and wants to open.
       pause: () => step(async () => {
         await real.RECOVERY_DB!.prepare("DELETE FROM recovery_lease WHERE id='still-running'").run();
         const { memoryPurgeSubjects } = await maintainDeletedAccounts(real);
-        if (output.some(line => line.includes('in memory'))) for (const subject of memoryPurgeSubjects) { memoryErased = true; await recordDeletedMemoryErased(real, subject); }
+        if (await real.RECOVERY_DB!.prepare('SELECT auditId FROM recovery_projection_audit WHERE completedAt IS NOT NULL').first()) for (const subject of memoryPurgeSubjects) { memoryErased = true; await recordDeletedMemoryErased(real, subject); }
       }),
     });
     return { stopped };
@@ -157,11 +157,41 @@ test('a restore whose answer is lost stops, says what the database shows and is 
   await expectRestored();
 });
 
-test('a time that cannot be restored, or an operator who does not confirm, leaves the service open', async () => {
+test('a restore that Cloudflare refuses stops with its reason', async () => {
+  expect((await runOnce({ refuse: true })).error).toContain('Cloudflare Time Travel answered 403: not allowed');
+  expect(await gate()).toBe('closed');
+});
+
+test('the identity links are saved again when their file is lost before the native restore', async () => {
+  let stopAt = 1;
+  // Up to the first state in which the restore point is recorded.
+  do { await startAgain(); await runOnce({ stopAt: stopAt++ }); } while (!await real.RECOVERY_DB!.prepare('SELECT checkpoint FROM recovery_restore').first());
+  expect(nativeRestores).toBe(0);
+  await rm(linksFile);
+  expect(await runOnce()).toEqual({ stopped: false });
+  await expectRestored();
+});
+
+test('a closed service with no restore recorded yet still asks before it goes back to the time given', async () => {
+  let stopAt = 1;
+  do { await startAgain(); await runOnce({ stopAt: stopAt++ }); } while (await gate() === 'open');
+  targetAt = restorePoint - minute;
+  expect((await runOnce({ confirmed: false })).error).toContain('stays closed');
+  targetAt = Date.now() - 8 * 86400000;
+  expect((await runOnce()).error).toContain('last seven days');
+  expect(nativeRestores).toBe(0);
+  targetAt = restorePoint;
+  expect(await runOnce()).toEqual({ stopped: false });
+  await expectRestored();
+});
+
+test('a time that cannot be restored, an overdue cleanup, or an operator who does not confirm, leaves the service open', async () => {
   targetAt = Date.now() - 8 * 86400000;
   expect((await runOnce()).error).toContain('last seven days');
   targetAt = restorePoint;
   expect((await runOnce({ confirmed: false })).error).toBe('Nothing was changed.');
+  await real.RECOVERY_DB!.prepare("UPDATE recovery_deleted SET status='overdue'").run();
+  expect((await runOnce()).error).toContain('cleanup deadline');
   expect(await gate()).toBe('open');
   expect(nativeRestores).toBe(0);
 });
