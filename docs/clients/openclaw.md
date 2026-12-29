@@ -1,6 +1,8 @@
 # Connect OpenClaw
 
-OpenClaw stores local stdio servers under `mcp.servers`; see its [MCP guide](https://docs.openclaw.ai/cli/mcp/registry) and [environment references](https://docs.openclaw.ai/gateway/config-secrets-env). This package has **not been tested** in OpenClaw.
+This guide is for the local npm package. [AimDeeper](../../README.md#use-aimdeeper), the invitation-only hosted service, is a separate remote connection; OpenClaw has only reached a local copy of it with test data.
+
+OpenClaw stores local stdio servers under `mcp.servers`; see its [MCP guide](https://docs.openclaw.ai/cli/mcp/registry) and [environment references](https://docs.openclaw.ai/gateway/config-secrets-env). The local package has **not been tested** in OpenClaw.
 
 Install Node 24+ and make `AIMHARDER_USERNAME` and `AIMHARDER_PASSWORD` available through OpenClaw's environment or secrets source. Keep literal values out of commands and saved definitions. See [configuration](../configuration.md).
 

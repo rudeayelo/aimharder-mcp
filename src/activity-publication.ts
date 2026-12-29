@@ -13,21 +13,32 @@ const decimalKilograms = z.string().regex(/^(?:0|[1-9]\d*)(?:\.\d+)?$/).max(40)
   .refine(value => Number.isFinite(Number(value)) && Number(value) > 0);
 export const publicationQuerySchema = z.object({
   gymId: gymIdSchema.optional(), sourceActivityId: positiveId, activityDate: dateSchema.optional(),
-  variantLabel: z.string().min(1).max(100).optional(),
+  variantLabel: z.string().min(1).max(100).optional()
+    .describe('Source label of the difficulty variant done; required if several.'),
   blockResults: z.array(z.object({ blockIndex: z.number().int().nonnegative(),
-    kind: z.enum(['time-seconds', 'rounds', 'repetitions', 'kilograms', 'pounds']),
-    value: z.number().finite().nonnegative(),
+    kind: z.enum(['time-seconds', 'rounds', 'repetitions', 'kilograms', 'pounds'])
+      .describe('What value measures; with rounds, repetitions are the additional ones.'),
+    value: z.number().finite().nonnegative()
+      .describe('Achieved result, never prescribed or inferred.'),
   }).strict()).max(30).default([]),
   actualLoads: z.array(z.object({ exerciseIndex: z.number().int().nonnegative(),
-    actualKilograms: decimalKilograms, sourceAlternative: z.enum(['single', 'male', 'female']).optional(),
-    confirmedActual: z.literal(true),
+    actualKilograms: decimalKilograms,
+    sourceAlternative: z.enum(['single', 'male', 'female']).optional()
+      .describe('Only if the account holder said which alternative they used: male or female if split, else single. Otherwise omit.'),
+    confirmedActual: z.literal(true)
+      .describe('Only if the account holder confirmed this load was actually used.'),
   }).strict()).max(50).default([]),
   comment: z.string().max(5000).optional(),
 }).strict();
 export type PublicationQuery = z.infer<typeof publicationQuerySchema>;
 export const publicationExecutionSchema = z.object({
-  gymId: gymIdSchema.optional(), actionReference: z.string().regex(/^[a-f0-9]{64}$/),
-  confirmed: z.literal(true).optional(), acknowledgePossibleDuplicate: z.boolean().optional(),
+  gymId: gymIdSchema.optional(),
+  actionReference: z.string().regex(/^[a-f0-9]{64}$/)
+    .describe('Unused, unexpired reference from the matching prepare_* tool.'),
+  confirmed: z.literal(true).optional()
+    .describe('Only if the account holder explicitly confirmed this exact preview in the conversation.'),
+  acknowledgePossibleDuplicate: z.boolean().optional()
+    .describe('Ignored: no preview reports a possible duplicate.'),
 }).strict();
 
 export type PublicationAudience = { publication: 'everyone' | 'followers' | 'only-me'; wodTvResults: boolean };

@@ -1,8 +1,10 @@
 # Publishing an npm release
 
-The public versions `aimharder-mcp@0.1.0`, `0.1.1`, `0.1.2`, and `0.2.0` passed exact-registry-artifact live MCP checks in [validation](validation.md). Version `0.3.0` passed an exact-registry-artifact anonymized MCP check; its authenticated artifact check remains pending. Versions `0.4.0`, `0.4.1`, `0.4.2`, `0.4.3`, `0.5.0`, `0.5.1`, `0.5.2`, `0.5.3`, `0.5.4` and `0.5.5` are published; their exact artifact checks are recorded in [validation](validation.md). The first-release functional QA verdict and its limits are also recorded there. The [README](../README.md) carries the consumer version pin. This page describes the Changesets and GitHub Actions release path agreed in the [automation ADR](adr/2026-09-24-github-actions-npm-release-automation.md).
+The public versions `aimharder-mcp@0.1.0`, `0.1.1`, `0.1.2`, and `0.2.0` passed exact-registry-artifact live MCP checks in [validation](validation.md). Version `0.3.0` passed an exact-registry-artifact anonymized MCP check; its authenticated artifact check remains pending. The exact artifact checks of `0.4.0` to `0.5.5` are recorded in [validation](validation.md); [npm](https://www.npmjs.com/package/aimharder-mcp?activeTab=versions) lists every published version. The first-release functional QA verdict and its limits are also recorded there. The [README](../README.md) carries the consumer version pin. This page describes the Changesets and GitHub Actions release path agreed in the [automation ADR](adr/2026-09-24-github-actions-npm-release-automation.md).
 
-**Activation status:** Changesets and GitHub Actions most recently published `0.5.5` on 2026-11-10 through the configured GitHub App and npm OIDC trusted publisher. npm publishing access requires two-factor authentication and disallows bypass-2FA tokens; the trusted publisher remains active.
+An npm release does not deploy the hosted service, and a [hosted release](hosted-operations.md) does not publish the package or change an installed version.
+
+**Activation status:** The normal release path is Changesets and GitHub Actions, through the configured GitHub App and npm OIDC trusted publisher. `npm view aimharder-mcp version` shows the latest one. npm publishing access requires two-factor authentication and disallows bypass-2FA tokens; the trusted publisher remains active.
 
 ## One-time setup and current configuration
 
