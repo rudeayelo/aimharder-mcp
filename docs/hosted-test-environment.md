@@ -264,9 +264,27 @@ Approved by the maintainer. It follows the [rollout steps](hosted-mcp-authorizat
 - One live authorization each for `aimdeeper-chatgpt` and `aimdeeper-hermes`, the same as before.
 - The scheduled maintenance completed on the new version, and LogNorth has no errors since the deploy.
 
-**Found:** Cloudflare answers 403 (error 1010, before the Worker) to requests with the user agent `Python-urllib/3.12`. The user agents `Muse/1.0` and `curl/8.5.0` reach the Worker. A [third-party report](https://mcptower.com/blog/how-muse-calls-mcp-servers) says Muse sometimes calls a server from a Python script of its own, so this may affect it. Nothing was changed.
+**Found:** Cloudflare answers 403 (error 1010, before the Worker) to requests with the user agent `Python-urllib/3.12`. The user agents `Muse/1.0` and `curl/8.5.0` reach the Worker. A [third-party report](https://mcptower.com/blog/how-muse-calls-mcp-servers) says Muse sometimes calls a server from a Python script of its own, so this may affect it. It was solved [the next day](#real-ai-apps-without-a-client-id-2026-12-29).
 
 **Not done:** the real apps of [#151](https://github.com/rudeayelo/aimharder-mcp/issues/151) and a 2025-11-25 request with a real token.
+
+### Real AI apps without a client ID (2026-12-29)
+
+On release `12d5df56`, with the maintainer's own accounts. Times are UTC. Each app had only the address `https://aimdeeper.com/mcp`.
+
+| App | Result |
+| --- | --- |
+| Hermes | Registered itself at 15:58 and was authorized. Tool calls succeeded in the minutes after |
+| Claude (web) | Registered itself at 16:23 with `https://claude.ai/api/mcp/auth_callback` and was authorized. The maintainer reports that it works |
+| Raycast | Registered itself at 16:25 with two loopback callbacks, not the `raycast://` one the library refuses, and was authorized. The maintainer reports that it works |
+| ChatGPT | Registered itself at 16:47 with its stable callback, but **could not connect**: see below |
+| Muse, OpenClaw | Not tested against the hosted service. The maintainer tests them later |
+
+The logs do not name the app of a request, so the tool calls are matched to an app by time only.
+
+**ChatGPT.** It opened the authorization three times and each one went straight back to it, without the sign-in page. The discovery documents advertised `openid` and `profile`, which a self-registered client may not have. [OpenAI documents](https://developers.openai.com/plugins/build/auth) that ChatGPT asks for the advertised OIDC scopes by default. The same request with `openid` was reproduced against the service and answered `invalid_scope`; without it, it reached the sign-in page. The scopes ChatGPT really sent are not in the logs. The fix is to advertise only `mcp:access` and `offline_access`.
+
+**Cloudflare.** The maintainer created a configuration rule that turns off the Browser Integrity Check for `/mcp`, `/api/auth/jwks`, `/api/auth/oauth2/register`, `/token` and `/revoke`, and `/.well-known/*`. Checked with the user agent `Python-urllib/3.12`: those paths reach the Worker, and `/sign-in` and `/api/auth/oauth2/authorize` still answer 403. The operator's API token cannot read or edit this rule: it is managed in the Cloudflare dashboard.
 
 ## Complex prescription code-only rollout (2026-10-21)
 

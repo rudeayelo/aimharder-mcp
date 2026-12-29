@@ -114,6 +114,20 @@ beforeAll(async () => {
 afterAll(async () => { await portal?.dispose(); });
 afterEach(() => { expect(upstream.unexpected.splice(0)).toEqual([]); });
 
+test('an app that asks for every scope the discovery documents advertise, as ChatGPT does, reaches the consent page', async () => {
+  const app = new SelfRegisteringApp('ChatGPT', [chatgpt.callback]);
+  await startAuthorization(app, ana);
+  for (const path of ['/.well-known/oauth-authorization-server/api/auth', '/api/auth/.well-known/openid-configuration']) {
+    const { scopes_supported: advertised } = await (await fetch(origin + path)).json() as { scopes_supported: string[] };
+    expect(advertised).toContain('mcp:access');
+    const url = new URL(app.authorizationUrl!);
+    url.searchParams.set('scope', advertised.join(' '));
+    const answer = await fetch(url, { headers: { cookie: ana, accept: 'application/json' } });
+    const next = new URL((await answer.json() as { url: string }).url, origin);
+    expect([path, next.origin, next.pathname, next.searchParams.get('error_description')]).toEqual([path, origin, '/consent', null]);
+  }
+});
+
 test('an app with only the address registers itself, connects, lists and calls the tools in both protocol versions, and is revoked in Settings', async () => {
   const app = new SelfRegisteringApp('OpenClaw MCP', ['http://127.0.0.1:8989/oauth/callback']);
   const page = await consentFor(app, ana);

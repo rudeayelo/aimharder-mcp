@@ -23,7 +23,7 @@ const hermesPort = 8765;
 export type KnownWebApp = 'chatgpt' | 'claude' | 'muse';
 export const knownWebApps: Record<KnownWebApp, { name: string; callback: string }> = {
   chatgpt: { name: 'ChatGPT', callback: 'https://chatgpt.com/connector_platform_oauth_redirect' },
-  // Claude's published callback for custom connectors; not yet observed against this service.
+  // Claude's published callback for custom connectors, the one it registered here on 2026-12-29.
   claude: { name: 'Claude', callback: 'https://claude.ai/api/mcp/auth_callback' },
   // Muse (Meta): from a third-party report (mcptower.com), not observed by us.
   muse: { name: 'Muse', callback: 'https://agent.meta.ai/api/hatch/oauth/callback' },
