@@ -163,7 +163,7 @@ Invitations sent before the deploy still work; their email names the earlier way
 
 Before deploying the new version again, repeat steps 2 to 5 with the same `IDENTITY_KEY`, because people may have connected, replaced or disconnected an account meanwhile. The links are replaced whole, so none from the first deployment is left over. After the cleanup below this rollback is no longer usable: nobody could sign in.
 
-**Cleanup, later.** Only when the maintainer decides that the earlier version will not come back. It is a separate operator step and there is no migration file for it, so nobody applies it by accident.
+**Cleanup, later.** [Done on 2026-12-29](#result-of-the-old-sign-in-cleanup-2026-12-29), so the rollback above is no longer usable. The steps, as written at the time: only when the maintainer decides that the earlier version will not come back. It is a separate operator step and there is no migration file for it, so nobody applies it by accident.
 
 1. Erase the old portal passwords, Google links and unfinished sign-ups:
 
@@ -209,6 +209,19 @@ Approved by the maintainer. Times are UTC.
 **Reported by the maintainer:** everything in the requested test works. It asked for signing in, seeing the same account, one question from ChatGPT and one from Hermes, and the link that recovers the password at AimHarder.
 
 **Not done:** sending an invitation (part of step 6), changing a real AimHarder password, and the cleanup.
+
+### Result of the old sign-in cleanup (2026-12-29)
+
+Approved by the maintainer, who accepts that the version with portal passwords and Google can no longer come back. Times are UTC.
+
+**Read back by the operator from the provider:**
+
+- **Rows erased at 05:37:55:** `account` from 4 (three portal passwords, one Google link) to 0, `portal_verification_delivery` from 2 to 0 and `portal_pending_admission` from 2 to 0. The counts of users, participants, connections, identity links, consents and refresh tokens did not change, and the foreign key check was empty. D1's own history keeps the erased rows until its window passes; a [restoration](hosted-account-deletion.md) within it erases them again before reopening.
+- **Secrets deleted at 05:37:57:** `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. No other binding changed. Deleting them created version `ea333c6e-193b-4184-8eac-90bbffc288c2` (deployment `e45c81d8-84c0-4906-812e-0e8d9ce29073`) with the same code.
+- **Google client:** an authorization request with the old client ID answers that the client was not found. Its copy in the password manager is archived.
+- **Checks:** the smoke run passed its 17 checks. An authorized `/mcp` request answered 200 at 05:42:47, the scheduled maintenance completed at 05:40, and LogNorth showed no new error.
+
+**Not done:** a sign-in with a real account after the cleanup. The two suspended accounts stay, with their email and no way to sign in.
 
 ### Result of the self-registered apps rollout (2026-12-28)
 
