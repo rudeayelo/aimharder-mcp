@@ -1,5 +1,16 @@
 # aimharder-mcp
 
+## 0.6.1
+
+### Patch Changes
+
+- b2910af: The README and the domain glossary (`CONTEXT.md`) name the hosted service AimDeeper, on `aimdeeper.com`, its one hosted environment. The local server and the package name do not change.
+- 34e5e00: The README, the domain glossary (`CONTEXT.md`) and the write-confirmation guide describe signing in to the hosted service with the AimHarder account. The local server does not change.
+- 697ca54: Your AI app now gets a short explanation of the arguments that are easy to misread: the action reference, the confirmation markers, and the results, loads and difficulty variant when publishing activity. No tool, input or result changes.
+  
+  The README now helps you choose between this package and AimDeeper, the hosted service, compares them, and explains how to set up and update each one. The configuration, tool and app guides say which of the two they are for, and their links work from the installed package.
+- 3f39386: No change to how the local server behaves: booking, cancellation and activity publication still need a gym zone set in `AIMHARDER_GYM_TIME_ZONES` and still fail with `CONFIRMED_GYM_TIME_ZONE_REQUIRED` without one. The shared client gains an internal option, off by default and not read from the environment, that lets the hosted service run these actions under its assumed `Europe/Madrid` zone. The write-confirmation guide now mentions that hosted exception.
+
 ## 0.6.0
 
 ### Minor Changes

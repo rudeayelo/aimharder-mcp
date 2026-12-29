@@ -35,7 +35,7 @@ The two are released separately: a new npm version does not change AimDeeper, an
      "mcpServers": {
        "aimharder": {
          "command": "npx",
-         "args": ["--yes", "aimharder-mcp@0.6.0"]
+         "args": ["--yes", "aimharder-mcp@0.6.1"]
        }
      }
    }

@@ -4,9 +4,11 @@ To release, go back or restore, use the [operations guide](hosted-operations.md)
 
 It began as the operator setup for the local [invited portal](hosted-admission.md), [ticket #71](https://github.com/rudeayelo/aimharder-mcp/issues/71). On 2026-10-18 the user authorized creating this test environment without purchases or plan changes. This is not authorization for a production launch, billing activation, broader token permissions, a new mail provider or real AimHarder actions. The user subsequently supplied an existing Resend token for this mail gate; the [Resend decision](adr/2026-10-18-resend-transactional-delivery.md) records that additional authorization. The [test-environment decision](adr/2026-10-18-isolated-cloudflare-test-environment.md) records the boundary.
 
-Current deployment, 2026-12-28: `main` at `5c22aea5`, version `566109c3`, deployment `888a49fa`, on `https://aimdeeper.com` ([record](#result-of-the-self-registered-apps-rollout-2026-12-28)).
+Current deployment, 2026-12-29: `main` at `12d5df56`, version `04a2cfd1`, on `https://aimdeeper.com` ([record](#first-release-with-the-release-command-2026-12-29)).
 
-Previous deployment, 2026-12-28: `main` at `24348af0`, version `aefe13db`, deployment `515876c0` ([record](#result-of-the-sign-in-rollout-2026-12-28)).
+Previous deployment, 2026-12-28: `main` at `5c22aea5`, version `566109c3`, deployment `888a49fa`, on `https://aimdeeper.com` ([record](#result-of-the-self-registered-apps-rollout-2026-12-28)).
+
+Earlier deployment, 2026-12-28: `main` at `24348af0`, version `aefe13db`, deployment `515876c0` ([record](#result-of-the-sign-in-rollout-2026-12-28)).
 
 Earlier deployment, 2026-12-27: `main` at `9ed4a426`, version `24aae25c`, deployment `2057e1bd` ([record](#host-switch-to-aimdeepercom-2026-12-27)).
 
@@ -221,7 +223,9 @@ Approved by the maintainer, who accepts that the version with portal passwords a
 - **Google client:** an authorization request with the old client ID answers that the client was not found. Its copy in the password manager is archived.
 - **Checks:** the smoke run passed its 17 checks. An authorized `/mcp` request answered 200 at 05:42:47, the scheduled maintenance completed at 05:40, and LogNorth showed no new error.
 
-**Not done:** a sign-in with a real account after the cleanup. The two suspended accounts stay, with their email and no way to sign in.
+**Reported by the maintainer:** later the same day, signing out and signing in again with the AimHarder account works, and everything is as before.
+
+The two suspended accounts stay, with their email and no way to sign in.
 
 ### Result of the self-registered apps rollout (2026-12-28)
 
@@ -418,3 +422,13 @@ One pinned-Wrangler code-only deployment to the existing isolated Worker succeed
 All eleven configured-mail anonymous HTTPS checks passed, including protected administrator/MCP denial, absent fixture/bootstrap routes, resource metadata and cross-origin recovery rejection. The smoke mode omitted delivery-capable enrollment/recovery probes. A new authenticated remote Pilot `get_account_context` call then confirmed authentication, the same accessible selected gym and the same user-confirmed time zone. This establishes that observed access/configuration survived deployment, not an exhaustive comparison of every stored row, email delivery or all eighteen tool journeys. No sporting action was prepared or executed.
 
 The [CI scheduling/budget record](validation.md#hosted-ci-file-scheduling-experiment-2026-10-28) retains two failed runs and the successful 479-local/190-hosted-test run. Deployment receipt SHA-256 and final documentation closeout are recorded in the merged PR. Existing runtime, identity/custody and scoped-acceptance ADRs remain applicable; this delivery introduces no new architecture or security decision. The service remains the isolated invited pilot. No production-origin launch, purchase, plan change or npm release-version PR merge occurred; all scoped acceptance limits remain unchanged.
+
+## First release with the release command (2026-12-29)
+
+Record of the first use of `pnpm release:hosted deploy` ([guide](hosted-operations.md#release)), approved by the maintainer. Times are UTC.
+
+- **05:37:** the migration ledger was created with the 11 migrations already applied, after comparing the live schema with the one they produce: identical. A restore can go back to 05:47 of this day at the earliest.
+- **About 09:17:** source `12d5df5602b4bc53600815ec0d4c6652dd10683c`, version `04a2cfd1-3c6b-4d7a-868d-022865690eed`. No migration, setting or binding changed. The smoke checks passed at the first run.
+- **To go back:** version `ea333c6e-193b-4184-8eac-90bbffc288c2`, with the code of `5c22aea5`. It was not tried.
+- **Leases:** 20 anonymous requests to `/sign-in` were cut from the client. Cloudflare's figures, which can be sampled, count 3 as disconnected. The number of leases stayed at 193, all from before the release. The next restore discards them.
+- **Maintenance:** the 09:20 run succeeded. Cloudflare counted no error in the first minutes of the new version.
