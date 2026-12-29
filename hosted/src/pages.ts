@@ -77,7 +77,10 @@ export function settingsReturnPath(request: Request): string {
 /** The area of a portal page or browser form, or null for API, MCP, OAuth and other endpoints. */
 export function pageArea(request: Request): PageArea | null {
   const path = new URL(request.url).pathname;
-  if (request.method === 'GET') return Object.hasOwn(portalPages, path) ? portalPages[path]! : null;
+  if (request.method === 'GET') {
+    const page = pageOfForm(path) ?? path;
+    return Object.hasOwn(portalPages, page) ? portalPages[page]! : null;
+  }
   if (request.method === 'POST' && path.startsWith('/portal/')) return portalPages[pageOfForm(path) ?? '/account']!;
   return null;
 }

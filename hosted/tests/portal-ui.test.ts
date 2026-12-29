@@ -254,6 +254,8 @@ test('a portal page that fails in the production Worker shows «Something went w
     for (const [path, init, back] of [
       ['/sign-in', {}, 'href="/sign-in">Back to Sign in'],
       ['/account', {}, 'href="/account">Back to Settings'],
+      // A form's address opened directly waits for recovery like any other request.
+      ['/portal/sign-in', {}, 'href="/sign-in">Back to Sign in'],
       ['/portal/sign-in', { method: 'POST', headers: { origin, 'content-type': 'application/x-www-form-urlencoded' }, body: 'email=a%40example.invalid&password=synthetic' }, 'href="/sign-in">Back to Sign in'],
     ] as const) {
       const response = await request(path, init);
@@ -272,8 +274,15 @@ test('a portal page that fails in the production Worker shows «Something went w
     const mcp = await request('/mcp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
     expect([mcp.status, await mcp.json()]).toEqual([503, { error: 'Service recovery is unavailable.' }]);
 
-    // With recovery available but no portal database, a page that needs a session fails inside its handler.
+    // The same while recovery is closed; once it opens, the form's address leads to its page.
     await initializeTestRecovery(production);
+    const recovery = await production.getD1Database('RECOVERY_DB');
+    await recovery.exec("UPDATE recovery_head SET gate='closed'");
+    expect((await request('/portal/sign-in')).status).toBe(503);
+    await recovery.exec("UPDATE recovery_head SET gate='open'");
+    expect((await request('/portal/sign-in')).status).toBe(303);
+
+    // With recovery available but no portal database, a page that needs a session fails inside its handler.
     const failed = await request('/admin/participants', { headers: { cookie: 'better-auth.session_token=synthetic.invalid' } });
     expect(failed.status).toBe(500);
     const html = await failed.text();

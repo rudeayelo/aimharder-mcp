@@ -10,13 +10,13 @@ import { page } from './ui/shell.js';
 
 type Section = { title: string; text?: string; items?: Record<string, { term: string; text: string }>; after?: string };
 
-/** The addresses the text names, as links. */
-const paragraph = (text: string) => `<p>${escape(text)
+/** A paragraph per line, with the addresses the text names as links. */
+const paragraphs = (text: string) => text.split('\n').map(line => `<p>${escape(line)
   .replace(escape(brand.supportEmail), address => `<a href="mailto:${address}">${address}</a>`)
-  .replace('aepd.es', site => `<a href="https://www.${site}" rel="noreferrer">${site}</a>`)}</p>`;
+  .replace('aepd.es', site => `<a href="https://www.${site}" rel="noreferrer">${site}</a>`)}</p>`).join('');
 
 const sectionBody = ({ text, items, after }: Section) =>
-  `${text ? paragraph(text) : ''}${items ? termList(Object.values(items)) : ''}${after ? paragraph(after) : ''}`;
+  `${text ? paragraphs(text) : ''}${items ? termList(Object.values(items)) : ''}${after ? paragraphs(after) : ''}`;
 
 /** The publication date in the reader's language, or the placeholder as it is. */
 function published(locale: Locale): string {
@@ -32,7 +32,7 @@ export function privacyPage(request: Request): Response {
     title: common(locale).privacy, description: t.updated(published(locale)), layout: 'document',
     back: { href: safeReturnPath(url.searchParams.get('next'), url.origin) },
     body: readingDocument({
-      contentsTitle: t.onThisPage, introHtml: paragraph(t.intro),
+      contentsTitle: t.onThisPage, introHtml: paragraphs(t.intro),
       sections: Object.entries<Section>(t.sections).map(([id, section]) => ({ id, title: section.title, bodyHtml: sectionBody(section) })),
     }),
   });

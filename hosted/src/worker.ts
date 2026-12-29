@@ -48,6 +48,9 @@ async function dispatchHostedRequest(
   if (url.pathname.startsWith('/assets/')) return new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
   const preference = await handlePreferences(request, () => somethingWentWrong(request, 'access', 403));
   if (preference) return preference;
+  // A form's address opened instead of posted to: its page, whose own rules then apply.
+  const itsPage = formPage(request);
+  if (itsPage) return new Response(null, { status: 303, headers: { location: itsPage, 'cache-control': 'no-store' } });
   const auth = createAuth(env);
   // Internal handlers need the maintained session getter to apply their own
   // admission/status response. The public getter receives the same live gate.
@@ -152,9 +155,6 @@ export async function handleHostedRequest(request:Request,env:HostedEnvironment,
   let response:Response|undefined;
   let thrown=false;
   try {
-    // A form's address opened instead of posted to: its page, whose own rules then apply.
-    const itsPage=formPage(request);
-    if(itsPage)return response=new Response(null,{status:303,headers:{location:itsPage,'cache-control':'no-store'}});
     let lease:string|null;
     try{lease=await acquireRecoveryLease(env,null);}catch{telemetry?.httpOutcome({outcome:'technical_failure',code:'RECOVERY_UNAVAILABLE'});return response=unavailable();}
     if(!lease){telemetry?.httpOutcome({outcome:'technical_failure',code:'RECOVERY_UNAVAILABLE'});return response=unavailable();}
