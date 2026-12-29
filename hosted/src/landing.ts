@@ -40,7 +40,7 @@ const prose = (text: string) => escape(text)
 
 const signIn = (locale: Locale, compact = false) => button({ label: common(locale).signIn, href: '/sign-in', compact });
 /** Stops the movement of its section. The script shows it: without script nothing moves. */
-const pause = (t: Text) => `<button class="motion-pause" type="button" hidden${attributes({ 'aria-label': t.pauseMovement, 'data-pause': t.pauseMovement, 'data-resume': t.resumeMovement })}>${icon('pause', 'sm')}${icon('play', 'sm')}</button>`;
+const pause = ({ pause, resume }: { pause: string; resume: string }) => `<button class="motion-pause" type="button" hidden${attributes({ 'aria-label': pause, 'data-pause': pause, 'data-resume': resume })}>${icon('pause', 'sm')}${icon('play', 'sm')}</button>`;
 
 type Picture = { file: string; width: number; height: number };
 /** A picture with one file per layout; the browser loads only the one that shows. */
@@ -65,14 +65,15 @@ function hero(locale: Locale, t: Text): string {
 <div class="hero-act">${signIn(locale)}</div>
 <p class="hero-works">${escape(t.worksWith)} ${apps.map(app => `<span>${mark(app.mark)}${escape(app.name)}</span>`).join(' ')}</p></div>
 <div class="hero-stage"><div class="hero-kettle"${attributes({ 'data-script': asset('landing-kettle.js'), 'data-body': asset('kettle/kettle-body-32k.sog') })}>${picture({ from: '40em', wide: { file: 'kettle/kettle-poster-hero-wide.webp', width: 759, height: 880 }, narrow: { file: 'kettle/kettle-poster-hero-narrow.webp', width: 594, height: 696 } })}<div class="hero-live"></div></div>
-<div class="hero-talk"><p class="bubble bubble--person">${prose(ask)}</p><p class="bubble bubble--answer"><span>${prose(offer)}</span></p><p class="bubble bubble--person hero-confirm">${prose(confirm)}</p><p class="bubble bubble--answer hero-done">${icon('check')}<span>${prose(done)}</span></p></div></div></section>`;
+<div class="hero-talk"><p class="bubble bubble--person">${prose(ask)}</p><p class="bubble bubble--answer"><span>${prose(offer)}</span></p><p class="bubble bubble--person hero-confirm">${prose(confirm)}</p><p class="bubble bubble--answer hero-done">${icon('check')}<span>${prose(done)}</span></p></div>
+<button class="motion-pause" type="button" hidden aria-label="${escape(t.stopConversation)}">${icon('pause', 'sm')}</button></div></section>`;
 }
 
 function questions(t: Text): string {
   const lines = t.questionLines.map(line => `<div class="ask-line"><ul>${line.map(question => `<li>${prose(question)}</li>`).join('')}</ul></div>`).join('');
   const talk = t.exchanges.map(({ question, answer, detail }) => `<li><p class="bubble bubble--person">${prose(question)}</p><p class="bubble bubble--answer"><span><b>${prose(answer)}</b> ${prose(detail)}</span></p></li>`).join('');
   return `<section class="ask" aria-labelledby="ask-title"><h2 id="ask-title">${escape(t.questionsTitle)}</h2>
-<div class="ask-stage"><div class="ask-texture" aria-hidden="true">${lines}</div><ul class="ask-talk" role="list">${talk}</ul>${pause(t)}</div></section>`;
+<div class="ask-stage"><div class="ask-texture" aria-hidden="true">${lines}</div><ul class="ask-talk" role="list">${talk}</ul>${pause(t.questionsMovement)}</div></section>`;
 }
 
 function network(locale: Locale, t: Text): string {
@@ -84,7 +85,7 @@ function network(locale: Locale, t: Text): string {
 <span class="net-kettle" aria-hidden="true">${picture({ from: '70em', wide: { file: 'kettle/kettle-network-wide.webp', width: 3136, height: 2016 }, narrow: { file: 'kettle/kettle-network-narrow.webp', width: 3136, height: 2080 }, lazy: true })}</span>
 <span class="net-fans" aria-hidden="true">${networkFans(apps.length)}</span>
 <span class="net-apps" aria-hidden="true">${names}</span></div>
-<p class="visually-hidden">${escape(`${t.worksWith} ${appNames(locale)}.`)}</p>${pause(t)}</section>`;
+<p class="visually-hidden">${escape(`${t.worksWith} ${appNames(locale)}.`)}</p>${pause(t.diagramMovement)}</section>`;
 }
 
 function frequentQuestions(locale: Locale, t: Text): string {

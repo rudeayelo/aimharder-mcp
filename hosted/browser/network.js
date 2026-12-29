@@ -1,7 +1,7 @@
 // The drawing «Two steps to get started»: the lines draw themselves once, and
 // then each app asks in turn. A question runs from the app to the Kettle and on
 // to AimHarder, and the answer runs back. It is one timeline of Web Animations:
-// it plays while the drawing is on screen and nobody has paused it.
+// it plays while the drawing can be seen and nobody has paused it.
 const calm = 'cubic-bezier(.45,0,.4,1)', out = 'cubic-bezier(.22,.8,.3,1)';
 /** The length of a pulse, in CSS pixels. */
 const size = 28;
@@ -70,7 +70,7 @@ export function playNetwork(section) {
 
   const update = () => {
     if (reduced.matches) return;
-    const running = seen && !paused;
+    const running = seen && !paused && !document.hidden;
     section.dataset.motion = running ? 'running' : 'paused';
     section.toggleAttribute('data-paused', paused);
     button.ariaLabel = paused ? button.dataset.resume : button.dataset.pause;
@@ -89,6 +89,7 @@ export function playNetwork(section) {
   };
   button.hidden = false;
   button.onclick = () => { paused = !paused; update(); };
+  document.addEventListener('visibilitychange', update);
   reduced.addEventListener('change', draw);
   // On screen: 40 % of the drawing, or half of the window when the drawing is taller than that.
   new IntersectionObserver(entries => {

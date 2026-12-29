@@ -1,39 +1,58 @@
 // The hero: its conversation plays once, when it is first seen, and rests as
-// the server wrote it; the live Kettle comes when the page is already usable,
-// and thinks before each answer. Neither waits for the other.
+// the server wrote it; its button ends it at once. The live Kettle comes when
+// the page is already usable, and thinks before each answer. Neither waits for
+// the other.
 import { arrival, beat, growth, measure, pauseBefore, prepare, readingTime, show } from './writing.js';
 
 const firstWait = 600;
 
 export function playHero(hero) {
-  const talk = hero.querySelector('.hero-talk'), stage = hero.querySelector('.hero-kettle');
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const talk = hero.querySelector('.hero-talk'), stage = hero.querySelector('.hero-kettle'), button = hero.querySelector('.motion-pause');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  if (reduced.matches) return;
   /** `thinking`: a question has been asked and its answer is not being written yet. */
   let kettle = null, thinking = false;
   const think = () => kettle?.play('curiosity');
 
   // If the script came so late that the styles already showed the conversation, it stays as it is.
-  if (getComputedStyle(talk.firstElementChild).opacity === '0') converse(talk, now => { thinking = now; if (now) think(); });
+  if (getComputedStyle(talk.firstElementChild).opacity === '0') {
+    const end = converse(talk, button, now => { thinking = now; if (now) think(); });
+    const stop = () => {
+      end();
+      if (kettle?.state.clip === 'curiosity') kettle.stop();
+    };
+    button.onclick = stop;
+    reduced.addEventListener('change', stop, { once: true });
+  }
 
   const load = () => {
-    const seen = new IntersectionObserver(async ([entry]) => {
-      if (!entry.isIntersecting) return;
-      seen.disconnect();
+    let seen = false, asked = false;
+    const watching = new IntersectionObserver(async entries => {
+      seen = entries.at(-1).isIntersecting;
+      if (!seen) return;
       try {
         const { liveKettle } = await import(stage.dataset.script);
+        // The script takes a while: the body, which is larger, comes only if somebody is still there to see it move.
+        if (!seen || reduced.matches || asked) return;
+        asked = true;
+        watching.disconnect();
         kettle = await liveKettle(stage);
         if (thinking) think();
       } catch { /* The picture stays. */ }
     });
-    seen.observe(stage);
+    watching.observe(stage);
   };
   // After everything the page itself needs, in a quiet moment.
   const later = () => (window.requestIdleCallback ?? setTimeout)(load);
   if (document.readyState === 'complete') later(); else addEventListener('load', later, { once: true });
 }
 
-/** Plays the bubbles in their final places; `think(true)` when an answer is due and `think(false)` when it starts. */
-function converse(talk, think) {
+/**
+ * Plays the bubbles in their final places; `think(true)` when an answer is due
+ * and `think(false)` when it starts. The button shows only while it plays.
+ * Returns what ends it at once, finished and for good.
+ */
+function converse(talk, button, think) {
   const bubbles = [...talk.children];
   let timer, end;
   const wait = time => new Promise(resolve => { timer = setTimeout(resolve, time); });
@@ -63,6 +82,7 @@ function converse(talk, think) {
     copy.remove();
   };
   const play = async () => {
+    button.hidden = false;
     await wait(firstWait);
     for (const bubble of bubbles) {
       const answer = bubble.classList.contains('bubble--answer');
@@ -87,7 +107,14 @@ function converse(talk, think) {
     removeEventListener('resize', resized);
     talk.querySelectorAll('.writing').forEach(copy => copy.remove());
     talk.dataset.talk = 'done';
+    // A button that goes away with the focus would send it to the top of the page: the conversation keeps it.
+    if (document.activeElement === button) {
+      talk.tabIndex = -1;
+      talk.focus({ preventScroll: true });
+    }
+    button.hidden = true;
   };
   addEventListener('resize', resized);
   seen.observe(talk);
+  return end;
 }

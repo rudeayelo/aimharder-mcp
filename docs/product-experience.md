@@ -146,7 +146,7 @@ What a visitor without a session gets at `/` ([decision](adr/2026-12-29-public-l
 | 2 | Hero | Three-line headline, with its end in the brand's color; one line that names AimHarder and the AI chat; **Sign in**; **Works with** and the apps. Beside it, the Kettle and a short conversation: a class is asked for, confirmed and booked. |
 | 3 | Questions | A title over a surface of questions that drift, and a conversation of six exchanges in front, three bubbles at a time: a question comes in whole, its answer is written. |
 | 4 | Two steps to get started | One title and one sentence, without numbered steps. The drawing carries the rest: AimHarder, a line, the Kettle, and a line to each app; questions run from the apps to AimHarder and answers run back. On a phone the drawing goes down the middle of the page. |
-| 5 | FAQ | A way to write to support beside the heading, and five answers: getting access, which AI chats, the AimHarder password, disconnecting, and whether this is an official AimHarder product. |
+| 5 | FAQ | A way to write to support beside the heading, and five answers: getting access, which AI chats, the AimHarder password, disconnecting (with how long encrypted backups last, in the words of the account deletion page), and whether this is an official AimHarder product. |
 | 6 | Closing and footer | One dark container in both themes: a last **Sign in**, then GitHub, the support address, the independent-project disclosure, the copyright, and Language and Theme. Privacy joins the links when its page exists. |
 
 Rules:
@@ -157,7 +157,7 @@ Rules:
 - **Conversations are examples:** fictional people, numbers and classes. Nothing real is fetched. They carry no «Example» label.
 - **Credentials.** The copy says that the password is stored encrypted and that the service can decrypt it to sign in; it never claims zero storage or end-to-end encryption.
 - **Confirmation** is explained in Settings. The landing promises neither that everything is confirmed nor that nothing is.
-- **Movement.** The hero plays once when it is first seen and rests on the finished conversation, so it has no pause. The questions and the drawing repeat, and each has a pause. All of it stops off-screen. With reduced motion, or without a script, the page is still and complete, and no pause shows.
+- **Movement.** The hero plays once when it is first seen and rests on the finished conversation. While it plays, a button like the other two shows the finished conversation at once and stops the Kettle's thinking; then it goes away, because nothing resumes, and a focus on it passes to the conversation. The questions and the drawing repeat, and each has a pause that says what it stops. All of it stops off-screen, and the questions and the drawing also in a hidden tab. With reduced motion, or without a script, the page is still and complete, and no button shows. Reduced motion turned on while the page is open does the same; a live Kettle that is already there stays, and moves only as the last column of its [motion spec](#kettle-motion-spec) says.
 - **Order of loading.** The headline and Sign in never wait for the Kettle or the conversation. The live Kettle loads when the page is already usable.
 - Privacy is a separate page with a readable column and anchored contents.
 
@@ -175,7 +175,7 @@ The Kettle is a kettlebell-shaped character: blue body, dark circular face, oran
 
 ### Kettle motion spec
 
-Durations are in exposures at 12 fps (on twos), counting the neutral first and last exposures; every clip starts and ends on the same neutral pose. The last column is what the module does with reduced motion; the landing's hero then shows its picture and does not load the module.
+Durations are in exposures at 12 fps (on twos), counting the neutral first and last exposures; every clip starts and ends on the same neutral pose. The last column is what the module does with reduced motion; a landing opened with reduced motion shows the hero's picture and does not load the module, so for the hero the column applies only when the setting is turned on with the live Kettle already there.
 
 | Clip | Trigger per surface | Duration | Motion | Reduced motion |
 | --- | --- | --- | --- | --- |

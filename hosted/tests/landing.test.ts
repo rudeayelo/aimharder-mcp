@@ -1,9 +1,10 @@
 // The public landing at the Worker's HTTP boundary: who gets it at `/`, and
-// that its three places name the same AI apps.
+// that it says the same in all its places as the rest of the service.
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { SyntheticAimHarder, origin, startPortal, type Portal } from './aimharder-portal-fixture.js';
 import { App, allowApp, chatgpt, registerApps, workerFetch } from './ai-apps-fixture.js';
 import { brand } from '../src/brand.js';
+import { account } from '../src/messages/account.js';
 
 const upstream = new SyntheticAimHarder();
 const email = 'lmoreno.synthetic@example.invalid';
@@ -22,6 +23,8 @@ test('`/` is the landing without a session, expired or never there, and with one
   const visitor = await home();
   expect(visitor.status).toBe(200);
   expect(visitor.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+  // The same address is Settings for a signed-in person: no cache may keep the visitor's page.
+  expect([visitor.headers.get('cache-control'), visitor.headers.get('vary')]).toEqual(['no-store', 'Cookie, Accept-Language']);
   const html = await visitor.text();
   expect(isLanding(html)).toBe(true);
   expect(html).toContain('href="/sign-in"');
@@ -66,6 +69,10 @@ test('the hero, the drawing and the FAQ name the same AI apps, and only the FAQ 
     const faq = part('<section class="help"', '</section>');
     expect(faq, locale).toContain(`<p>${list}.`);
     expect(faq, locale).toMatch(invitation);
+    // Leaving says the same about the backups here and where the account is deleted.
+    const backups = account(locale).accountDeletedBody.split('. ').at(-1)!;
+    expect(backups, locale).toMatch(/30.*60/);
+    expect(faq, locale).toContain(backups);
     expect(html.replace(faq, ''), locale).not.toMatch(invitation);
     expect(html).toContain(`href="mailto:${brand.supportEmail}"`);
   }

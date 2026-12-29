@@ -15,30 +15,43 @@ const views = {
   narrow: { camera: { azimuth: 14, elevation: 6, distance: 2.7, targetY: 0.6, fov }, gaze: { x: 0.6, y: 0.65 } },
 };
 
-/** Resolves when the Kettle has taken the picture's place. It looks at the conversation until a mouse moves; then it follows it. */
+/**
+ * Resolves when the Kettle has taken the picture's place. It looks at the
+ * conversation until a mouse moves; then it follows it. If it cannot be drawn,
+ * now or later (no WebGL, no body, WebGL lost), the picture comes back and
+ * nothing of the Kettle is left running.
+ */
 export function liveKettle(stage) {
   const wide = matchMedia('(min-width: 40em)'), view = () => (wide.matches ? views.wide : views.narrow);
   const kettle = createKettle({ container: stage.querySelector('.hero-live'), asset: stage.dataset.body, surface: 'landing', camera: view().camera });
+  const released = new AbortController();
   let aimed = true;
   kettle.setGaze(view().gaze);
   wide.addEventListener('change', () => {
     kettle.setCamera(view().camera);
     if (aimed) kettle.setGaze(view().gaze);
-  });
+  }, { signal: released.signal });
   addEventListener('pointermove', event => {
     if (!aimed || event.pointerType === 'touch') return;
     aimed = false;
     kettle.setGaze(null);
-  }, { passive: true });
+  }, { passive: true, signal: released.signal });
   return new Promise((resolve, reject) => {
     let drawn = false;
-    kettle.subscribe(({ status, gaze }) => {
+    const update = ({ status, gaze }) => {
+      if (status === 'poster') {
+        stage.classList.remove('is-live');
+        released.abort();
+        kettle.destroy();
+        return reject(new Error('The Kettle cannot be drawn'));
+      }
       const { x, y } = view().gaze;
       drawn ||= status === 'ready' && (!aimed || Math.hypot(gaze.x - x, gaze.y - y) < 0.01);
-      // Without WebGL, or if it is lost, the picture comes back.
-      stage.classList.toggle('is-live', drawn && status === 'ready');
+      stage.classList.toggle('is-live', drawn);
       if (drawn) resolve(kettle);
-    });
-    kettle.ready.catch(reject);
+    };
+    kettle.subscribe(update);
+    // Without WebGL the module is done before anybody can subscribe.
+    if (kettle.state.status === 'poster') update(kettle.state);
   });
 }

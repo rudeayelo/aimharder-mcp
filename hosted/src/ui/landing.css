@@ -80,9 +80,10 @@ h2 { padding: 0 var(--gutter); text-align: center; text-wrap: balance; font: var
 .motion-pause .icon { display: block; }
 .motion-pause .icon + .icon, [data-paused] .motion-pause .icon:first-child { display: none; }
 [data-paused] .motion-pause .icon + .icon { display: block; }
-@media (prefers-reduced-motion: reduce) { .motion-pause { display: none; } }
+/* The hero's is not here: its script hides it, once the focus it may have is safe. */
+@media (prefers-reduced-motion: reduce) { .ask .motion-pause, .net .motion-pause { display: none; } }
 
-/* Hero */
+/* Hero. Its button is in the hero's corner, or under the conversation where the apps' names take that corner. */
 .hero {
   position: relative; display: flex; flex-direction: column; gap: var(--space-10);
   margin: 0 var(--edge); padding: calc(var(--bar-height) + var(--space-8)) var(--bar-pad) var(--space-8);
@@ -102,6 +103,7 @@ h1 em { font-style: normal; color: var(--color-text-brand); }
 .hero-works span { display: flex; align-items: center; gap: var(--space-2); }
 .hero-works .mark { width: 20px; height: 20px; color: inherit; }
 .hero-stage { position: relative; padding-bottom: 84px; }
+.hero .motion-pause { z-index: 1; right: calc(-1 * var(--space-2)); bottom: 0; }
 .hero-talk { display: flex; flex-direction: column; gap: var(--space-3); }
 .hero-talk .bubble { --bubble-pad: var(--space-4); max-width: min(100%, 15rem); padding: var(--space-3) var(--bubble-pad); }
 .hero-talk .bubble--answer { background: var(--color-surface-raised); box-shadow: var(--shadow-elevation-1); }
@@ -125,6 +127,7 @@ h1 em { font-style: normal; color: var(--color-text-brand); }
   .hero { padding-inline: calc(var(--gutter) - var(--edge)); }
   .hero-act .button { flex: none; }
   .hero-stage { display: flex; justify-content: center; align-items: center; gap: var(--space-10); padding: 0; }
+  .hero .motion-pause { right: calc(-1 * var(--space-4)); bottom: calc(-1 * var(--space-10)); }
   .hero-kettle { position: relative; left: 0; width: 290px; height: 340px; }
   .hero-confirm { margin-top: 0; }
   .hero-done { margin-left: 0; }
@@ -138,7 +141,9 @@ h1 em { font-style: normal; color: var(--color-text-brand); }
   .hero-act { margin-top: var(--space-8); }
   .hero-act .button { flex: none; }
   .hero-works { margin-top: var(--space-12); }
-  .hero-stage { display: flex; align-items: center; justify-content: flex-end; gap: 37px; padding: 0; }
+  .hero-stage { position: static; display: flex; align-items: center; justify-content: flex-end; gap: 37px; padding: 0; }
+  /* The gutter, measured from the hero's edge: a percentage here is of the hero, not of the window. */
+  .hero .motion-pause { right: calc(max(var(--space-16) - var(--edge), (100% - 1152px) / 2) - var(--space-4)); bottom: var(--space-2); }
   .hero-talk { flex: none; width: 240px; }
   .hero-confirm { margin-top: 0; }
   .hero-done { margin-left: 0; }

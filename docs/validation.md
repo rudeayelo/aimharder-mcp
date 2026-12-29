@@ -49,11 +49,12 @@ Implements [the public landing at `/`](adr/2026-12-29-public-landing-at-the-root
 
 ### Local evidence
 
-- `hosted/tests/landing.test.ts`, at the Worker's HTTP boundary: a visitor and an expired session get the landing; a session in first setup, with setup complete or suspended leads where it did before. The hero, the drawing and the FAQ name the same apps in both languages, and only the FAQ mentions the invitation.
-- `hosted/tests/landing-browser.test.ts`, in Chromium: no CSP violation and no request to another origin, also with the live Kettle; the Kettle's files are requested only after the page's `load`; Pause stops the questions and the drawing, and nothing runs once they are off-screen; without JavaScript and with reduced motion the page is still and complete and the FAQ opens; keyboard order and visible focus; no horizontal scroll or cut text from 320 to 1920, and at 390 with text at 200 %.
+- `hosted/tests/landing.test.ts`, at the Worker's HTTP boundary: a visitor and an expired session get the landing; a session in first setup, with setup complete or suspended leads where it did before. The visitor's page is never cached (`Cache-Control`, `Vary`). The hero, the drawing and the FAQ name the same apps in both languages, only the FAQ mentions the invitation, and it says the same about the backups as the account deletion page.
+- `hosted/tests/landing-browser.test.ts`, in Chromium: no CSP violation and no request to another origin, also with the live Kettle; the Kettle's files are requested only after the page's `load`; Pause stops the questions and the drawing, and nothing runs once they are off-screen or the tab is hidden; the hero's button finishes the conversation, stops the Kettle and hands its focus over; leaving the screen or turning on reduced motion finishes it too; without WebGL, without the body or after losing WebGL the picture is back and the Kettle is released, and the body is not loaded for a hero that is off-screen or with reduced motion; without JavaScript and with reduced motion the page is still and complete and the FAQ opens; keyboard order and visible focus; no horizontal scroll or cut text from 320 to 1920, and at 390 with text at 200 %.
 - `hosted/tests/portal-ui.test.ts`: when the service fails, `/` leads a visitor to Sign in, not to Settings.
-- Each new test was seen to fail with its behavior broken.
-- Root: 582 tests passed. Hosted: 363 passed and 5 opt-in screenshot tests skipped, with four workers and 60-second limits. With the default 5-second limit and full parallelism, this machine also times out on tests that restart the Worker, on `main` as well.
+- Each new test was seen to fail with its behavior broken, and in the tests with several cases, each case. The hidden tab is simulated: headless Chromium has none to hide.
+- By hand: the hero's button is 48 px, touches no text from 320 to 1920 nor with text at 200 %, in both languages, and its icon has at least 3.2:1 with the background behind it.
+- Root: 582 tests passed. Hosted: 366 passed and 5 opt-in screenshot tests skipped, one file at a time within each of five shards and with 30-second limits. With the default 5-second limit and full parallelism, this machine also times out on tests that restart the Worker, on `main` as well.
 
 ### Against the approved page
 
@@ -65,26 +66,26 @@ Transferred with Brotli at quality 4, through a local proxy that stands for the 
 
 | File | Transferred | On disk |
 | --- | --- | --- |
-| HTML (English) | 20.2 KB | 95.4 KB |
+| HTML (English) | 20.2 KB | 95.9 KB |
 | `portal.css` | 9.2 KB | 44.9 KB |
-| `landing.css` | 7.6 KB | 27.4 KB |
+| `landing.css` | 7.8 KB | 28.1 KB |
 | Fonts: Geist, Krona One | 29.4 KB, 10.4 KB | the same |
-| `landing.js` | 3.9 KB | 8.8 KB |
-| **Total without the Kettle** | **80.6 KB** | |
+| `landing.js` | 4.0 KB | 9.2 KB |
+| **Total without the Kettle** | **81.0 KB** | |
 | Hero picture, 390 / 1280 | 40.0 KB / 56.7 KB | the same |
 | Drawing's picture, one per layout | 343.7 KB / 343.2 KB | the same |
-| After the page is usable: `landing-kettle.js`, the Kettle's body | 153.1 KB, 414.2 KB | 582.5 KB, 414.2 KB |
+| After the page is usable: `landing-kettle.js`, the Kettle's body | 153.1 KB, 414.2 KB | 582.6 KB, 414.2 KB |
 
 At 390 with the processor slowed four times, three runs each:
 
 | | No network limit | 1.6 Mbit/s, 150 ms |
 | --- | --- | --- |
-| Largest paint | the headline, 136–204 ms | the headline, 700–736 ms |
-| Longest task before `load` | 60 ms | 65 ms |
-| `load` | 93–205 ms | 854–862 ms |
-| First request for the Kettle | 201–253 ms | 907–917 ms |
-| Longest task after it | 151 ms | 154 ms |
-| Layout shift | 0 | 0–0.0008 |
+| Largest paint | the headline, 148–200 ms | the headline, 696–720 ms |
+| Longest task before `load` | 56 ms | 64 ms |
+| `load` | 96–154 ms | 854–863 ms |
+| First request for the Kettle | 199–264 ms | 905–935 ms |
+| Longest task after it | 151 ms | 158 ms |
+| Layout shift | 0 | 0.0008 |
 
 On a slow network the headline can move 4 px when its font replaces the system's: that is the 0.0008. An earlier build also shifted 0.0034 while the hero's last answer was written, because its last word wrapped to a second line until the bubble was wide enough. It was fixed, and the browser test now fails if anything on the page shifts after the fonts are ready.
 
@@ -96,7 +97,7 @@ The text's color was compared with the worst pixel behind it, every 160 px of th
 
 ### Not verified here
 
-- Safari, Firefox and a real phone. WebGL ran on one desktop machine.
+- Safari, Firefox and a real phone, including the questions' conversation in a wide, low window. In Chromium it plays at 1280 × 720, 1440 × 700 and 1920 × 900. WebGL ran on one desktop machine.
 - «Ready in 2 minutes», with a real first connection.
 - That the support address receives mail.
 - The page on the hosted service.
