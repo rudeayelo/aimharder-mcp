@@ -14,7 +14,8 @@ export const activityDeletionExecutionSchema = z.object({
   actionReference: z.string().regex(/^[a-f0-9]{64}$/)
     .describe('Unused, unexpired reference from the matching prepare_* tool.'),
   sourceActivityId: z.number().int().positive().safe(),
-  confirmed: z.literal(true).optional().describe('Only if the account holder confirmed this exact preview.'),
+  confirmed: z.literal(true).optional()
+    .describe('Only if the account holder explicitly confirmed this exact preview in the conversation.'),
 }).strict();
 export type ActivityDeletionExecution = z.infer<typeof activityDeletionExecutionSchema>;
 

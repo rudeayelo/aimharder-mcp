@@ -24,7 +24,7 @@ export const publicationQuerySchema = z.object({
   actualLoads: z.array(z.object({ exerciseIndex: z.number().int().nonnegative(),
     actualKilograms: decimalKilograms,
     sourceAlternative: z.enum(['single', 'male', 'female']).optional()
-      .describe('Source alternative used: male or female if split, else single.'),
+      .describe('Only if the account holder said which alternative they used: male or female if split, else single. Otherwise omit.'),
     confirmedActual: z.literal(true)
       .describe('Only if the account holder confirmed this load was actually used.'),
   }).strict()).max(50).default([]),
@@ -35,9 +35,10 @@ export const publicationExecutionSchema = z.object({
   gymId: gymIdSchema.optional(),
   actionReference: z.string().regex(/^[a-f0-9]{64}$/)
     .describe('Unused, unexpired reference from the matching prepare_* tool.'),
-  confirmed: z.literal(true).optional().describe('Only if the account holder confirmed this exact preview.'),
+  confirmed: z.literal(true).optional()
+    .describe('Only if the account holder explicitly confirmed this exact preview in the conversation.'),
   acknowledgePossibleDuplicate: z.boolean().optional()
-    .describe('Only if the account holder accepted a possible duplicate; the server ignores it.'),
+    .describe('Ignored: no preview reports a possible duplicate.'),
 }).strict();
 
 export type PublicationAudience = { publication: 'everyone' | 'followers' | 'only-me'; wodTvResults: boolean };

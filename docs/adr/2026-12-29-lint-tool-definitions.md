@@ -12,7 +12,8 @@ Agents read the tool definitions in every session. A definition error can make a
 - Errors fail the step. Warnings are listed and never fail it: there is no `--strict`. The output includes the token total.
 - Only the arguments an agent can misread have a description: the action reference, the confirmation markers, the possible-duplicate marker, and the results, loads and difficulty variant of a publication. The rest keep their warnings on purpose.
 - Descriptions live in the shared input schemas, so the hosted service has the same ones.
-- A description never says more than the server does. `confirmed` states the condition for sending it, not that the server always requires it, because booking creation and publication confirmations [can be turned off](2026-10-30-account-write-confirmation-preference.md). The server accepts `acknowledgePossibleDuplicate` and does nothing with it, and its description says so.
+- A description never says more than the server does. `confirmed` states the condition for sending it, not that the server always requires it, because booking creation and publication confirmations [can be turned off](2026-10-30-account-write-confirmation-preference.md). The server accepts `acknowledgePossibleDuplicate` and ignores it, because no preview reports a possible duplicate, and its description says so.
+- The safety meaning of a description wins over its length.
 
 ## Evidence
 
@@ -22,7 +23,7 @@ Checked locally on 2026-12-29 with `mcpspan-lint` 0.17.0:
 | --- | --- | --- |
 | Errors | 0 | 0 |
 | Warnings, all `argument-description-missing` | 66 | 50 |
-| Tokens of definitions in a session, as the linter estimates them | 4,849 | 5,165 |
+| Tokens of definitions in a session, as the linter estimates them | 4,849 | 5,212 |
 
 The `tools/list` answers before and after differ only in 16 added descriptions. A tool renamed with spaces makes the same command exit 1 with `name-invalid`.
 

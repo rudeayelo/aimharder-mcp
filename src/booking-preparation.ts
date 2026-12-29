@@ -15,7 +15,8 @@ export const bookingExecutionSchema = z.object({
   gymId: gymIdSchema.optional(),
   actionReference: z.string().regex(/^[a-f0-9]{64}$/)
     .describe('Unused, unexpired reference from the matching prepare_* tool.'),
-  confirmed: z.literal(true).optional().describe('Only if the account holder confirmed this exact preview.'),
+  confirmed: z.literal(true).optional()
+    .describe('Only if the account holder explicitly confirmed this exact preview in the conversation.'),
 }).strict();
 export type BookingExecution = z.infer<typeof bookingExecutionSchema>;
 export const lateCancellationExecutionSchema = z.object({
@@ -23,7 +24,7 @@ export const lateCancellationExecutionSchema = z.object({
   actionReference: z.string().regex(/^[a-f0-9]{64}$/)
     .describe('Unused, unexpired reference from the pending-credit-loss result.'),
   confirmedCreditLoss: z.literal(true).optional()
-    .describe('Only if the account holder separately confirmed the possible credit loss.'),
+    .describe('Only if the account holder explicitly and separately confirmed in the conversation the possible credit loss shown.'),
 }).strict();
 export type LateCancellationExecution = z.infer<typeof lateCancellationExecutionSchema>;
 
