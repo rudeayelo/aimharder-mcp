@@ -4,9 +4,11 @@ To release, go back or restore, use the [operations guide](hosted-operations.md)
 
 It began as the operator setup for the local [invited portal](hosted-admission.md), [ticket #71](https://github.com/rudeayelo/aimharder-mcp/issues/71). On 2026-10-18 the user authorized creating this test environment without purchases or plan changes. This is not authorization for a production launch, billing activation, broader token permissions, a new mail provider or real AimHarder actions. The user subsequently supplied an existing Resend token for this mail gate; the [Resend decision](adr/2026-10-18-resend-transactional-delivery.md) records that additional authorization. The [test-environment decision](adr/2026-10-18-isolated-cloudflare-test-environment.md) records the boundary.
 
-Current deployment, 2026-12-29: `main` at `12d5df56`, version `04a2cfd1`, on `https://aimdeeper.com` ([record](#first-release-with-the-release-command-2026-12-29)).
+Current deployment, 2026-12-29: `main` at `a6150334`, version `d96c5037`, deployment `63417db8`, on `https://aimdeeper.com` ([record](#advertised-scopes-and-privacy-page-release-2026-12-29)).
 
-Previous deployment, 2026-12-28: `main` at `5c22aea5`, version `566109c3`, deployment `888a49fa`, on `https://aimdeeper.com` ([record](#result-of-the-self-registered-apps-rollout-2026-12-28)).
+Previous deployment, 2026-12-29: `main` at `12d5df56`, version `04a2cfd1`, on `https://aimdeeper.com` ([record](#first-release-with-the-release-command-2026-12-29)).
+
+Earlier deployment, 2026-12-28: `main` at `5c22aea5`, version `566109c3`, deployment `888a49fa`, on `https://aimdeeper.com` ([record](#result-of-the-self-registered-apps-rollout-2026-12-28)).
 
 Earlier deployment, 2026-12-28: `main` at `24348af0`, version `aefe13db`, deployment `515876c0` ([record](#result-of-the-sign-in-rollout-2026-12-28)).
 
@@ -285,6 +287,25 @@ The logs do not name the app of a request, so the tool calls are matched to an a
 **ChatGPT.** It opened the authorization three times and each one went straight back to it, without the sign-in page. The discovery documents advertised `openid` and `profile`, which a self-registered client may not have. [OpenAI documents](https://developers.openai.com/plugins/build/auth) that ChatGPT asks for the advertised OIDC scopes by default. The same request with `openid` was reproduced against the service and answered `invalid_scope`; without it, it reached the sign-in page. The scopes ChatGPT really sent are not in the logs. The fix is to advertise only `mcp:access` and `offline_access`.
 
 **Cloudflare.** The maintainer created a configuration rule that turns off the Browser Integrity Check for `/mcp`, `/api/auth/jwks`, `/api/auth/oauth2/register`, `/token` and `/revoke`, and `/.well-known/*`. Checked with the user agent `Python-urllib/3.12`: those paths reach the Worker, and `/sign-in` and `/api/auth/oauth2/authorize` still answer 403. The operator's API token cannot read or edit this rule: it is managed in the Cloudflare dashboard.
+
+### Advertised scopes and Privacy page release (2026-12-29)
+
+Approved by the maintainer and done with `pnpm release:hosted deploy`. It publishes the advertised scopes ([#220](https://github.com/rudeayelo/aimharder-mcp/pull/220)), and the Privacy page and the form addresses ([#210](https://github.com/rudeayelo/aimharder-mcp/pull/210)). Times are UTC.
+
+| Item | Value |
+| --- | --- |
+| Source | `a6150334df7c8b84f57968dde162f2e8182d9f1f` |
+| Version | `d96c5037-e9bc-4d66-8d62-714e58bcd4ed`, at 23:20 |
+| Deployment | `63417db8-0eec-4b6a-bd61-bf9f897b0b66` |
+| Previous version, for the rollback | `04a2cfd1-3c6b-4d7a-868d-022865690eed` |
+
+No migration, setting or binding changed, and the command's smoke checks passed. Checked afterwards from outside:
+
+- Both discovery documents advertise only `mcp:access` and `offline_access`.
+- An authorization request with ChatGPT's registered client and those scopes reaches the sign-in page.
+- `/privacy` answers 200, and `/portal/sign-in` opened directly leads to `/sign-in`.
+
+Not checked in this record: the real ChatGPT, which the maintainer tests with his account.
 
 ## Complex prescription code-only rollout (2026-10-21)
 
