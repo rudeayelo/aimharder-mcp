@@ -78,7 +78,7 @@ A move signs everybody out, because cookies belong to a host, and disconnects ev
 2. Verify the new sending domain in Resend and create a sending-only key restricted to it.
 3. Change the custom domain, the settings and the mail key in one deploy, from a baseline kept privately.
 4. Register both [shared clients](hosted-mcp-authorization.md#trusted-operator-client-provisioning) for the new resource, then do the smoke run.
-5. Verify with real use: signing in, revoking the old connections before connecting the apps again, and one invitation email.
+5. Verify with real use: signing in, revoking the old connections before connecting the apps again, one invitation email and the [support mail](#support-mail) of the new domain, set up again.
 6. With the maintainer's approval, retire the previous host in Cloudflare and Resend.
 
 **Traps.**
@@ -95,13 +95,24 @@ A move signs everybody out, because cookies belong to a host, and disconnects ev
 
 ### Mail records on the root domain
 
-The custom domain takes the name `aimdeeper.com` itself. The Resend records live at other names (`send`, `rsend` and `resend._domainkey`), so they do not meet. An `MX` at the root, for the support mailbox later, can share the name with the custom domain: in DNS only a `CNAME` excludes other records at its name, and a `CNAME` is the only existing record that Cloudflare says prevents a [custom domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/). Cloudflare's page does not mention `MX`, so check that the portal still answers when that record is added:
+The custom domain takes the name `aimdeeper.com` itself. The Resend records live at other names (`send`, `rsend` and `resend._domainkey`), so they do not meet. The root `MX` records of [support mail](#support-mail) share the name with the custom domain: in DNS only a `CNAME` excludes other records at its name, and a `CNAME` is the only existing record that Cloudflare says prevents a [custom domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/). Cloudflare's page does not mention `MX`, so check that the portal still answers after changing them:
 
 ```sh
 curl -sS --proto '=https' -o /dev/null -w '%{http_code} ssl_verify=%{ssl_verify_result}\n' https://aimdeeper.com/sign-in
 ```
 
 It should print `200 ssl_verify=0`. Never put a `CNAME` at the root.
+
+### Support mail
+
+`support@aimdeeper.com` is [forwarded by Cloudflare and answered from Google Workspace](adr/2026-12-29-support-mail-through-cloudflare-and-google.md).
+
+- **Receiving.** Cloudflare Email Routing on `aimdeeper.com`, with the root `MX` and SPF records it proposes, and a rule that forwards `support` to the maintainer's mailbox. Catch-all off.
+- **Replying.** In Gmail, **Send mail as** `support@aimdeeper.com` through `smtp.resend.com`, port 465 with SSL, user `resend`, password a Resend key with **Sending access** limited to `aimdeeper.com`. Gmail is set to reply from the address the message was sent to.
+- **Google Workspace** must allow it: **Apps > Google Workspace > Gmail > End User Access > Allow per-user outbound gateways**. Without it, Gmail says the SMTP functionality is not available for the account.
+- **Test** from an account other than the receiving one, because Gmail hides the forwarded copy of your own message. Check that the reply arrives from `support@aimdeeper.com`.
+
+If a message does not arrive, check the root `MX` records, then the rule and destination in Email Routing, then the mailbox's spam folder. If a reply cannot be sent, check its event in the Resend dashboard and the daily quota; a revoked key is replaced with a new one of the same scope, entered in Gmail.
 
 ### Resend keys
 

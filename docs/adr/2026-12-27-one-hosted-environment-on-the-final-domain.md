@@ -19,7 +19,7 @@ The host is part of what people configure. The OAuth issuer and the MCP resource
 - The Worker and the database keep the names `aimharder-mcp-pilot-test` and `aimharder-mcp-pilot-test-auth`. They identify stored data and are never shown to users.
 - Telemetry from this environment is labeled `production`.
 - The previous host stays attached as the rollback until the maintainer has verified the new host. Done on 2026-12-27: it was retired after the maintainer's approval.
-- The move does not open invitations. Still pending before that: the privacy page, the support mailbox, backups, error alerts, the operating cost and the full walkthrough.
+- The move does not open invitations. Still pending before that: the privacy page, the support mailbox, backups, error alerts, the operating cost and the full walkthrough. Since 2026-12-29 the [support mailbox](2026-12-29-support-mail-through-cloudflare-and-google.md) works.
 
 ## Consequences
 
