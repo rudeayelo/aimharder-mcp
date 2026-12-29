@@ -1,0 +1,180 @@
+// The landing in a real Chromium: what moves, that it can be stopped and stops
+// off-screen, that the page is complete without movement or script, and that
+// it can be read and used at any width, with large text and with a keyboard.
+import { existsSync } from 'node:fs';
+import { afterAll, beforeAll, expect, test } from 'vitest';
+import { chromium, type Browser, type BrowserContextOptions, type Page } from 'playwright-core';
+import { SyntheticAimHarder, origin, startPortal, type Portal } from './aimharder-portal-fixture.js';
+import { brand } from '../src/brand.js';
+import { focusWalk, lowContrast, overflowProblems } from './browser-checks.js';
+
+const candidates = ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable'];
+const upstream = new SyntheticAimHarder();
+let portal: Portal;
+let browser: Browser;
+
+beforeAll(async () => {
+  const executablePath = process.env.KETTLE_CHROMIUM ?? candidates.find(candidate => existsSync(candidate));
+  if (!executablePath) throw new Error('No Chromium found; set KETTLE_CHROMIUM to a Chromium or Chrome executable');
+  portal = await startPortal(upstream, 'landing-browser-worker');
+  // Software WebGL, as in the Kettle checks, so the Kettle draws without a GPU.
+  browser = await chromium.launch({ executablePath, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+}, 60_000);
+afterAll(async () => { await browser?.close(); await portal?.dispose(); expect(upstream.unexpected).toEqual([]); });
+
+type Options = { width?: number; height?: number; locale?: 'en' | 'es'; theme?: 'light' | 'dark'; textScale?: number; context?: BrowserContextOptions };
+type Watch = { violations: string[]; draws: number };
+async function open(options: Options = {}) {
+  const width = options.width ?? 1280;
+  const context = await browser.newContext({ viewport: { width, height: options.height ?? (width < 600 ? 844 : 900) }, ...options.context });
+  /** Every address the page asks for, and when it asked for the Kettle, against its own load event. */
+  const requested: string[] = [];
+  await context.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    requested.push(url.origin === origin ? url.pathname : url.href);
+    if (url.origin !== origin) return route.abort();
+    const response = await portal.worker.dispatchFetch(url.href, { headers: await route.request().allHeaders(), redirect: 'manual' });
+    await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) });
+  });
+  await context.addCookies([
+    { name: 'portal_lang', value: options.locale ?? 'en', url: origin },
+    ...(options.theme ? [{ name: 'portal_theme', value: options.theme, url: origin }] : []),
+  ]);
+  await context.addInitScript(() => {
+    const watch: { violations: string[]; draws: number } = { violations: [], draws: 0 };
+    Object.assign(window, { watch });
+    addEventListener('securitypolicyviolation', event => watch.violations.push(`${event.violatedDirective} ${event.blockedURI}`));
+    const draw = WebGL2RenderingContext.prototype.drawElementsInstanced, plain = WebGL2RenderingContext.prototype.drawElements;
+    WebGL2RenderingContext.prototype.drawElementsInstanced = function (...args) { watch.draws++; return draw.apply(this, args); };
+    WebGL2RenderingContext.prototype.drawElements = function (...args) { watch.draws++; return plain.apply(this, args); };
+  });
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  if (options.textScale) {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Page.setFontSizes', { fontSizes: { standard: 16 * options.textScale, fixed: 13 * options.textScale } });
+  }
+  await page.goto(origin);
+  return { page, context, requested, errors };
+}
+const watch = (page: Page) => page.evaluate(() => ({ ...(window as unknown as { watch: Watch }).watch }));
+const center = (page: Page, selector: string) => page.locator(selector).evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+/** CSS and Web Animations that are running under an element. */
+const running = (page: Page, selector: string) => page.locator(selector).evaluate(element => element.getAnimations({ subtree: true }).filter(animation => animation.playState === 'running').length);
+/** The conversation as it reads now. */
+const slots = (page: Page) => page.locator('.ask-play').evaluate(play => [...play.children].map(bubble => (bubble as HTMLElement).dataset.slot).join(' '));
+
+test('the hero plays once and rests as it was written, with the live Kettle in the picture’s place; no CSP violation, nothing from another origin', async () => {
+  const { page, context, requested, errors } = await open();
+  const talk = page.locator('.hero-talk'), before = await talk.boundingBox();
+  await page.waitForSelector('.hero-talk[data-talk=playing]');
+  await page.waitForSelector('.hero-kettle.is-live canvas', { timeout: 30_000 });
+  // The Kettle's script and body are asked for only after the page has everything of its own.
+  const [script, loaded] = await page.evaluate(() => [
+    performance.getEntriesByType('resource').find(entry => entry.name.includes('/landing-kettle.'))!.startTime,
+    (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).loadEventStart,
+  ]);
+  expect(script).toBeGreaterThanOrEqual(loaded!);
+  await page.waitForSelector('.hero-talk[data-talk=done]', { timeout: 30_000 });
+  expect(await talk.locator('.bubble').evaluateAll(bubbles => bubbles.map(bubble => [getComputedStyle(bubble).opacity, bubble.classList.contains('writing')]))).toEqual(Array(4).fill(['1', false]));
+  expect(await talk.boundingBox()).toEqual(before);
+  expect((await watch(page)).draws).toBeGreaterThan(0);
+  expect((await watch(page)).violations).toEqual([]);
+  expect(errors).toEqual([]);
+  // One picture of the hero and none of the drawing's yet: only what shows is loaded.
+  expect(requested.filter(path => path.includes('kettle-poster-hero'))).toEqual([expect.stringContaining('hero-wide')]);
+  await center(page, '.net-flow');
+  await page.waitForFunction(() => (document.querySelector('.net-kettle img') as HTMLImageElement).complete);
+  expect(requested.filter(path => path.includes('kettle-network'))).toEqual([expect.stringContaining('network-wide')]);
+  expect(requested.filter(address => !address.startsWith('/'))).toEqual([]);
+  await context.close();
+}, 90_000);
+
+test('the questions and the drawing move on screen, stop with their pause, and nothing runs off-screen', async () => {
+  const { page, context } = await open({ width: 390 });
+  await page.waitForSelector('.hero-kettle.is-live', { timeout: 30_000 });
+  for (const [section, stage] of [['.ask', '.ask-stage'], ['.net', '.net-flow']] as const) {
+    await center(page, stage);
+    await page.waitForSelector(`${section} [data-motion=running], ${section}[data-motion=running]`);
+    await expect.poll(() => running(page, section)).toBeGreaterThan(0);
+    const pause = page.locator(`${section} .motion-pause`);
+    expect(await pause.getAttribute('aria-label')).toBe('Pause movement');
+    if (section === '.ask') { const start = await slots(page); await expect.poll(() => slots(page), { timeout: 10_000 }).not.toBe(start); }
+    await pause.click();
+    expect(await pause.getAttribute('aria-label')).toBe('Resume movement');
+    await expect.poll(() => running(page, section)).toBe(0);
+    if (section === '.ask') { const still = await slots(page); await page.waitForTimeout(4000); expect(await slots(page)).toBe(still); }
+    await pause.click();
+    await expect.poll(() => running(page, section)).toBeGreaterThan(0);
+  }
+  // At the end of the page all of it is off-screen: no animation, no conversation, no WebGL.
+  await center(page, '.end-footer');
+  for (const section of ['.hero', '.ask', '.net']) await expect.poll(() => running(page, section), { message: section }).toBe(0);
+  const [talk, { draws }] = [await slots(page), await watch(page)];
+  await page.mouse.move(100, 100);
+  await page.waitForTimeout(4000);
+  expect(await slots(page)).toBe(talk);
+  expect((await watch(page)).draws).toBe(draws);
+  await context.close();
+}, 90_000);
+
+test('without JavaScript, and with reduced motion, the page is still, complete and readable, without a pause or a live Kettle', async () => {
+  for (const [name, context] of [['no script', { javaScriptEnabled: false }], ['reduced motion', { reducedMotion: 'reduce' }]] as const) {
+    const opened = await open({ width: 390, context });
+    const { page, requested } = opened;
+    await page.waitForLoadState('networkidle');
+    for (const bubble of await page.locator('.hero-talk .bubble').all()) expect(await bubble.evaluate(element => getComputedStyle(element).opacity), name).toBe('1');
+    expect(await page.locator('.hero-kettle img').isVisible(), name).toBe(true);
+    // The first two exchanges are on the page; the rest are for assistive technology.
+    const exchanges = await page.locator('.ask-talk li').evaluateAll(items => items.map(item => item.getBoundingClientRect().height > 1));
+    expect(exchanges, name).toEqual([true, true, false, false, false, false]);
+    expect(await page.locator('.net-app').first().isVisible(), name).toBe(true);
+    expect(await page.locator('.motion-pause:visible').count(), name).toBe(0);
+    expect(await page.evaluate(() => document.getAnimations().filter(animation => animation.playState === 'running').length), name).toBe(0);
+    expect(requested.filter(path => /landing-kettle|\.sog/.test(path)), name).toEqual([]);
+    const answer = page.locator('#faq .faq-answer').first();
+    expect(await answer.isVisible(), name).toBe(false);
+    await page.locator('#faq summary').first().click();
+    expect(await answer.isVisible(), name).toBe(true);
+    await opened.context.close();
+  }
+}, 60_000);
+
+test('the keyboard goes through the page in reading order with a visible focus, and the text has AA contrast in both themes', async () => {
+  const { page, context } = await open();
+  const seen = await focusWalk(page);
+  expect(seen.filter(({ indicator }) => !indicator)).toEqual([]);
+  expect(seen.map(({ key }) => /\[(.*)\]$/.exec(key)![1])).toEqual([
+    '/', '#how-it-works', '#faq', '/sign-in', '/sign-in', expect.anything(), expect.anything(), `mailto:${brand.supportEmail}`,
+    ...Array(5).fill(expect.anything()), '/sign-in', 'https://github.com/rudeayelo/aimharder-mcp', `mailto:${brand.supportEmail}`, expect.anything(), expect.anything(),
+  ]);
+  await context.close();
+  for (const theme of ['light', 'dark'] as const) for (const width of [1280, 390]) {
+    const { page, context } = await open({ theme, width, context: { reducedMotion: 'reduce' } });
+    await page.locator('#faq details').evaluateAll(items => items.forEach(item => { (item as HTMLDetailsElement).open = true; }));
+    expect(await lowContrast(page), `${theme} ${width}`).toEqual([]);
+    await context.close();
+  }
+}, 90_000);
+
+/** Text or controls that end outside the window: the hero clips what does not fit instead of widening the page. */
+const cut = (page: Page) => page.locator(':is(h1, h2, p, .button, .bubble, .net-name, summary, .end-links a):visible').evaluateAll(elements => elements
+  .filter(element => !element.closest('.ask-texture, .ask-play, .visually-hidden, .ask-talk li:nth-child(n + 3), .ask-talk.is-behind'))
+  .filter(element => { const { left, right } = element.getBoundingClientRect(); return left < 0 || right > innerWidth + 0.5 || element.scrollWidth > element.clientWidth + 1; })
+  .map(element => `${element.tagName}.${element.className} «${element.textContent!.trim().slice(0, 30)}»`));
+
+test('no sideways scrolling or cut text from 320 to 1920, nor with 200% text on a phone, in both languages', async () => {
+  for (const locale of ['en', 'es'] as const) {
+    const { page, context } = await open({ locale, context: { reducedMotion: 'reduce' } });
+    for (const width of [320, 390, 640, 768, 1119, 1120, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect([...await overflowProblems(page), ...await cut(page)], `${locale} ${width}`).toEqual([]);
+    }
+    await context.close();
+    const large = await open({ locale, width: 390, textScale: 2 });
+    await large.page.waitForSelector('.hero-talk[data-talk]');
+    expect([...await overflowProblems(large.page), ...await cut(large.page)], `${locale} 200%`).toEqual([]);
+    await large.context.close();
+  }
+}, 90_000);

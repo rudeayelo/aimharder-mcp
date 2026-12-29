@@ -1,0 +1,118 @@
+/**
+ * The public landing: what `/` answers without a session (portal.ts). It is
+ * complete without its script, which adds the movement (browser/landing.js),
+ * and it needs no request beyond its own files.
+ */
+import type { HostedEnvironment } from './auth.js';
+import { aiAppClients } from './ai-app-clients.js';
+import { brand } from './brand.js';
+import { halfRowsFromMiddle, networkFans } from './landing-network.js';
+import { common } from './messages/common.js';
+import { landing } from './messages/landing.js';
+import { button, faq, icon, mark } from './ui/components.js';
+import { attributes, escape } from './ui/html.js';
+import type { Locale } from './ui/i18n.js';
+import type { MarkName } from './ui/icons.js';
+import { preferencesOf } from './ui/preferences.js';
+import { assets, contentSecurityPolicy, htmlResponse, languageMenu, logo, themeToggle } from './ui/shell.js';
+
+/**
+ * The AI apps the landing names, in the hero, the drawing and the FAQ, in this
+ * order. An app is here only when a real connection from it to the hosted
+ * service is on record (docs/hosted-pilot-acceptance.md, docs/validation.md).
+ * The drawing holds from two to six.
+ */
+const apps: readonly { name: string; mark: MarkName }[] = [
+  { name: aiAppClients.chatgpt.name, mark: 'chatgpt' },
+  { name: aiAppClients.hermes.name, mark: 'hermes' },
+];
+const appNames = (locale: Locale) => new Intl.ListFormat(locale === 'es' ? 'es-ES' : 'en-GB').format(apps.map(app => app.name));
+
+/** The open-source package, also linked from the portal's FAQ. */
+export const repository = 'https://github.com/rudeayelo/aimharder-mcp';
+const asset = (name: string) => assets[name] ?? '';
+type Text = ReturnType<typeof landing>;
+
+/** Escaped text in which a number stays on the line of what it counts. */
+const prose = (text: string) => escape(text)
+  .replace(/(\d) (kg|%|×|de \d|burpees|swings|places|plazas)/g, '$1\u00a0$2')
+  .replace(/× (\d)/g, '×\u00a0$1');
+
+const signIn = (locale: Locale, compact = false) => button({ label: common(locale).signIn, href: '/sign-in', compact });
+/** Stops the movement of its section. The script shows it: without script nothing moves. */
+const pause = (t: Text) => `<button class="motion-pause" type="button" hidden${attributes({ 'aria-label': t.pauseMovement, 'data-pause': t.pauseMovement, 'data-resume': t.resumeMovement })}>${icon('pause', 'sm')}${icon('play', 'sm')}</button>`;
+
+/** A picture with one file per layout; the browser loads only the one that shows. */
+function picture(options: { from: string; wide: [string, number, number]; narrow: [string, number, number]; lazy?: boolean }): string {
+  const [wide, narrow] = [options.wide, options.narrow].map(([name, width, height]) => ({ file: asset(`kettle/${name}`), width, height })) as [{ file: string; width: number; height: number }, { file: string; width: number; height: number }];
+  return `<picture><source${attributes({ media: `(min-width:${options.from})`, srcset: wide.file, width: wide.width, height: wide.height })}><img${attributes({ src: narrow.file, width: narrow.width, height: narrow.height, alt: '', draggable: 'false', loading: options.lazy ? 'lazy' : undefined })}></picture>`;
+}
+
+function header(locale: Locale, t: Text): string {
+  return `<div class="top-sentinel" aria-hidden="true"></div><header class="top">${logo()}<nav class="top-nav" aria-label="${escape(t.pageNavigation)}"><a href="#how-it-works">${escape(t.howItWorks)}</a><a href="#faq">${escape(common(locale).faq)}</a></nav>${signIn(locale, true)}</header>`;
+}
+
+/**
+ * The hero. Its conversation is written finished; the script plays it once.
+ * The Kettle is a picture; the script replaces it with the live one, drawn in
+ * `hero-live`, a stage larger than the body so that a hop is not cut.
+ */
+function hero(locale: Locale, t: Text): string {
+  const headline = [...t.headline.first.map(escape), `<em>${t.headline.then.map(escape).join('<br>')}</em>`].join('<br>');
+  const { ask, offer, confirm, done } = t.conversation;
+  return `<section class="hero"><div class="hero-copy"><div class="hero-message"><h1>${headline}</h1><p class="hero-lead">${escape(t.lead)}</p></div>
+<div class="hero-act">${signIn(locale)}</div>
+<p class="hero-works">${escape(t.worksWith)} ${apps.map(app => `<span>${mark(app.mark)}${escape(app.name)}</span>`).join(' ')}</p></div>
+<div class="hero-stage"><div class="hero-kettle"${attributes({ 'data-script': asset('landing-kettle.js'), 'data-body': asset('kettle/kettle-body-32k.sog') })}>${picture({ from: '40em', wide: ['kettle-poster-hero-wide.webp', 759, 880], narrow: ['kettle-poster-hero-narrow.webp', 594, 696] })}<div class="hero-live"></div></div>
+<div class="hero-talk"><p class="bubble bubble--person">${prose(ask)}</p><p class="bubble bubble--answer"><span>${prose(offer)}</span></p><p class="bubble bubble--person hero-confirm">${prose(confirm)}</p><p class="bubble bubble--answer hero-done">${icon('check')}<span>${prose(done)}</span></p></div></div></section>`;
+}
+
+function questions(t: Text): string {
+  const lines = t.questionLines.map(line => `<div class="ask-line"><ul>${line.map(question => `<li>${prose(question)}</li>`).join('')}</ul></div>`).join('');
+  const talk = t.exchanges.map(([question, answer, detail]) => `<li><p class="bubble bubble--person">${prose(question!)}</p><p class="bubble bubble--answer"><span><b>${prose(answer!)}</b> ${prose(detail!)}</span></p></li>`).join('');
+  return `<section class="ask" aria-labelledby="ask-title"><h2 id="ask-title">${escape(t.questionsTitle)}</h2>
+<div class="ask-stage"><div class="ask-texture" aria-hidden="true">${lines}</div><ul class="ask-talk" role="list">${talk}</ul>${pause(t)}</div></section>`;
+}
+
+function network(locale: Locale, t: Text): string {
+  const names = apps.map((app, i) => `<span class="net-app net-app--${halfRowsFromMiddle(i, apps.length)}">${mark(app.mark)}<span class="net-name">${escape(app.name)}</span></span>`).join('');
+  return `<section class="net" id="how-it-works" aria-labelledby="net-title"><div class="net-flow">
+<div class="net-intro"><h2 id="net-title">${escape(t.startTitle)}</h2><p>${escape(t.startText(brand.name))}</p></div>
+<span class="net-from" aria-hidden="true">AimHarder</span>
+<span class="net-leg" aria-hidden="true"><i class="net-wire"></i><i class="net-run"><i class="net-pulse"></i><i class="net-pulse"></i></i></span>
+<span class="net-kettle" aria-hidden="true">${picture({ from: '70em', wide: ['kettle-network-wide.webp', 3136, 2016], narrow: ['kettle-network-narrow.webp', 3136, 2080], lazy: true })}</span>
+<span class="net-fans" aria-hidden="true">${networkFans(apps.length)}</span>
+<span class="net-apps" aria-hidden="true">${names}</span></div>
+<p class="visually-hidden">${escape(`${t.worksWith} ${appNames(locale)}.`)}</p>${pause(t)}</section>`;
+}
+
+function frequentQuestions(locale: Locale, t: Text): string {
+  const items = Object.values(t.questions).map(({ question, answer }) => ({ question, answer: answer(appNames(locale)) }));
+  return `<section class="help" id="faq" aria-labelledby="faq-title"><div><h2 id="faq-title">${escape(t.faqTitle)}</h2><p class="help-write">${escape(t.noAnswer)} <a href="mailto:${escape(brand.supportEmail)}">${escape(t.writeToUs)}</a></p></div>${faq(items)}</section>`;
+}
+
+/** The closing and the footer: the page ends in one dark container, in both themes. */
+function end(request: Request, t: Text): string {
+  const preferences = preferencesOf(request);
+  const c = common(preferences.locale);
+  // Privacy joins these links once its page exists (#139); no link may lead to a missing page.
+  return `<div class="end"><section class="end-closing" aria-labelledby="closing-title"><h2 id="closing-title">${escape(t.closing.first)} <span>${escape(t.closing.then)}</span></h2>${signIn(preferences.locale)}</section>
+<footer class="end-footer"><nav class="end-links" aria-label="${escape(t.footer)}"><a href="${repository}" rel="noreferrer">GitHub</a><a href="mailto:${escape(brand.supportEmail)}">${escape(brand.supportEmail)}</a></nav><p class="footer-disclosure">${escape(c.disclosure)}</p><div class="footer-bottom"><p>${escape(c.copyright(brand.name, new Date().getUTCFullYear()))}</p><div class="footer-preferences">${languageMenu(preferences.locale, '/')}${themeToggle(preferences, '/')}</div></div></footer></div>`;
+}
+
+export function landingPage(request: Request, env: HostedEnvironment): Response {
+  const { locale, theme } = preferencesOf(request);
+  const t = landing(locale);
+  const title = [...t.headline.first, ...t.headline.then].join(' ').replace(/\.$/, '');
+  const fonts = ['fonts/geist-latin-wght-normal.woff2', 'fonts/krona-one-latin-400-normal.woff2'];
+  const head = [
+    '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
+    `<title>${escape(title)} · ${escape(brand.name)}</title><meta${attributes({ name: 'description', content: t.lead })}><link${attributes({ rel: 'canonical', href: new URL('/', env.BASE_URL).href })}>`,
+    // The headline and the logo are drawn once, in their own type.
+    ...fonts.map(font => `<link${attributes({ rel: 'preload', as: 'font', type: 'font/woff2', href: asset(font), crossorigin: true })}>`),
+    ...['portal.css', 'landing.css'].map(sheet => `<link rel="stylesheet" href="${escape(asset(sheet))}">`),
+    `<script src="${escape(asset('landing.js'))}" defer></script>`,
+  ].join('');
+  const html = `<!doctype html><html lang="${locale}"${theme === 'system' ? '' : ` data-theme="${theme}"`}><head>${head}</head><body>${header(locale, t)}<main>${hero(locale, t)}${questions(t)}${network(locale, t)}${frequentQuestions(locale, t)}</main>${end(request, t)}</body></html>`;
+  return htmlResponse(html, contentSecurityPolicy({ scripts: true, kettle: true }));
+}

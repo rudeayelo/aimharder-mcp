@@ -8,7 +8,8 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 
 const hashed = (path, bytes) => `${path.slice(0, -extname(path).length)}.${hash(bytes)}${extname(path)}`;
 const published = /\.(woff2|txt|svg|png|js)$/;
 const kettleAssets = '../design/assets/kettle';
-const kettleFiles = ['kettle-body-32k.sog', 'kettle-poster-celebration.webp'];
+const kettleFiles = ['kettle-body-32k.sog', 'kettle-poster-celebration.webp',
+  'kettle-poster-hero-wide.webp', 'kettle-poster-hero-narrow.webp', 'kettle-network-wide.webp', 'kettle-network-narrow.webp'];
 
 /** Long-lived caching is safe because every published name carries its content hash. */
 const headers = `/assets/*
@@ -18,9 +19,10 @@ const headers = `/assets/*
 
 /**
  * Writes the Static Assets directory for a Worker bundle: every file under
- * assets/ with a content hash in its name, the celebration's Kettle (its
- * body, poster and bundled script), the portal stylesheet (tokens from
- * Figma and brand.ts, then src/ui/portal.css) and the `_headers` rules.
+ * assets/ with a content hash in its name, the Kettle (its body, its pictures
+ * and the scripts that bundle its module), the landing's script, the portal
+ * stylesheet (tokens from Figma and brand.ts, then src/ui/portal.css), the
+ * landing's (src/ui/landing.css) and the `_headers` rules.
  * `plugins` are the Worker build's plugins, so a substituted brand module
  * (tests/brand.test.ts) also changes the stylesheet. Returns the manifest that
  * maps each logical name (`portal.css`, `fonts/…`) to its public path.
@@ -36,22 +38,29 @@ export async function buildAssets(directory, plugins = []) {
   };
   for (const file of (await readdir('assets', { recursive: true })).filter(file => published.test(file)).sort())
     await write(file, await readFile(join('assets', file)));
-  // The celebration (D15): the Kettle's body and poster from the design assets, and one
-  // script that bundles the Kettle module with three.js (resolved from this package).
+  // The Kettle's body and pictures from the design assets, and the two scripts that bundle its
+  // module with three.js (resolved from this package): the celebration (D15) and the landing's hero.
   for (const file of kettleFiles) await write(`kettle/${file}`, await readFile(join(kettleAssets, file)));
   // three.js is MIT: its notice is published next to the bundle, and the bundle's first line points to it.
   const three = JSON.parse(await readFile(resolve('node_modules/three/package.json'), 'utf8'));
   await write('licenses/three.txt', await readFile(resolve('node_modules/three/LICENSE')));
-  const celebration = await build({ entryPoints: ['browser/celebration.js'], bundle: true, minify: true, format: 'iife', target: 'es2022', platform: 'browser',
-    nodePaths: [resolve('node_modules')], legalComments: 'none', write: false, logLevel: 'silent',
-    banner: { js: `/*! Includes three.js ${three.version} (${three.license} License): ${manifest['licenses/three.txt']} */` } });
-  await write('celebration.js', celebration.outputFiles[0].contents);
+  const script = async (name, options = {}) => {
+    const { outputFiles } = await build({ entryPoints: [`browser/${name}`], bundle: true, minify: true, format: 'iife', target: 'es2022', platform: 'browser',
+      nodePaths: [resolve('node_modules')], legalComments: 'none', write: false, logLevel: 'silent', ...options });
+    await write(name, outputFiles[0].contents);
+  };
+  const banner = { js: `/*! Includes three.js ${three.version} (${three.license} License): ${manifest['licenses/three.txt']} */` };
+  await script('celebration.js', { banner });
+  // The landing's script imports the hero's Kettle by its address, once the page is usable: a module of its own.
+  await script('landing-kettle.js', { banner, format: 'esm' });
+  await script('landing.js');
   // Bundle the stylesheet module the same way as the Worker, then run it here.
   const module = join(directory, '..', `${directory.split('/').at(-1)}-stylesheet.mjs`);
   await build({ entryPoints: ['src/ui/stylesheet.ts'], outfile: module, bundle: true, format: 'esm', platform: 'node', plugins, logLevel: 'silent' });
-  const { stylesheet } = await import(`${pathToFileURL(module).href}?${Date.now()}`);
+  const { stylesheet, landingStylesheet } = await import(`${pathToFileURL(module).href}?${Date.now()}`);
   await rm(module, { force: true });
   await write('portal.css', Buffer.from(stylesheet(await readFile('src/ui/portal.css', 'utf8'), manifest)));
+  await write('landing.css', Buffer.from(landingStylesheet(await readFile('src/ui/landing.css', 'utf8'))));
   await writeFile(join(directory, '_headers'), headers);
   return manifest;
 }

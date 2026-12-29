@@ -2,7 +2,7 @@
  * Languages. Every user-facing text lives in a message catalog with an
  * English and a Spanish entry; `messages()` makes a missing or extra Spanish
  * key a type error. A message is a string, or a function when it takes values
- * (an escaped name, or markup the caller built). Catalogs live next to the
+ * (an escaped name, or markup the caller built), or a list of messages. Catalogs live next to the
  * code of their area (src/messages/<area>.ts), so screens of different areas
  * do not edit one file.
  */
@@ -16,7 +16,7 @@ export function isLocale(value: unknown): value is Locale {
   return typeof value === 'string' && (locales as readonly string[]).includes(value);
 }
 
-type Message = string | ((...values: never[]) => string) | { readonly [key: string]: Message };
+type Message = string | ((...values: never[]) => string) | readonly Message[] | { readonly [key: string]: Message };
 
 export function messages<T extends Record<string, Message>>(catalog: { en: T; es: NoInfer<T> }): (locale: Locale) => T {
   return locale => catalog[locale];

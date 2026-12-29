@@ -109,6 +109,9 @@ function shadow(effects: Effect[], tokens: FigmaTokens): string {
 
 const slug = (name: string) => name.toLowerCase().replaceAll('/', '-').replaceAll(' ', '-');
 
+/** The Dark color roles, for a part of a page that is dark in both themes (the end of the landing). */
+export const darkColors = (brand: Brand, tokens: FigmaTokens = figmaTokens): string => colorDeclarations(tokens, 'Dark', brand).join(';');
+
 /**
  * The token stylesheet: Light values on `:root`, Dark values when the saved
  * theme is dark or, with no saved theme, when the system prefers dark. The

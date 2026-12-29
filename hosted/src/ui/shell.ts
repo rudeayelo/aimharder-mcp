@@ -61,8 +61,8 @@ export type PageOptions = {
 
 /**
  * The Content-Security-Policy of a page: own files only, no inline styles or
- * scripts. `kettle`: the page shows the celebration, whose script fetches the
- * Kettle's body from this origin (kettle/README.md › Content-Security-Policy).
+ * scripts. `kettle`: the page shows the live Kettle, whose script fetches its
+ * body from this origin (kettle/README.md › Content-Security-Policy).
  */
 export function contentSecurityPolicy(options: { mcpCallback?: string | undefined; scripts?: boolean | undefined; kettle?: boolean | undefined }): string {
   // Chrome applies form-action to the entire submission redirect chain.
@@ -74,17 +74,17 @@ export function contentSecurityPolicy(options: { mcpCallback?: string | undefine
 const nextTheme: Record<Theme, Theme> = { system: 'light', light: 'dark', dark: 'system' };
 const themeIcon = { system: 'sun-moon', light: 'sun', dark: 'moon' } as const;
 
-function logo(): string {
+export function logo(): string {
   return `<a class="logo" href="/" aria-label="${escape(brand.name)}"><span class="logo-lead" aria-hidden="true">${escape(brand.wordmark.lead)}</span><span class="logo-rest" aria-hidden="true">${escape(brand.wordmark.rest)}</span></a>`;
 }
 
-function languageMenu(locale: Locale, next: string): string {
+export function languageMenu(locale: Locale, next: string): string {
   const t = common(locale);
   const items = locales.map(code => `<a href="/lang/${code}?${new URLSearchParams({ next })}" lang="${code}" hreflang="${code}"${code === locale ? ' aria-current="true"' : ''}>${escape(localeNames[code])}${code === locale ? icon('check', 'sm') : ''}</a>`).join('');
   return `<details class="language"><summary aria-label="${escape(`${t.language}: ${localeNames[locale]}`)}">${icon('languages', 'sm')}<span>${escape(localeNames[locale])}</span>${icon('chevron-down', 'sm')}</summary><nav class="language-menu" aria-label="${escape(t.language)}">${items}</nav></details>`;
 }
 
-function themeToggle(preferences: Preferences, next: string): string {
+export function themeToggle(preferences: Preferences, next: string): string {
   const t = common(preferences.locale);
   const label = { light: t.switchToLight, dark: t.switchToDark, system: t.useSystemTheme }[nextTheme[preferences.theme]];
   return `<form class="theme-toggle" method="post" action="/preferences/theme">${hiddenFields({ theme: nextTheme[preferences.theme], next })}<button type="submit" aria-label="${escape(label)}">${icon(themeIcon[preferences.theme])}</button></form>`;
@@ -94,6 +94,22 @@ function footer(preferences: Preferences, next: string, faqNext: string): string
   const t = common(preferences.locale);
   // Privacy is linked once its page exists (#139); no link may lead to a missing page.
   return `<footer class="shell-footer"><nav class="footer-links" aria-label="${escape(brand.name)}"><a href="/faq?${new URLSearchParams({ next: faqNext })}">${escape(t.faq)}</a><a href="mailto:${escape(brand.supportEmail)}">${escape(brand.supportEmail)}</a></nav><p class="footer-disclosure">${escape(t.disclosure)}</p><div class="footer-bottom"><p>${escape(t.copyright(brand.name, new Date().getUTCFullYear()))}</p><div class="footer-preferences">${languageMenu(preferences.locale, next)}${themeToggle(preferences, next)}</div></div></footer>`;
+}
+
+/** A page with the response headers every page shares. */
+export function htmlResponse(html: string, policy: string, status = 200): Response {
+  return new Response(html, {
+    status,
+    headers: {
+      'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
+      // Origin-only referrers keep capabilities private without causing browser
+      // form POSTs to serialize their Origin as null under no-referrer.
+      'referrer-policy': 'strict-origin', 'x-content-type-options': 'nosniff',
+      'content-security-policy': policy,
+      // The page depends on the language and theme cookies and on Accept-Language.
+      vary: 'Cookie, Accept-Language',
+    },
+  });
 }
 
 const administrators = new WeakSet<Request>();
@@ -128,18 +144,7 @@ export function page(request: Request, options: PageOptions): Response {
       : pageTitle(options.title, sectionTop ? 'page-title page-title--section' : undefined),
   ].join('');
   const html = `<!doctype html><html lang="${preferences.locale}"${preferences.theme === 'system' ? '' : ` data-theme="${preferences.theme}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><link rel="stylesheet" href="${escape(assets['portal.css'] ?? '')}">${scripts}</head><body><div class="shell"${options.layer ? ' inert' : ''}><header class="shell-header">${logo()}</header><main class="shell-main shell-main--${layout}">${intro}${options.body}</main>${footer(preferences, next, faqNext)}</div>${options.layer ? layer({ ...options.layer, modal: true }) : ''}</body></html>`;
-  return new Response(html, {
-    status: options.status ?? 200,
-    headers: {
-      'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
-      // Origin-only referrers keep capabilities private without causing browser
-      // form POSTs to serialize their Origin as null under no-referrer.
-      'referrer-policy': 'strict-origin', 'x-content-type-options': 'nosniff',
-      'content-security-policy': contentSecurityPolicy({ mcpCallback: options.mcpCallback, scripts: Boolean(options.scripts?.length), kettle: options.scripts?.includes('celebration.js') }),
-      // The page depends on the language and theme cookies and on Accept-Language.
-      vary: 'Cookie, Accept-Language',
-    },
-  });
+  return htmlResponse(html, contentSecurityPolicy({ mcpCallback: options.mcpCallback, scripts: Boolean(options.scripts?.length), kettle: options.scripts?.includes('celebration.js') }), options.status);
 }
 
 /**

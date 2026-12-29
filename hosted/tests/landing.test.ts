@@ -1,0 +1,72 @@
+// The public landing at the Worker's HTTP boundary: who gets it at `/`, and
+// that its three places name the same AI apps.
+import { afterAll, beforeAll, expect, test } from 'vitest';
+import { SyntheticAimHarder, origin, startPortal, type Portal } from './aimharder-portal-fixture.js';
+import { App, allowApp, chatgpt, registerApps, workerFetch } from './ai-apps-fixture.js';
+import { brand } from '../src/brand.js';
+
+const upstream = new SyntheticAimHarder();
+const email = 'lmoreno.synthetic@example.invalid';
+let portal: Portal;
+const home = (headers: Record<string, string> = {}) => workerFetch(portal)(`${origin}/`, { redirect: 'manual', headers });
+const isLanding = (html: string) => html.includes('<section class="hero">');
+
+beforeAll(async () => {
+  portal = await startPortal(upstream, 'landing-worker');
+  await registerApps(portal);
+  upstream.accounts.set(email, { id: 4101, password: 'synthetic-aimharder-password-canary', gyms: [{ role: 'client', gym: 'North Training', centre_url: 'north-training.aimharder.es', boid: 301 }] });
+}, 60_000);
+afterAll(async () => { await portal?.dispose(); expect(upstream.unexpected).toEqual([]); });
+
+test('`/` is the landing without a session, expired or never there, and with one it still leads where it did', async () => {
+  const visitor = await home();
+  expect(visitor.status).toBe(200);
+  expect(visitor.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+  const html = await visitor.text();
+  expect(isLanding(html)).toBe(true);
+  expect(html).toContain('href="/sign-in"');
+  // The CSP blocks both, and a blocked style is a broken page without an error in this test's reach.
+  expect(html).not.toMatch(/\sstyle=|<style|<script(?! src=)/);
+
+  // Signed in, first setup not finished; then finished.
+  await portal.link('portal-fixture', email);
+  const cookie = await portal.signIn(email);
+  const during = await home({ cookie });
+  expect([during.status, during.headers.get('location')]).toEqual([303, '/setup/app']);
+  await allowApp(portal, new App(chatgpt.id, chatgpt.callback), cookie);
+  const complete = await home({ cookie });
+  expect(complete.status).toBe(200);
+  const settings = await complete.text();
+  expect(isLanding(settings)).toBe(false);
+  expect(settings).toContain('href="/connections"');
+
+  const database = await portal.worker.getD1Database('AUTH_DB');
+  // A person whose access was suspended still goes to Sign in.
+  await database.prepare("UPDATE portal_participant SET status='suspended' WHERE userId='portal-fixture'").run();
+  const suspended = await home({ cookie });
+  expect([suspended.status, suspended.headers.get('location')]).toEqual([303, '/sign-in']);
+  await database.prepare("UPDATE portal_participant SET status='active' WHERE userId='portal-fixture'").run();
+  await database.prepare("UPDATE session SET expiresAt='2020-01-01T00:00:00.000Z' WHERE userId='portal-fixture'").run();
+  const expired = await home({ cookie });
+  expect(expired.status).toBe(200);
+  expect(isLanding(await expired.text())).toBe(true);
+});
+
+test('the hero, the drawing and the FAQ name the same AI apps, and only the FAQ says it is by invitation', async () => {
+  for (const [locale, invitation, and] of [['en', /invitation/i, 'and'], ['es', /invitaci[oó]n/i, 'y']] as const) {
+    const html = await (await home({ cookie: `portal_lang=${locale}` })).text();
+    expect(html).toContain(`<html lang="${locale}"`);
+    const part = (from: string, to: string) => html.slice(html.indexOf(from), html.indexOf(to, html.indexOf(from)));
+    const text = (markup: string) => markup.replace(/<svg.*?<\/svg>/gs, '').replace(/<[^>]+>/g, '\n').split('\n').map(line => line.trim()).filter(Boolean);
+    const hero = text(part('<p class="hero-works">', '</p>')).slice(1);
+    const drawing = text(part('<span class="net-apps"', '</div>'));
+    expect(hero.length, locale).toBeGreaterThan(0);
+    expect(drawing, locale).toEqual(hero);
+    const list = `${hero.slice(0, -1).join(', ')} ${and} ${hero.at(-1)}`;
+    const faq = part('<section class="help"', '</section>');
+    expect(faq, locale).toContain(`<p>${list}.`);
+    expect(faq, locale).toMatch(invitation);
+    expect(html.replace(faq, ''), locale).not.toMatch(invitation);
+    expect(html).toContain(`href="mailto:${brand.supportEmail}"`);
+  }
+});

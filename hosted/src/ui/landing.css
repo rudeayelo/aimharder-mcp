@@ -1,0 +1,339 @@
+/*
+ * The landing (src/landing.ts), linked after portal.css: the logo, the buttons,
+ * the FAQ, the Language and Theme controls and every token come from there.
+ * Colors are roles; the landing's own ones are in stylesheet.ts.
+ */
+:root {
+  --radius-bar: 22px; /* a button's radius (10) plus the bar's padding (12) */
+  --edge: var(--space-2); /* from the window's edge to a container */
+  --bar-pad: var(--space-3);
+  --gutter: calc(var(--edge) + var(--bar-pad)); /* text and the header's items */
+  --hero-radius: var(--radius-bar);
+  --bar-height: calc(max(40px, 1.25rem + 16px) + 2 * var(--bar-pad));
+  --section: var(--space-16);
+  --out: cubic-bezier(.22, .8, .3, 1);
+}
+@media (min-width: 40em) { :root { --gutter: var(--space-10); } }
+@media (min-width: 70em) {
+  :root {
+    --edge: var(--space-4); --gutter: max(var(--space-16), calc((100% - 1152px) / 2));
+    --hero-radius: var(--radius-xl); --section: calc(2 * var(--space-12));
+  }
+}
+html { scroll-behavior: smooth; scroll-padding-top: calc(var(--edge) + var(--bar-height)); }
+h2 { padding: 0 var(--gutter); text-align: center; text-wrap: balance; font: var(--text-heading-l); font-size: min(var(--font-size-3xl), 15vw); letter-spacing: var(--text-heading-l-tracking); }
+@media (min-width: 70em) { h2 { font: var(--text-display); letter-spacing: var(--text-display-tracking); } }
+
+/*
+ * Header. Its box never changes: only the surface behind it fades in when the
+ * page leaves the top. It stays on screen only with the script that does that.
+ */
+.top {
+  position: relative; z-index: 2; display: flex; align-items: center; gap: var(--space-3); height: var(--bar-height);
+  margin: var(--edge) var(--gutter) calc(-1 * var(--bar-height));
+}
+.js .top { position: sticky; top: var(--edge); }
+.top::before {
+  content: ""; position: absolute; z-index: -1; inset: 0 calc(-1 * var(--bar-pad)); border-radius: var(--radius-bar);
+  background: var(--color-surface-raised); border: var(--border-width-default) solid var(--color-border-subtle); box-shadow: var(--shadow-elevation-2);
+  opacity: 0; transition: opacity 200ms ease-out;
+}
+.top.is-floating::before { opacity: 1; }
+/* Translucent where the browser can blur the page behind it, unless the system asks for less transparency. */
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  @media not (prefers-reduced-transparency: reduce) {
+    .top::before { background: var(--bar-bg); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+    .top.is-floating .top-nav a { color: var(--color-text-primary); }
+  }
+}
+.top-sentinel { position: absolute; top: 0; left: 0; width: 1px; height: var(--edge); pointer-events: none; }
+.top .logo { flex-wrap: nowrap; margin-right: auto; font-size: min(1.25rem, 24px, 6.25vw); white-space: nowrap; }
+.top .button { flex: none; padding-inline: calc(var(--space-4) - var(--border-width-default)); font-size: min(.875rem, 5vw); }
+.top-nav { display: none; gap: var(--space-1); margin-right: var(--space-3); }
+.top-nav a { display: flex; align-items: center; min-height: var(--size-control); padding: 0 var(--space-3); border-radius: var(--radius-sm); font: var(--text-label-s); color: var(--color-text-secondary); }
+.top-nav a:hover { color: var(--color-text-primary); }
+@media (min-width: 70em) { .top-nav { display: flex; } }
+
+/* A bubble of a conversation, in the hero and in the questions. */
+.bubble { width: fit-content; max-width: 100%; border-radius: var(--radius-lg); }
+.bubble--person { margin-left: auto; background: var(--chat-person-bg); color: var(--chat-person-text); border-bottom-right-radius: var(--radius-sm); }
+.bubble--answer { border-bottom-left-radius: var(--radius-sm); }
+/* An answer being written (browser/writing.js): dots, then groups of words. Only the bubble changes size; its text already has the final lines. */
+.writing { overflow: hidden; }
+.writing i { font-style: normal; opacity: 0; }
+.writing i.on { opacity: 1; }
+.writing.is-live i.on { transition: opacity min(var(--time), 200ms) ease-out; }
+.dots { position: absolute; left: var(--bubble-pad); top: 0; display: flex; align-items: center; gap: 5px; height: 100%; opacity: 0; }
+.dots b { width: 6px; height: 6px; border-radius: 50%; background: var(--color-text-secondary); }
+.has-dots .dots { opacity: 1; }
+.writing.is-live:not(.has-dots) .dots { transition: opacity 80ms linear; }
+.writing.is-live.has-dots .dots b { animation: think 1s ease-in-out infinite both; }
+.dots b:nth-child(2) { animation-delay: 150ms !important; }
+.dots b:nth-child(3) { animation-delay: 300ms !important; }
+@keyframes think { 0%, 60%, 100% { opacity: .35; } 30% { opacity: 1; } }
+
+/* Pause: only a small icon at rest. The icon, not its target, sits on the gutter. */
+.motion-pause { position: absolute; right: calc(var(--gutter) - var(--space-4)); bottom: var(--space-2); width: var(--size-touch-target); height: var(--size-touch-target); padding: var(--space-4); border: 0; border-radius: var(--radius-md); background: none; color: var(--color-icon-secondary); cursor: pointer; }
+.motion-pause:hover { background: var(--color-surface-hover); }
+.motion-pause .icon { display: block; }
+.motion-pause .icon + .icon, [data-paused] .motion-pause .icon:first-child { display: none; }
+[data-paused] .motion-pause .icon + .icon { display: block; }
+@media (prefers-reduced-motion: reduce) { .motion-pause { display: none; } }
+
+/* Hero */
+.hero {
+  position: relative; display: flex; flex-direction: column; gap: var(--space-10);
+  margin: 0 var(--edge); padding: calc(var(--bar-height) + var(--space-8)) var(--bar-pad) var(--space-8);
+  overflow: hidden; overflow: clip; border-radius: var(--hero-radius);
+  background: linear-gradient(var(--hero-gradient-start) -15%, var(--hero-gradient-end) 125%);
+}
+.hero-copy { display: contents; }
+/* Above the live Kettle's stage, which is larger than the Kettle. */
+.hero-message, .hero-act, .hero-works, .hero-talk { position: relative; z-index: 1; }
+.hero-message { display: flex; flex-direction: column; gap: var(--space-4); }
+h1 { font: 600 min(2.75rem, 18.5vw)/1.09 var(--font-family-ui); letter-spacing: -1.1px; overflow-wrap: break-word; }
+h1 em { font-style: normal; color: var(--color-text-brand); }
+.hero-act { display: flex; margin-top: calc(var(--space-6) - var(--space-10)); }
+.hero-act .button { flex: 1; }
+.hero-act .button, .end-closing .button { padding-inline: calc(var(--space-10) - var(--border-width-default)); }
+.hero-works { order: 3; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); font: var(--text-body-s); }
+.hero-works span { display: flex; align-items: center; gap: var(--space-2); }
+.hero-works .mark { width: 20px; height: 20px; color: inherit; }
+.hero-stage { position: relative; padding-bottom: 84px; }
+.hero-talk { display: flex; flex-direction: column; gap: var(--space-3); }
+.hero-talk .bubble { --bubble-pad: var(--space-4); max-width: min(100%, 15rem); padding: var(--space-3) var(--bubble-pad); }
+.hero-talk .bubble--answer { background: var(--color-surface-raised); box-shadow: var(--shadow-elevation-1); }
+.hero-confirm { margin-top: 40px; }
+.hero-done { display: flex; gap: var(--space-2); margin-left: 122px; }
+.hero-done .icon { width: 20px; height: 1.5rem; }
+.hero-kettle { position: absolute; bottom: 0; left: -62px; width: 172px; height: 202px; }
+.hero-kettle::before { content: ""; position: absolute; left: 15%; right: 15%; bottom: 0; height: 7.3%; border-radius: 50%; background: var(--hero-kettle-shadow); filter: blur(8px); }
+.hero-kettle img { position: relative; display: block; width: 100%; height: 100%; }
+/*
+ * The live Kettle's stage: 620 × 920 around a body of 434 × 504 at (92, 276),
+ * so its hop and its turn stay inside (browser/landing-kettle.js has the camera).
+ * The frame around the body takes the pointer, so only the body can be grabbed.
+ */
+.hero-live, .hero-kettle::after { position: absolute; left: -21.2%; top: -54.76%; width: 142.86%; height: 182.54%; }
+.hero-live { visibility: hidden; }
+.hero-kettle.is-live .hero-live { visibility: visible; }
+.hero-kettle.is-live picture { visibility: hidden; }
+.hero-kettle.is-live::after { content: ""; clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 14.8% 30%, 84.8% 30%, 84.8% 84.8%, 14.8% 84.8%, 14.8% 30%); }
+@media (min-width: 40em) and (max-width: 69.99em) {
+  .hero { padding-inline: calc(var(--gutter) - var(--edge)); }
+  .hero-act .button { flex: none; }
+  .hero-stage { display: flex; justify-content: center; align-items: center; gap: var(--space-10); padding: 0; }
+  .hero-kettle { position: relative; left: 0; width: 290px; height: 340px; }
+  .hero-confirm { margin-top: 0; }
+  .hero-done { margin-left: 0; }
+}
+@media (min-width: 70em) {
+  .hero { display: grid; grid-template-columns: 480px minmax(0, 1fr); align-items: center; gap: 0; min-height: 640px; padding-inline: calc(var(--gutter) - var(--edge)); }
+  .hero-copy { display: flex; flex-direction: column; }
+  .hero-message { gap: var(--space-6); }
+  h1 { font-size: min(3.75rem, 88px); line-height: 1.067; letter-spacing: -1.5px; }
+  .hero-lead { font: var(--text-body-l); }
+  .hero-act { margin-top: var(--space-8); }
+  .hero-act .button { flex: none; }
+  .hero-works { margin-top: var(--space-12); }
+  .hero-stage { display: flex; align-items: center; justify-content: flex-end; gap: 37px; padding: 0; }
+  .hero-talk { flex: none; width: 240px; }
+  .hero-confirm { margin-top: 0; }
+  .hero-done { margin-left: 0; }
+  .hero-kettle { position: relative; left: auto; flex: 0 1 379px; width: auto; height: auto; margin-block: 16px -16px; }
+  .hero-kettle img { height: auto; }
+}
+/*
+ * The conversation plays once (browser/hero.js). Its bubbles wait hidden, in
+ * their final place, so nothing moves around them. If the script does not
+ * come, they show by themselves.
+ */
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  .hero-talk:not([data-talk]) .bubble { opacity: 0; animation: hero-show 0s 3s forwards; }
+}
+@keyframes hero-show { to { opacity: 1; } }
+.hero-talk[data-talk=playing] .bubble:not(.is-said, .writing) { opacity: 0; }
+.hero-talk[data-talk=playing] .bubble--person.is-said { animation: hero-say 500ms var(--out) backwards, hero-show-in 300ms 180ms ease-out backwards; }
+.hero-talk .writing { position: absolute; margin: 0; animation: hero-say 500ms var(--out) backwards, hero-show-in 300ms 180ms ease-out backwards; transition: width var(--time) var(--out), height var(--time) var(--out); }
+.hero-talk .writing .icon { transition: opacity 200ms ease-out; }
+.hero-talk .has-dots .icon { opacity: 0; }
+@keyframes hero-say { from { transform: translateY(16px); } }
+@keyframes hero-show-in { from { opacity: 0; } }
+
+/* Questions: one surface of text behind a conversation. The lines share the height, so they stay evenly spaced at any text size. */
+.ask { padding-top: var(--section); }
+.ask-stage { position: relative; margin-top: var(--space-6); padding: var(--space-16) var(--space-5) calc(2 * var(--space-12)); }
+.ask-texture {
+  position: absolute; inset: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; max-width: 1920px; margin: 0 auto;
+  font: var(--text-heading-s); color: var(--color-text-secondary); opacity: var(--texture-opacity); user-select: none; pointer-events: none;
+  --side: 14%; --cap: 14%;
+  mask-image: linear-gradient(transparent, black var(--cap) calc(100% - var(--cap)), transparent), linear-gradient(90deg, transparent, black var(--side) calc(100% - var(--side)), transparent); mask-composite: intersect;
+}
+@media (min-width: 40em) {
+  .ask-stage { padding-bottom: var(--space-16); }
+  .ask-texture { --side: 12%; --cap: 20%; }
+}
+.ask-line { display: flex; width: max-content; margin-left: var(--start); }
+.ask-line ul { display: flex; }
+.ask-line li { padding-right: var(--space-6); white-space: nowrap; }
+.ask-line:nth-child(1) { --start: -60px; --lap: 170s; }
+.ask-line:nth-child(2) { --start: -240px; --lap: 186s; }
+.ask-line:nth-child(3) { --start: -130px; --lap: 162s; }
+.ask-line:nth-child(4) { --start: -310px; --lap: 178s; }
+.ask-line:nth-child(5) { --start: -20px; --lap: 194s; }
+.ask-line:nth-child(6) { --start: -200px; --lap: 166s; }
+.ask-line:nth-child(7) { --start: -350px; --lap: 182s; }
+.ask-line:nth-child(8) { --start: -90px; --lap: 174s; }
+.ask-line:nth-child(9) { --start: -270px; --lap: 190s; }
+.ask-line:nth-child(10) { --start: -160px; --lap: 170s; }
+.ask-line:nth-child(11) { --start: -40px; --lap: 184s; }
+/* Without movement: the first two exchanges, still. The rest of the list is there for assistive technology. */
+.ask-talk, .ask-play { position: relative; max-width: 35rem; margin: 0 auto; font: var(--text-body-l); }
+.ask-talk li + li { margin-top: var(--space-10); }
+.ask-talk li { display: flex; flex-direction: column; gap: var(--space-3); }
+.ask-talk li:nth-child(n + 3), .ask-talk.is-behind { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+.ask .bubble { --bubble-pad: var(--space-5); padding: var(--space-3) var(--bubble-pad); box-shadow: var(--shadow-elevation-2); }
+.ask .bubble--answer { max-width: min(100%, 19.5rem); padding-block: var(--space-4); background: var(--color-surface-selected); }
+@media (min-width: 40em) { .ask .bubble--answer { max-width: 100%; } }
+.ask .bubble--answer span > b { display: block; margin-bottom: var(--space-1); font: var(--text-heading-s); }
+/* With movement (browser/questions.js): three bubbles on screen, and the script says which place each one has. */
+@keyframes drift { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: no-preference) {
+  .ask-stage[data-motion] { padding-bottom: var(--space-16); }
+  .ask-stage[data-motion] .ask-line { animation: drift var(--lap) linear infinite; }
+  .ask-stage[data-motion] .ask-line:nth-child(even) { animation-direction: reverse; }
+  .ask-stage[data-motion=paused] .ask-line { animation-play-state: paused; }
+  .ask-stage[data-motion] .ask-line:nth-child(n + 10) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .ask-play { display: none; } }
+.ask-play[data-still] * { transition: none !important; }
+.ask-play .bubble { position: absolute; bottom: 0; left: 0; opacity: 0; transform: translateY(calc(var(--y) + 16px)); }
+.ask-play .bubble--person { left: auto; right: 0; margin-top: var(--space-6); }
+.ask-play .bubble--answer { margin-top: var(--space-3); }
+.ask-play:not(.measuring) .bubble { max-width: none; }
+.ask-play :is([data-slot="0"], [data-slot="1"], [data-slot="2"]) { opacity: 1; transform: translateY(var(--y)); }
+.ask-play [data-slot="3"] { transform: translateY(var(--y)); }
+.ask-play [data-slot="0"] { transition: transform var(--time) var(--out), opacity min(var(--time), 300ms) ease-out calc(var(--time) * .36), width var(--time) var(--out), height var(--time) var(--out); }
+.ask-play :is([data-slot="1"], [data-slot="2"]) { transition: transform var(--time) var(--out); }
+.ask-play [data-slot="3"] { transition: transform var(--time) var(--out), opacity calc(var(--time) * .4) ease-out; }
+
+/*
+ * «Two steps to get started»: AimHarder, a line, the Kettle, and a line to each
+ * app. The lengths of the lines are landing-network.ts's.
+ */
+.net { position: relative; padding: var(--section) 0 var(--space-12); container-type: inline-size; --wire: var(--color-text-secondary); --pulse: var(--color-border-selected); }
+.net h2 { padding: 0; }
+/* A header link leaves the title 24 px under the floating bar. */
+.net, .help { scroll-margin-top: calc(var(--space-6) - var(--section)); }
+.net-intro { margin-bottom: var(--space-10); text-align: center; }
+.net-intro p { max-width: 27rem; margin: var(--space-3) auto 0; font: var(--text-body-l); color: var(--color-text-secondary); text-wrap: balance; }
+.net-from { font: var(--text-heading-m); letter-spacing: -.4px; white-space: nowrap; }
+.net-app { display: flex; align-items: center; gap: var(--space-3); white-space: nowrap; }
+.net-app .mark { width: 40px; height: 40px; color: inherit; }
+.net-name { font: var(--text-body-l); font-weight: var(--font-weight-medium); }
+/* A line and what runs along it: 1 and 3 px, both on the same middle, so every edge falls on a whole pixel. */
+.net-leg { position: relative; --ease-0: rgb(0 0 0 / .12); --ease-1: rgb(0 0 0 / .45); --ease-2: rgb(0 0 0 / .83); }
+.net-leg .net-wire, .net-run { position: absolute; }
+.net-leg .net-wire { background: var(--wire); transform-origin: 0 0; }
+.net-run { overflow: hidden; }
+.net-pulse { opacity: 0; }
+.net-run .net-pulse { position: absolute; left: 0; top: 0; border-radius: 2px; background: var(--pulse); }
+.net-fans, .net-kettle picture { display: contents; }
+.net-fan { overflow: visible; --ease-0: rgb(0 0 0 / .12); --ease-1: rgb(0 0 0 / .45); --ease-2: rgb(0 0 0 / .83); }
+.net-wire-color stop { stop-color: var(--wire); }
+.net-pulse-color stop { stop-color: var(--pulse); }
+/* A line with a gradient of its own names it in its `stroke`; a rule here would win over it. */
+.net-fan .net-wire:not([stroke]) { stroke: var(--wire); }
+.net-fan .net-pulse:not([stroke]) { stroke: var(--pulse); }
+.net-fan .net-pulse { stroke-width: 3; stroke-linecap: round; }
+/* One picture with 22 frames (browser/network.js); without script or movement it shows the first. */
+.net-kettle { position: relative; z-index: 1; overflow: hidden; width: var(--k); height: calc(var(--k) * 325 / 280); }
+.net-kettle img { display: block; width: 700%; max-width: none; height: auto; }
+
+/* Narrow: one axis in the middle of the page, and the apps on both sides of it. */
+.net-flow { --k: 144px; --side: 90px; --first: 68px; --pitch: 92px; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; width: calc(100% - 2 * var(--gutter)); margin: 0 auto; }
+.net-flow > *, .net-fan { grid-column: 1; }
+.net-leg {
+  grid-row: 3; width: 3px; height: 84px; margin: var(--space-1) 0 -10px;
+  mask-image: linear-gradient(transparent, var(--ease-0) 7px, var(--ease-1) 14px, var(--ease-2) 21px, black 28px calc(100% - 39px), var(--ease-2) calc(100% - 32px), var(--ease-1) calc(100% - 25px), var(--ease-0) calc(100% - 18px), transparent calc(100% - 11px));
+}
+.net-leg .net-wire { inset: 0 1px; }
+.net-run { inset: 0; }
+.net-run .net-pulse { width: 3px; height: 28px; }
+.net-kettle { grid-row: 4; }
+.net-fan--wide { display: none; }
+.net-fan--tall {
+  display: block; grid-row: 5; margin-top: -22px;
+  mask-image: linear-gradient(90deg, transparent, var(--ease-0) 7px, var(--ease-1) 14px, var(--ease-2) 21px, black 28px calc(100% - 28px), var(--ease-2) calc(100% - 21px), var(--ease-1) calc(100% - 14px), var(--ease-0) calc(100% - 7px), transparent), linear-gradient(transparent 22px, var(--ease-0) 29px, var(--ease-1) 36px, var(--ease-2) 43px, black 50px); mask-composite: intersect;
+}
+/* Two columns without width, so that each app is centred on its own line, whatever the length of its name. */
+.net-apps { grid-row: 5; display: grid; grid-template-columns: repeat(2, 0); column-gap: calc(2 * var(--side)); justify-items: center; margin-top: calc(var(--first) - 32px); }
+.net-app { flex-direction: column; gap: var(--space-1); height: var(--pitch); }
+.net-app:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.net-name { font-size: min(1.125rem, 12cqi - 18px); }
+
+/* Wide: the words at the top left, AimHarder and the Kettle at the bottom left, the apps on the right. */
+@media (min-width: 70em) {
+  .net-flow { --k: 184px; --axis: 324px; --fan: 480px; --fade: 40px; max-width: 1152px; grid-template-columns: auto minmax(4rem, 1fr) var(--k) calc(var(--fan) - var(--k) * .25) auto; align-items: start; justify-items: stretch; }
+  .net-flow > *, .net-fan--wide { grid-row: 1; }
+  .net-intro { grid-column: 1 / 5; margin: 0; padding-top: 12px; text-align: left; }
+  .net-intro h2 { text-align: left; }
+  .net-intro p { margin-inline: 0; }
+  .net-from { grid-column: 1; margin-top: calc(var(--axis) - .5lh); }
+  .net-leg {
+    grid-column: 2; width: auto; height: 3px; margin: calc(var(--axis) - 1px) -10px 0 var(--space-3); --end: 13px;
+    mask-image: linear-gradient(90deg, transparent, var(--ease-0) calc(var(--fade) * .25), var(--ease-1) calc(var(--fade) * .5), var(--ease-2) calc(var(--fade) * .75), black var(--fade) calc(100% - var(--end) - var(--fade)), var(--ease-2) calc(100% - var(--end) - var(--fade) * .75), var(--ease-1) calc(100% - var(--end) - var(--fade) * .5), var(--ease-0) calc(100% - var(--end) - var(--fade) * .25), transparent calc(100% - var(--end)));
+  }
+  .net-leg .net-wire { inset: 1px 0; }
+  .net-run .net-pulse { width: 28px; height: 3px; }
+  .net-kettle { grid-column: 3; height: calc(var(--k) * 1.125); margin-top: calc(var(--axis) - var(--k) * .7); }
+  .net-fan--tall { display: none; }
+  .net-fan--wide { display: block; grid-column: 4; margin-left: calc(var(--k) * -.25); }
+  .net-apps { grid-column: 5; display: flex; flex-direction: column; justify-content: center; height: 432px; margin: 0; padding-left: var(--space-4); }
+  .net-app { flex-direction: row; gap: var(--space-3); height: 72px; margin-left: calc(var(--back, 0px) - var(--space-1)); }
+  .net-name { font-size: min(1.125rem, 12cqi - 14px); }
+  /* The column bows: how far an app stands back, by half rows from the middle. */
+  .net-app--1 { --back: -3.52px; }
+  .net-app--2 { --back: -14.08px; }
+  .net-app--3 { --back: -31.68px; }
+  .net-app--4 { --back: -56.32px; }
+  .net-app--5 { --back: -88px; }
+}
+
+/* FAQ: the heading and support on the left, the answers on the right. */
+.help { padding: var(--section) var(--gutter); }
+.help h2 { padding: 0; text-align: left; }
+.help-write { margin-top: var(--space-4); color: var(--color-text-secondary); }
+.help-write a { text-decoration: underline; text-underline-offset: .2em; text-decoration-thickness: 1px; }
+.help .faq { margin-top: var(--space-8); border-color: var(--color-border-default); }
+.help .faq-item { border-color: var(--color-border-default); }
+.help summary { gap: var(--space-6); padding: var(--space-4) 0; font: var(--text-body-l); font-weight: var(--font-weight-medium); }
+.help summary .icon { width: var(--size-icon); height: var(--size-icon); color: var(--color-icon-secondary); transition: transform 200ms ease-out; }
+.help .faq-answer { max-width: 38rem; padding: 0 calc(var(--space-6) + var(--size-icon)) var(--space-6) 0; font: var(--text-body-m); color: var(--color-text-secondary); }
+@media (min-width: 70em) {
+  .help { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: var(--space-16); align-items: start; }
+  .help .faq { margin-top: 0; }
+  .help summary { padding: var(--space-5) 0; }
+}
+
+/* Closing and footer: one dark container, with the margin and the corners of the hero, so the page ends as it starts. */
+.end { margin: 0 var(--edge) var(--edge); padding: var(--space-16) calc(var(--gutter) - var(--edge)) var(--space-6); border-radius: var(--hero-radius); background: var(--end-bg); color: var(--color-text-primary); }
+.end-closing { display: flex; flex-direction: column; gap: var(--space-8); }
+.end-closing h2 { padding: 0; text-align: left; color: var(--color-text-secondary); }
+.end-closing h2 span { display: block; color: var(--color-text-primary); }
+.end-closing .button { align-self: flex-start; }
+.end-footer { display: flex; flex-direction: column; gap: var(--space-4); margin-top: var(--space-16); color: var(--color-text-secondary); }
+.end-links { display: flex; flex-wrap: wrap; gap: 0 var(--space-6); font: var(--text-label-s); }
+.end-links a { display: flex; align-items: center; min-height: var(--size-control-compact); color: var(--color-text-primary); overflow-wrap: anywhere; }
+.end-links a:hover { color: var(--color-text-link); }
+.end-footer :is(.language summary, .theme-toggle button) { margin-right: calc(-1 * var(--space-2)); }
+@media (min-width: 40em) { .end { padding-bottom: var(--space-8); } }
+@media (min-width: 70em) {
+  .end { padding-top: var(--section); }
+  .end-closing { flex-direction: row; align-items: center; justify-content: space-between; }
+  .end-closing .button { align-self: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .top::before, .help summary .icon { transition: none; }
+}

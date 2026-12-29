@@ -84,7 +84,7 @@ export async function handleFirstSetup(request: Request, env: HostedEnvironment,
   if (request.method !== 'GET' || (path !== '/' && !setupPages.includes(path))) return null;
   const session = await auth.api.getSession({ headers: request.headers });
   const actor = session && await participant(env, session.user.id);
-  // There is no public home: without a session the portal starts at Sign in.
+  // A person without access; without a session `signInFirst` has answered already.
   if (!actor) return seeOther('/sign-in');
   readBy(request, actor);
   const step = await setupStep(env, actor.userId);
