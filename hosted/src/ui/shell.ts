@@ -1,6 +1,6 @@
 /**
  * The page shell: document head, header (logo only), page column and footer
- * (FAQ, support, disclosure, copyright, Language and Theme), plus the
+ * (FAQ, Privacy, support, disclosure, copyright, Language and Theme), plus the
  * response headers every portal page shares, including its CSP.
  */
 import { brand } from '../brand.js';
@@ -15,7 +15,7 @@ declare const PORTAL_ASSETS: Record<string, string>;
 /** Logical asset name → public hashed path, injected by build.mjs. */
 export const assets: Record<string, string> = typeof PORTAL_ASSETS === 'undefined' ? {} : PORTAL_ASSETS;
 
-export type Layout = 'access' | 'guide' | 'settings';
+export type Layout = 'access' | 'guide' | 'settings' | 'document';
 export type PageScript = 'copy.js' | 'pending.js' | 'settings-wide.js' | 'celebration.js';
 /** Runs before the page is drawn (the Settings index opens Account on wide screens), so it is not deferred. */
 const blockingScripts: ReadonlySet<PageScript> = new Set(['settings-wide.js']);
@@ -51,7 +51,7 @@ export type PageOptions = {
   /** Scripts the page needs; pages where a password is typed or an app is authorized take none. */
   scripts?: PageScript[] | undefined;
   /**
-   * The GET page Language, Theme and FAQ return to. A page rendered in answer
+   * The GET page Language, Theme, FAQ and Privacy return to. A page rendered in answer
    * to a POST passes one: the form page to retry from, with its query (such as
    * a signed authorization request), never a password or an email. Without
    * it, a GET page returns to itself and any other page to `/`.
@@ -90,10 +90,13 @@ function themeToggle(preferences: Preferences, next: string): string {
   return `<form class="theme-toggle" method="post" action="/preferences/theme">${hiddenFields({ theme: nextTheme[preferences.theme], next })}<button type="submit" aria-label="${escape(label)}">${icon(themeIcon[preferences.theme])}</button></form>`;
 }
 
-function footer(preferences: Preferences, next: string, faqNext: string): string {
+/** The footer's own pages, open to anyone. Both have a Back to the page the reader came from. */
+const footerPages: readonly string[] = ['/faq', '/privacy'];
+
+function footer(preferences: Preferences, next: string, footerPageNext: string): string {
   const t = common(preferences.locale);
-  // Privacy is linked once its page exists (#139); no link may lead to a missing page.
-  return `<footer class="shell-footer"><nav class="footer-links" aria-label="${escape(brand.name)}"><a href="/faq?${new URLSearchParams({ next: faqNext })}">${escape(t.faq)}</a><a href="mailto:${escape(brand.supportEmail)}">${escape(brand.supportEmail)}</a></nav><p class="footer-disclosure">${escape(t.disclosure)}</p><div class="footer-bottom"><p>${escape(t.copyright(brand.name, new Date().getUTCFullYear()))}</p><div class="footer-preferences">${languageMenu(preferences.locale, next)}${themeToggle(preferences, next)}</div></div></footer>`;
+  const pageLink = (path: string, label: string) => `<a href="${path}?${new URLSearchParams({ next: footerPageNext })}">${escape(label)}</a>`;
+  return `<footer class="shell-footer"><nav class="footer-links" aria-label="${escape(brand.name)}">${pageLink('/faq', t.faq)}${pageLink('/privacy', t.privacy)}<a href="mailto:${escape(brand.supportEmail)}">${escape(brand.supportEmail)}</a></nav><p class="footer-disclosure">${escape(t.disclosure)}</p><div class="footer-bottom"><p>${escape(t.copyright(brand.name, new Date().getUTCFullYear()))}</p><div class="footer-preferences">${languageMenu(preferences.locale, next)}${themeToggle(preferences, next)}</div></div></footer>`;
 }
 
 const administrators = new WeakSet<Request>();
@@ -111,8 +114,8 @@ export function page(request: Request, options: PageOptions): Response {
   const preferences = preferencesOf(request);
   const url = new URL(request.url);
   const next = options.returnTo !== undefined ? safeReturnPath(options.returnTo, url.origin) : request.method === 'GET' ? returnPathOf(request) : '/';
-  // On the FAQ, its own link keeps the page the reader came from instead of nesting another return path.
-  const faqNext = url.pathname === '/faq' && request.method === 'GET' ? safeReturnPath(url.searchParams.get('next'), url.origin) : next;
+  // On the FAQ and Privacy, their links keep the page the reader came from instead of nesting another return path.
+  const footerPageNext = footerPages.includes(url.pathname) && request.method === 'GET' ? safeReturnPath(url.searchParams.get('next'), url.origin) : next;
   const layout = options.layout ?? 'access';
   const title = options.title === brand.name ? escape(brand.name) : `${escape(options.title)} · ${escape(brand.name)}`;
   const scripts = (options.scripts ?? []).map(name => `<script src="${escape(assets[name] ?? '')}"${blockingScripts.has(name) ? '' : ' defer'}></script>`).join('');
@@ -127,7 +130,7 @@ export function page(request: Request, options: PageOptions): Response {
       : options.description ? pageHead(options.title, options.description, sectionTop ? 'page-title page-title--section' : undefined)
       : pageTitle(options.title, sectionTop ? 'page-title page-title--section' : undefined),
   ].join('');
-  const html = `<!doctype html><html lang="${preferences.locale}"${preferences.theme === 'system' ? '' : ` data-theme="${preferences.theme}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><link rel="stylesheet" href="${escape(assets['portal.css'] ?? '')}">${scripts}</head><body><div class="shell"${options.layer ? ' inert' : ''}><header class="shell-header">${logo()}</header><main class="shell-main shell-main--${layout}">${intro}${options.body}</main>${footer(preferences, next, faqNext)}</div>${options.layer ? layer({ ...options.layer, modal: true }) : ''}</body></html>`;
+  const html = `<!doctype html><html lang="${preferences.locale}"${preferences.theme === 'system' ? '' : ` data-theme="${preferences.theme}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><link rel="stylesheet" href="${escape(assets['portal.css'] ?? '')}">${scripts}</head><body><div class="shell"${options.layer ? ' inert' : ''}><header class="shell-header">${logo()}</header><main class="shell-main shell-main--${layout}">${intro}${options.body}</main>${footer(preferences, next, footerPageNext)}</div>${options.layer ? layer({ ...options.layer, modal: true }) : ''}</body></html>`;
   return new Response(html, {
     status: options.status ?? 200,
     headers: {

@@ -274,6 +274,20 @@ export function faq(items: FaqItem[]): string {
   return `<div class="faq">${items.map(item => `<details class="faq-item"><summary>${escape(item.question)}${icon('chevron-down', 'lg')}</summary><div class="faq-answer"><p>${escape(item.answer)}</p>${item.linkHtml ?? ''}</div></details>`).join('')}</div>`;
 }
 
+export type DocumentSection = { id: string; title: string; bodyHtml: string };
+
+/** A document to read, with its contents: each entry leads to its section by `id`. */
+export function readingDocument(options: { contentsTitle: string; introHtml: string; sections: DocumentSection[] }): string {
+  const contents = options.sections.map(({ id, title }) => `<li><a href="#${escape(id)}">${escape(title)}</a></li>`).join('');
+  const sections = options.sections.map(({ id, title, bodyHtml }) => `<section id="${escape(id)}"><h2 class="section-title">${escape(title)}</h2>${bodyHtml}</section>`).join('');
+  return `<div class="document"><nav class="document-contents" aria-labelledby="contents-title"><h2 id="contents-title">${escape(options.contentsTitle)}</h2><ul>${contents}</ul></nav><div class="document-text">${options.introHtml}${sections}</div></div>`;
+}
+
+/** Bullets that start with the thing they explain. */
+export function termList(items: { term: string; textHtml: string }[]): string {
+  return `<ul>${items.map(item => `<li><strong>${escape(item.term)}</strong> ${item.textHtml}</li>`).join('')}</ul>`;
+}
+
 /**
  * A form; `content` is markup built from the field and button functions.
  * `pending`: while the next page loads, the pressed button shows Loading. It
