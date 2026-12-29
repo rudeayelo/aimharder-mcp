@@ -158,7 +158,7 @@ Content constraints:
 - Credential handling copy says the service stores AimHarder credentials encrypted and can decrypt them to authenticate; never claim zero storage or end-to-end encryption, and credentials never enter the AI conversation.
 - App marks show ecosystem relevance, not verified partnership or full compatibility.
 - Confirmation preferences are explained in settings, not in the landing pitch; the landing promises neither universal confirmation nor universal one-step execution.
-- Privacy is a separate page with a readable document column and anchored contents, open to anyone at `/privacy` in both languages. The Spanish text is the maintainer's and the English one says the same; both are in [`hosted/src/messages/privacy.ts`](../hosted/src/messages/privacy.ts). A change to what the service stores, for how long or who receives it updates that text and its date in the same delivery. The controller's name and the publication date are two constants at the top of that file, and the page is not published while either is a placeholder.
+- Privacy is a separate page with a readable document column and anchored contents, open to anyone at `/privacy` in both languages. The Spanish text is the maintainer's and the English one says the same; both are in [`hosted/src/messages/privacy.ts`](../hosted/src/messages/privacy.ts). A change to what the service stores, for how long or who receives it updates that text and its date in the same delivery. The controller's name and the date are two constants at the top of that file. The maintainer approved the text on 2026-12-29. It sends people to the support address, so it reaches production only once that address receives mail.
 
 ### 3D Kettle
 
@@ -264,6 +264,5 @@ Use the terms in [CONTEXT.md](../CONTEXT.md), especially portal account, AimHard
 
 - The landing's Kettle surface defaults, including the footer's `double-blink` and whether the landing uses `curiosity`, `look-around` or `rock` ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)).
 - Final landing copy, including the hero headline and supporting line, and which apps the **Works with** row shows while the pilot offers ChatGPT and Hermes only ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)).
-- The controller's name and the publication date on the Privacy page, and the maintainer's approval of its text.
 - Before a commercial version, regenerating the Kettle body with an Apache-2.0 autoencoder; the free pilot can publish it as it is (see the [asset notes](../design/assets/kettle/README.md#licenses)).
 - Support inbox activation, coordinated with the maintainer ([#116](https://github.com/rudeayelo/aimharder-mcp/issues/116)).

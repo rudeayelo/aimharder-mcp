@@ -1,10 +1,10 @@
 import { brand } from '../brand.js';
 import { messages } from '../ui/i18n.js';
 
-/** The full name of the person responsible for the data. A placeholder: replace it before publishing. */
-const controllerName = '[NOMBRE COMPLETO]';
-/** The day this text last changed, as YYYY-MM-DD. A placeholder: replace it before publishing. */
-export const publicationDate = '[fecha de publicación]';
+/** The full name of the person responsible for the data. */
+const controllerName = 'Miguel Pérez Ayelo';
+/** The day this text last changed, as YYYY-MM-DD. */
+export const publicationDate = '2026-12-29';
 
 /**
  * Privacy. The Spanish text is the maintainer's; the English one says the
