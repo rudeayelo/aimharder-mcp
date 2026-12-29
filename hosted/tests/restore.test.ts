@@ -33,8 +33,8 @@ beforeAll(async () => {
   real = { AUTH_DB: await miniflare.getD1Database('AUTH_DB'), RECOVERY_DB: await miniflare.getD1Database('RECOVERY_DB'), RECOVERY_AUTHORITY_ID: 'synthetic-authority' } as unknown as HostedEnvironment;
   const files = (await readdir('migrations')).sort();
   for (const file of files) await (real.AUTH_DB as D1Database).exec((await readFile(`migrations/${file}`, 'utf8')).replaceAll('\n', ' '));
-  await real.AUTH_DB.exec('CREATE TABLE d1_migrations(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT UNIQUE)');
-  await real.AUTH_DB.batch(files.map(file => real.AUTH_DB.prepare('INSERT INTO d1_migrations(name) VALUES (?)').bind(file)));
+  await real.AUTH_DB.exec('CREATE TABLE d1_migrations(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT UNIQUE,applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)');
+  await real.AUTH_DB.batch(files.map(file => real.AUTH_DB.prepare("INSERT INTO d1_migrations(name,applied_at) VALUES (?,datetime('now','-3 days'))").bind(file)));
   await seed();
 });
 afterAll(async () => { await miniflare?.dispose(); });
@@ -136,9 +136,9 @@ test('the restore can stop after any of its changes and the next run finishes it
     await startAgain();
     finished = !(await runOnce({ stopAt })).stopped;
     if (!finished && await gate() === 'open' && nativeRestores) {
-      // It stopped with everything done. Run again, it would be a new restore, so it says so and asks.
-      expect((await runOnce({ confirmed: false })).error).toBe('Nothing was changed.');
-      expect(output.join()).toContain('already went back to that time');
+      // It stopped with everything done. Run again, it says so and does not ask.
+      expect(await runOnce({ confirmed: false })).toEqual({ stopped: false });
+      expect(output.at(-1)).toContain('finished');
     } else if (!finished) {
       const next = await runOnce();
       // Asked and not answered: the command leaves the only native restore to the operator, and then goes on.
@@ -153,6 +153,16 @@ test('a restore whose answer is lost stops, says what the database shows and is 
   expect((await runOnce({ loseAnswer: true })).error).toContain('did not confirm the restore, but the database already has its earlier data');
   expect(await gate()).toBe('closed');
   expect(await runOnce()).toEqual({ stopped: false });
+  await expectRestored();
+});
+
+test('of two runs that continue the same restore at once, only one asks Cloudflare', async () => {
+  let stopAt = 1;
+  // Up to the first state in which the restore point is recorded and Cloudflare was not asked.
+  do { await startAgain(); await runOnce({ stopAt: stopAt++ }); } while (!await real.RECOVERY_DB!.prepare('SELECT checkpoint FROM recovery_restore').first());
+  const runs = await Promise.all([runOnce(), runOnce()]);
+  expect(nativeRestores).toBe(1);
+  expect(runs.map(run => run.error).filter(Boolean)).toEqual([expect.stringContaining('Another run')]);
   await expectRestored();
 });
 
@@ -186,6 +196,12 @@ test('a time that cannot be restored, an overdue cleanup, or an operator who doe
   expect((await runOnce()).error).toContain('last seven days');
   targetAt = restorePoint;
   expect((await runOnce({ confirmed: false })).error).toBe('Nothing was changed.');
+  // Time Travel can give a moment some minutes before the one asked for: here, one without the tables.
+  await real.AUTH_DB.prepare("UPDATE d1_migrations SET applied_at=datetime(?,'unixepoch')").bind(Math.floor((restorePoint - 9 * minute) / 1000)).run();
+  expect((await runOnce()).error).toContain('few minutes before');
+  await real.AUTH_DB.exec('ALTER TABLE d1_migrations RENAME TO no_ledger');
+  try { expect((await runOnce()).error).toContain('no migration ledger'); } finally { await real.AUTH_DB.exec('ALTER TABLE no_ledger RENAME TO d1_migrations'); }
+  await startAgain();
   await real.RECOVERY_DB!.prepare("UPDATE recovery_deleted SET status='overdue'").run();
   expect((await runOnce()).error).toContain('cleanup deadline');
   expect(await gate()).toBe('open');

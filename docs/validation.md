@@ -45,23 +45,30 @@ Retired host note (2026-11-25): `ahmcp.link` in entries dated before this note i
 
 ## Operating the hosted service (#211, 2026-12-29)
 
-[#211](https://github.com/rudeayelo/aimharder-mcp/issues/211), implementing [operating the hosted service](adr/2026-12-29-hosted-operations.md). Checked locally with synthetic data. No request was made to Cloudflare or AimHarder, and nothing was deployed.
+[#211](https://github.com/rudeayelo/aimharder-mcp/issues/211), implementing [operating the hosted service](adr/2026-12-29-hosted-operations.md). Checked locally with synthetic data, and on Cloudflare by the operator. No request was made to AimHarder, and nothing was deployed to the live service.
 
 ### Local evidence
 
 - **Leases.** `hosted/tests/account-deletion.test.ts` sends a sign-in form and a 2025-11-25 MCP tool call to the real Worker in workerd from another Worker that goes away while AimHarder is being asked. On the previous code each leaves one lease; now neither does. Closing a TCP connection to Miniflare's own port cancels nothing in workerd, so the test uses a departing caller.
 - **Discarding** refuses an open gate, keeps a lease of 59 minutes, removes those of 61 minutes and of 70 days, and reports two.
-- **Restore.** `hosted/tests/restore.test.ts` runs the command's steps over two real local D1 databases. It stops the process after each change it makes, runs it again and checks the result: one native restore, the gate open, the deleted person absent, a later suspension and a disabled app kept, the identity links of just before the restore, no old session, the seal deleted, and no ID, email or digest in the output. Stopped between asking Cloudflare and its answer, it leaves that step to the operator. It also refuses an overdue cleanup before closing, asks again for the time while no restore point is recorded, does not finish if an active administrator would have no way to sign in, and shows the reason when Cloudflare refuses. The test plays Cloudflare's Time Travel, the scheduled maintenance and the operator.
+- **Restore.** `hosted/tests/restore.test.ts` runs the command's steps over two real local D1 databases. It stops the process after each change it makes, runs it again and checks the result: one native restore, the gate open, the deleted person absent, a later suspension and a disabled app kept, the identity links of just before the restore, no old session, the seal deleted, and no ID, email or digest in the output. Stopped between asking Cloudflare and its answer, it leaves that step to the operator. It also refuses an overdue cleanup before closing, asks again for the time while no restore point is recorded, says that it had finished when it is run again after opening, lets only one of two simultaneous runs ask Cloudflare, refuses a time too close to the start of the migration ledger, does not finish if an active administrator would have no way to sign in, and shows the reason when Cloudflare refuses. The test plays Cloudflare's Time Travel, the scheduled maintenance and the operator.
 - **Two defects found on the way.** A first version of the shared function took the lease a moment later, and a streamed answer had already ended the parent lease, so tools were refused to 2025-11-25 apps. The sealed snapshot accepted at most 100 OAuth clients and failed after the native restore; apps register themselves now, so it has no such limit.
-- **Release.** `hosted/tests/release.test.ts` runs the command against a stand-in for git, Wrangler and the smoke script: the order of a release, the retries of the smoke checks, the rollback command, and the refusal of a dirty tree, a commit that is not `origin/main` and a database without a ledger.
+- **Release.** `hosted/tests/release.test.ts` runs the command against a stand-in for git, Wrangler and the smoke script: the order of a release, the retries of the smoke checks, the rollback command, and the refusal of a dirty tree, a commit that is not `origin/main`, a config of another recovery authority or without a compatibility flag, and a database without a ledger.
 - **Migration ledger.** With pinned Wrangler 4.151.1 and local databases, the comparison and the adoption of the [guide](hosted-operations.md#adopt-the-migration-ledger) leave no migration to apply. A dry run uploads only the Worker bundle and its assets.
 - Deliberate breaks turned these tests red: asking twice for the native restore, not putting the links back, not waiting for the leases, sealing twice, opening with a memory erasure pending, releasing from another commit, and a `check` that deploys.
 
+### Verified on Cloudflare
+
+By the operator, on 2026-12-29:
+
+- **The dynamic `import('cloudflare:workers')`** of the shared function: 12 cancelled requests with the work given to `waitUntil` left no row, and 12 without it left 12.
+- **`release:hosted check`** against the live service showed the right commit, live version and changed settings, and refused the missing migration ledger.
+- **The live schema** is identical to the one the migrations produce.
+
 ### Not verified here
 
-- Both commands against Cloudflare: the operator runs them on disposable databases before the merge.
-- The dynamic `import('cloudflare:workers')` of the shared function, on Cloudflare. The probe there used a static import.
-- The alert channel, which is being set up separately.
+- A complete restore on Cloudflare. The operator runs it on disposable databases before the merge.
+- `release:hosted deploy` and `rollback` against Cloudflare.
 
 ## Sign in with the AimHarder account (#203, 2026-12-28)
 

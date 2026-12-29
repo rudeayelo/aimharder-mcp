@@ -10,7 +10,7 @@ export class Stop extends Error {}
 export type Run = (command: string, args: string[], env?: Record<string, string>) => { status: number | null; stdout: string; stderr: string };
 interface Config {
   configPath?: string | undefined; main?: string | undefined; assets?: { directory?: string | undefined } | undefined;
-  vars: Record<string, unknown>; d1_databases: { binding: string; migrations_dir?: string | undefined }[];
+  compatibility_flags: string[]; vars: Record<string, unknown>; d1_databases: { binding: string; migrations_dir?: string | undefined }[];
 }
 interface Version { id: string; resources: { bindings: { type: string; name: string; text?: string }[] } }
 
@@ -42,7 +42,7 @@ export async function pendingMigrations(query: (sql: string) => Promise<Record<s
   return (await readdir('migrations')).filter(name => name.endsWith('.sql') && !applied.has(name)).sort();
 }
 
-export async function release([command, version, ...rest]: string[], { config, run, say, pause }: { config: Config; run: Run; say: (line: string) => void; pause: () => Promise<void> }) {
+export async function release([command, version, ...rest]: string[], { config, run, say, pause }: { config: Config; run: Run; say: (line: string) => void; pause: (seconds: number) => Promise<void> }) {
   if (rest.length || !(command === 'rollback' ? /^[0-9a-f-]{36}$/.test(version ?? '') : (command === 'check' || command === 'deploy') && !version))
     throw new Stop('Use: pnpm release:hosted check | deploy | rollback <version>');
   const configPath = config.configPath!;
@@ -59,14 +59,16 @@ export async function release([command, version, ...rest]: string[], { config, r
     return JSON.parse(cloudflare('versions', 'view', versions[0]!.version_id, '--json')) as Version;
   };
   const text = ({ resources }: Version) => new Map(resources.bindings.filter(binding => binding.type === 'plain_text').map(binding => [binding.name, binding.text]));
-  /** A new version takes a moment to reach every location. */
+  /** A new version takes a moment to reach every location, and until then the earlier one can answer. */
   const smoke = async () => {
+    say('Waiting 30 seconds for that version to reach every location.');
+    await pause(30);
     for (let attempt = 1; ; attempt++) {
       const { status, stderr } = run(process.execPath, ['scripts/smoke-test-environment.ts'], { HOSTED_SMOKE_BASE_URL: String(config.vars.BASE_URL) });
       if (status === 0) return say('The smoke checks passed.');
       if (attempt === 12) throw new Stop(`The smoke checks still fail after two minutes: ${/smoke check failed: (.*)/.exec(stderr)?.[1] ?? 'no reason given'}`);
       if (attempt === 1) say('The smoke checks do not pass yet. Trying again for up to two minutes.');
-      await pause();
+      await pause(10);
     }
   };
 
@@ -86,8 +88,10 @@ export async function release([command, version, ...rest]: string[], { config, r
   if (from(config.main) !== resolve('dist/worker.js') || from(config.assets?.directory) !== resolve('dist-assets/worker') ||
       from(config.d1_databases.find(database => database.binding === 'AUTH_DB')?.migrations_dir) !== resolve('migrations'))
     problems.push('The config takes main, assets.directory or migrations_dir from another place than this checkout.');
-  const [head] = await query('RECOVERY_DB', 'SELECT gate FROM recovery_head');
-  if (head?.gate !== 'open') problems.push('The recovery gate is not open: a restore has to finish first.');
+  for (const flag of ['nodejs_compat', 'global_fetch_strictly_public']) if (!config.compatibility_flags.includes(flag)) problems.push(`The config does not have the compatibility flag ${flag}.`);
+  const [head] = await query('RECOVERY_DB', `SELECT gate FROM recovery_head WHERE authorityId='${String(config.vars.RECOVERY_AUTHORITY_ID).replaceAll("'", "''")}'`);
+  if (!head) problems.push('RECOVERY_DB does not have the RECOVERY_AUTHORITY_ID of the config.');
+  else if (head.gate !== 'open') problems.push('The recovery gate is not open: a restore has to finish first.');
   const pending = await pendingMigrations(sql => query('AUTH_DB', sql));
   if (!pending) problems.push('The database has no migration ledger. Follow «Adopt the migration ledger» in docs/hosted-operations.md, once.');
   const previous = live(), settings = text(previous);
@@ -119,12 +123,12 @@ export async function release([command, version, ...rest]: string[], { config, r
     await smoke();
   } finally {
     say('To go back to the previous version:');
-    say(`HOSTED_CONFIG=${configPath} pnpm release:hosted rollback ${previous.id}`);
+    say(`pnpm release:hosted rollback ${previous.id}`);
   }
 }
 
 if (process.argv[1]?.endsWith('/release.ts')) try {
-  await release(process.argv.slice(2), { config: privateConfig(), run, say: line => console.info(line), pause: () => new Promise(done => setTimeout(done, 10_000)) });
+  await release(process.argv.slice(2), { config: privateConfig(), run, say: line => console.info(line), pause: seconds => new Promise(done => setTimeout(done, seconds * 1000)) });
 } catch (error) {
   console.error(error instanceof Stop ? error.message : `The command stopped: ${redact(String(error))}`);
   process.exitCode = 1;

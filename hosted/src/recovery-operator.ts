@@ -27,8 +27,8 @@ export async function closeRecovery(env:HostedEnvironment,expectedCheckpoint:str
   return {checkpoint:value.checkpoint,epoch:value.epoch,leases:(await env.RECOVERY_DB!.prepare('SELECT COUNT(*) AS count FROM recovery_lease').first<{count:number}>())!.count};
 }
 /** A lease taken more than an hour ago is abandoned once the gate is closed: its execution crashed, or its release failed.
- * This does not assume that the execution ended. Every action's final authorization requires its own lease row, so without
- * it that execution can no longer act. */
+ * This does not assume that the execution ended. Every sporting action's final authorization requires its own lease row, so
+ * without it that execution can no longer send anything to AimHarder. */
 export async function discardAbandonedLeases(env:HostedEnvironment){
   if((await recoveryHead(env)).gate!=='closed')throw new Error('Leases are discarded only while the gate is closed');
   const removed=await env.RECOVERY_DB!.prepare("DELETE FROM recovery_lease WHERE startedAt<? AND EXISTS(SELECT 1 FROM recovery_head WHERE authorityId=? AND gate='closed')").bind(Date.now()-3600000,env.RECOVERY_AUTHORITY_ID).run();

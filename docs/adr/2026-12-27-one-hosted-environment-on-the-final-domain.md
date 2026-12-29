@@ -4,7 +4,7 @@ Status: accepted on 2026-12-27 by the maintainer. It replaces the separate test 
 
 Amendment, 2026-12-28 ([#203](https://github.com/rudeayelo/aimharder-mcp/issues/203)): the service no longer uses Google, so it needs no Google entries. The external services it depends on are AimHarder, Resend and the AI apps ([decision](2026-12-28-sign-in-with-the-aimharder-account.md)).
 
-Amendment, 2026-12-29 ([#211](https://github.com/rudeayelo/aimharder-mcp/issues/211)): of the points pending below, backups and the operating cost are settled by [operating the hosted service](2026-12-29-hosted-operations.md), and the alert channel is being set up separately. That decision also keeps a single environment, without gradual deployments, and makes migrations only add, so that a rollback never depends on the database. Releases and restores follow the [operations guide](../hosted-operations.md).
+Amendment, 2026-12-29 ([#211](https://github.com/rudeayelo/aimharder-mcp/issues/211)): of the points pending below, backups, error alerts and the operating cost are settled by [operating the hosted service](2026-12-29-hosted-operations.md). That decision also keeps a single environment, without gradual deployments, and makes migrations only add, so that a rollback never depends on the database. Releases and restores follow the [operations guide](../hosted-operations.md).
 
 ## Context
 

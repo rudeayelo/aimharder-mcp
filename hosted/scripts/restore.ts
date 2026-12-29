@@ -26,15 +26,17 @@ const moment = (time: number) => new Date(time).toISOString();
 
 export async function restoreService({ env, targetAt, timeTravel, migrate, confirm, say, pause }: Restoring): Promise<void> {
   const recovery = env.RECOVERY_DB!, application = env.AUTH_DB;
+  const query = async (sql: string) => (await application.prepare(sql).all<Record<string, unknown>>()).results;
   const authorized = (checkpoint: string) => recovery.prepare('SELECT bookmark,targetAt FROM recovery_restore WHERE checkpoint=?').bind(checkpoint).first<{ bookmark: string; targetAt: number }>();
   /**
    * The native restore leaves no trace of its own, so the application database carries a mark before it:
    * the restored copy, from an earlier moment, cannot have it. It uses the row that the reconciliation
-   * writes at the end, with the current epoch, which reopening refuses.
+   * writes at the end, with the current epoch, which reopening refuses. It goes from «authorized» to «requested»
+   * once, so of two runs at the same time only one asks Cloudflare.
    */
-  const mark = async (step: 'authorized' | 'requested', epoch: number, checkpoint: string) => {
-    await application.prepare('INSERT OR REPLACE INTO portal_recovery_checkpoint(id,epoch,checkpoint,auditId) VALUES (1,?,?,?)').bind(epoch, checkpoint, step).run();
-  };
+  const markAuthorized = (epoch: number, checkpoint: string) => application.prepare(`INSERT INTO portal_recovery_checkpoint(id,epoch,checkpoint,auditId) VALUES (1,?,?,'authorized')
+    ON CONFLICT(id) DO UPDATE SET epoch=excluded.epoch,checkpoint=excluded.checkpoint,auditId=excluded.auditId WHERE portal_recovery_checkpoint.checkpoint<>excluded.checkpoint`).bind(epoch, checkpoint).run();
+  const markRequested = async (checkpoint: string) => (await application.prepare("UPDATE portal_recovery_checkpoint SET auditId='requested' WHERE id=1 AND checkpoint=? AND auditId='authorized'").bind(checkpoint).run()).meta.changes === 1;
   const marked = async (checkpoint: string) => {
     const row = await application.prepare('SELECT auditId FROM portal_recovery_checkpoint WHERE id=1 AND checkpoint=?').bind(checkpoint).first<{ auditId: string }>();
     return row?.auditId === 'authorized' || row?.auditId === 'requested' ? row.auditId : null;
@@ -54,6 +56,8 @@ export async function restoreService({ env, targetAt, timeTravel, migrate, confi
 
   let head = await recoveryHead(env);
   const open = head.gate === 'open';
+  if (open && await recovery.prepare('SELECT checkpoint FROM recovery_restore WHERE targetAt=?').bind(targetAt).first())
+    return say('The restore to that time had already finished and the service is open. Nothing was changed. Check it with the list in docs/hosted-operations.md.');
   if (!open) say('The service is already closed. Continuing.');
   // Until the restore point is recorded, the time can still change, so every run checks it and asks.
   const requireClean = async (state: string) => {
@@ -63,9 +67,12 @@ export async function restoreService({ env, targetAt, timeTravel, migrate, confi
     const state = open ? 'Nothing was changed.' : 'The service stays closed. It opens again only by finishing a restore.';
     if (await recovery.prepare("SELECT userId FROM recovery_deleted WHERE status='overdue' LIMIT 1").first()) throw new Stop(`${overdue} ${state}`);
     await requireClean(state);
+    // Time Travel gives a moment at or before the one asked for, some minutes away. Before the ledger there may be no tables at all.
+    const since = await pendingMigrations(query) && Number((await query('SELECT MIN(unixepoch(applied_at))*1000 AS since FROM d1_migrations'))[0]?.since);
+    if (!since) throw new Stop(`The database has no migration ledger, so it cannot be restored: nothing would say which migrations the restored data needs. Follow «Adopt the migration ledger» in docs/hosted-operations.md. ${state}`);
+    if (targetAt < since + 10 * 60_000) throw new Stop(`The service cannot go back to that time. Cloudflare gives a moment that can be a few minutes before, and the migration ledger exists only since ${moment(since)}. Use a time after ${moment(since + 10 * 60_000)}. ${state}`);
     await timeTravel.bookmarkAt(targetAt);
-    if (open && await recovery.prepare('SELECT checkpoint FROM recovery_restore WHERE targetAt=?').bind(targetAt).first()) say('The service already went back to that time and opened again. Confirm only to do it once more.');
-    say(`The service will go back to ${moment(targetAt)}. What people changed here since then is lost; AimHarder keeps its classes, bookings and activity.`);
+    say(`The service will go back to ${moment(targetAt)}, or a few minutes before: Cloudflare gives the closest earlier moment it keeps. What people changed here since then is lost; AimHarder keeps its classes, bookings and activity.`);
     say('It is closed to everybody until this ends, usually less than 15 minutes. Then everybody signs in again and connects their AI apps again.');
     if (!await confirm()) throw new Stop(state);
   }
@@ -89,7 +96,7 @@ export async function restoreService({ env, targetAt, timeTravel, migrate, confi
     await requireClean('The service is closed. Run this command again with a later time.');
     if (!await recovery.prepare('SELECT checkpoint FROM recovery_snapshot WHERE checkpoint=?').bind(checkpoint).first()) await sealRecovery(env, checkpoint);
     say('Sealed who has access now and how they sign in.');
-    await mark('authorized', epoch, checkpoint);
+    await markAuthorized(epoch, checkpoint);
     await authorizeRestorePoint(env, checkpoint, await timeTravel.bookmarkAt(targetAt), targetAt);
   }
   const restore = (await authorized(checkpoint))!;
@@ -103,15 +110,15 @@ export async function restoreService({ env, targetAt, timeTravel, migrate, confi
   ].join('\n'));
   if (before === 'requested') throw notRestored('An earlier run stopped while it asked Cloudflare to restore the database, so Cloudflare may have been asked or not.');
   if (before === 'authorized') {
-    await mark('requested', epoch, checkpoint);
+    if (!await markRequested(checkpoint)) throw new Stop('Another run of this command is asking Cloudflare to restore the database. Let that one finish.');
     say('Asking Cloudflare to restore the database.');
     const failure = await timeTravel.restore(restore.bookmark).then(() => null, error => redact(String(error)));
     if (await marked(checkpoint)) throw notRestored(failure ? `Cloudflare was asked to restore the database and it failed: ${failure}.` : 'Cloudflare confirmed the restore, but it does not show.');
     if (failure) throw new Stop('Cloudflare did not confirm the restore, but the database already has its earlier data. Look at Time Travel of that database in the Cloudflare dashboard and, when no restore is running, run this command again to continue.');
   }
-  say(`The database has its data from ${moment(targetAt)}.`);
+  say(`The database has its data from ${moment(targetAt)}, or a few minutes before.`);
 
-  const pending = await pendingMigrations(async sql => (await application.prepare(sql).all<Record<string, unknown>>()).results);
+  const pending = await pendingMigrations(query);
   if (!pending) throw new Stop('The restored data is from before the migration ledger. Follow «Adopt the migration ledger» in docs/hosted-operations.md and run this command again.');
   if (pending.length) {
     say(`Applying the migrations since then: ${pending.join(', ')}.`);
