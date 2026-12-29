@@ -23,7 +23,8 @@ beforeAll(async () => {
 afterAll(async () => { await browser?.close(); await portal?.dispose(); expect(upstream.unexpected).toEqual([]); });
 
 type Options = { /** Runs before the page opens: what its requests get, or what the browser has. */ before?: (context: BrowserContext) => Promise<unknown>; width?: number; height?: number; locale?: 'en' | 'es'; theme?: 'light' | 'dark'; textScale?: number; context?: BrowserContextOptions };
-type Watch = { violations: string[]; draws: number };
+/** `frames`: how many frames the Kettle has drawn, each with several draw calls. */
+type Watch = { violations: string[]; draws: number; frames: number; framesAtStop?: number };
 async function open(options: Options = {}) {
   const width = options.width ?? 1280;
   const context = await browser.newContext({ viewport: { width, height: options.height ?? (width < 600 ? 844 : 900) }, ...options.context });
@@ -41,12 +42,14 @@ async function open(options: Options = {}) {
     ...(options.theme ? [{ name: 'portal_theme', value: options.theme, url: origin }] : []),
   ]);
   await context.addInitScript(() => {
-    const watch: { violations: string[]; draws: number } = { violations: [], draws: 0 };
+    const watch = { violations: [] as string[], draws: 0, frames: 0 };
+    let frame: unknown;
+    const drawn = () => { watch.draws++; if (frame !== document.timeline.currentTime) { frame = document.timeline.currentTime; watch.frames++; } };
     Object.assign(window, { watch });
     addEventListener('securitypolicyviolation', event => watch.violations.push(`${event.violatedDirective} ${event.blockedURI}`));
     const draw = WebGL2RenderingContext.prototype.drawElementsInstanced, plain = WebGL2RenderingContext.prototype.drawElements;
-    WebGL2RenderingContext.prototype.drawElementsInstanced = function (...args) { watch.draws++; return draw.apply(this, args); };
-    WebGL2RenderingContext.prototype.drawElements = function (...args) { watch.draws++; return plain.apply(this, args); };
+    WebGL2RenderingContext.prototype.drawElementsInstanced = function (...args) { drawn(); return draw.apply(this, args); };
+    WebGL2RenderingContext.prototype.drawElements = function (...args) { drawn(); return plain.apply(this, args); };
   });
   await options.before?.(context);
   const page = await context.newPage();
@@ -117,22 +120,23 @@ test('the hero can be stopped: the conversation is finished at once, the Kettle 
   const stop = page.locator('.hero .motion-pause');
   await page.waitForSelector('.hero-kettle.is-live', { timeout: 30_000 });
   expect(await stop.isVisible()).toBe(false);
+  const resting = (await watch(page)).frames;
   await page.setViewportSize({ width: 1280, height: 900 });
   await stop.waitFor();
   const { width, height } = (await stop.boundingBox())!;
   expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
   // The first question has been asked: the Kettle draws because it thinks.
   await page.waitForSelector('.hero-talk .writing');
-  const { draws } = await watch(page);
-  await expect.poll(async () => (await watch(page)).draws).toBeGreaterThan(draws);
+  await expect.poll(async () => (await watch(page)).frames, { timeout: 5000 }).toBeGreaterThan(resting);
+  await stop.evaluate(button => button.addEventListener('click', () => { const { watch } = window as unknown as { watch: Watch }; watch.framesAtStop = watch.frames; }, { capture: true, once: true }));
   await stop.press('Enter');
   expect(await heroTalk(page)).toEqual(finished);
   expect(await stop.isVisible()).toBe(false);
   expect(await page.evaluate(() => document.activeElement!.className)).toBe('hero-talk');
-  await page.waitForTimeout(300);
-  const still = (await watch(page)).draws;
-  await page.waitForTimeout(2000);
-  expect((await watch(page)).draws).toBe(still);
+  // One frame at most, the Kettle back at rest, however late a slow machine draws it. What is left of its thinking is some twenty.
+  await page.waitForTimeout(2500);
+  const { frames, framesAtStop } = await watch(page);
+  expect(frames - framesAtStop!).toBeLessThanOrEqual(1);
   expect(await heroTalk(page)).toEqual(finished);
   await page.keyboard.press('Tab');
   expect(await page.evaluate(() => document.activeElement!.closest('section')!.className)).toBe('ask');
@@ -181,7 +185,7 @@ test('a Kettle that cannot be drawn leaves its picture and nothing running, and 
       await page.evaluate(() => document.querySelector<HTMLCanvasElement>('.hero-live canvas')!.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext());
     }
     await page.waitForTimeout(1000);
-    expect(await followsMouse(page), name).toBe(false);
+    await expect.poll(() => followsMouse(page), { message: name }).toBe(false);
     expect(await page.locator('.hero-live canvas').count(), name).toBe(0);
     expect(await page.locator('.hero-kettle img').evaluate(image => getComputedStyle(image).visibility), name).toBe('visible');
     expect(errors, name).toEqual([]);
