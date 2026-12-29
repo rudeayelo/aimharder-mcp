@@ -44,10 +44,11 @@ export const privacy = messages({
         items: {
           aimharder: { term: 'AimHarder:', text: 'receives your email and password when the service signs in for you, and the actions you ask for.' },
           app: { term: 'Your AI app', text: '(for example, ChatGPT or Hermes): receives the answers to what you ask. From there, its own privacy policy applies.' },
-          cloudflare: { term: 'Cloudflare:', text: 'hosts the service and its database.' },
-          resend: { term: 'Resend:', text: 'sends the invitation emails.' },
+          cloudflare: { term: 'Cloudflare:', text: `hosts the service and its database, and forwards what you write to ${brand.supportEmail}.` },
+          resend: { term: 'Resend:', text: 'sends the invitation emails and our replies.' },
+          google: { term: 'Google:', text: 'hosts the mailbox where we read and answer those emails.' },
         },
-        after: 'Cloudflare and Resend are companies in the United States. Transfers are made with the safeguards the GDPR provides for (EU-US Data Privacy Framework or standard contractual clauses).',
+        after: 'Cloudflare, Resend and Google are companies in the United States. Transfers are made with the safeguards the GDPR provides for (EU-US Data Privacy Framework or standard contractual clauses).',
       },
       logs: {
         title: 'Technical logs',
@@ -103,10 +104,11 @@ export const privacy = messages({
         items: {
           aimharder: { term: 'AimHarder:', text: 'recibe tu correo y tu contraseña cuando el servicio entra por ti, y las acciones que pides.' },
           app: { term: 'Tu app de IA', text: '(por ejemplo, ChatGPT o Hermes): recibe las respuestas a lo que preguntas. A partir de ahí se aplica su propia política de privacidad.' },
-          cloudflare: { term: 'Cloudflare:', text: 'aloja el servicio y su base de datos.' },
-          resend: { term: 'Resend:', text: 'envía los correos de invitación.' },
+          cloudflare: { term: 'Cloudflare:', text: `aloja el servicio y su base de datos, y reenvía lo que escribes a ${brand.supportEmail}.` },
+          resend: { term: 'Resend:', text: 'envía los correos de invitación y nuestras respuestas.' },
+          google: { term: 'Google:', text: 'aloja el buzón donde leemos y contestamos esos correos.' },
         },
-        after: 'Cloudflare y Resend son empresas de Estados Unidos. Las transferencias se hacen con las garantías que prevé el RGPD (Marco de Privacidad de Datos UE-EE. UU. o cláusulas contractuales tipo).',
+        after: 'Cloudflare, Resend y Google son empresas de Estados Unidos. Las transferencias se hacen con las garantías que prevé el RGPD (Marco de Privacidad de Datos UE-EE. UU. o cláusulas contractuales tipo).',
       },
       logs: {
         title: 'Registros técnicos',

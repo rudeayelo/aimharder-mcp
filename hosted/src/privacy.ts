@@ -10,13 +10,15 @@ import { page } from './ui/shell.js';
 
 type Section = { title: string; text?: string; items?: Record<string, { term: string; text: string }>; after?: string };
 
-/** A paragraph per line, with the addresses the text names as links. */
-const paragraphs = (text: string) => text.split('\n').map(line => `<p>${escape(line)
+/** A text with the addresses it names as links. */
+const linked = (text: string) => escape(text)
   .replace(escape(brand.supportEmail), address => `<a href="mailto:${address}">${address}</a>`)
-  .replace('aepd.es', site => `<a href="https://www.${site}" rel="noreferrer">${site}</a>`)}</p>`).join('');
+  .replace('aepd.es', site => `<a href="https://www.${site}" rel="noreferrer">${site}</a>`);
+/** A paragraph per line. */
+const paragraphs = (text: string) => text.split('\n').map(line => `<p>${linked(line)}</p>`).join('');
 
 const sectionBody = ({ text, items, after }: Section) =>
-  `${text ? paragraphs(text) : ''}${items ? termList(Object.values(items)) : ''}${after ? paragraphs(after) : ''}`;
+  `${text ? paragraphs(text) : ''}${items ? termList(Object.values(items).map(item => ({ term: item.term, textHtml: linked(item.text) }))) : ''}${after ? paragraphs(after) : ''}`;
 
 export function privacyPage(request: Request): Response {
   const { locale } = preferencesOf(request);

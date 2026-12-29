@@ -284,8 +284,8 @@ export function readingDocument(options: { contentsTitle: string; introHtml: str
 }
 
 /** Bullets that start with the thing they explain. */
-export function termList(items: { term: string; text: string }[]): string {
-  return `<ul>${items.map(item => `<li><strong>${escape(item.term)}</strong> ${escape(item.text)}</li>`).join('')}</ul>`;
+export function termList(items: { term: string; textHtml: string }[]): string {
+  return `<ul>${items.map(item => `<li><strong>${escape(item.term)}</strong> ${item.textHtml}</li>`).join('')}</ul>`;
 }
 
 /**
