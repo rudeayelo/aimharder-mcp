@@ -12,13 +12,13 @@ The landing shares the root domain with the portal ([one hosted environment](202
 - **The landing builds its own document.** It has its own header and order of footer, so it does not go through `page()`. It uses the shell's logo, Language and Theme controls and response headers, the shared components, and `portal.css`. The rest is `landing.css` and its scripts, which no portal page links.
 - **The same CSP as the celebration,** nothing wider: own files, no inline style or script, `connect-src 'self'` for the Kettle's body. What a drawing with a variable number of apps would need inline is an SVG attribute or a class.
 - **Complete without a script.** The server writes the finished page: the conversation, two exchanges, the drawing and a `<details>` FAQ. Scripts only add movement, and with reduced motion they add none. The hero's conversation waits hidden for its script only where scripts run, and shows by itself after three seconds.
-- **The live Kettle comes last.** `landing.js` imports `landing-kettle.js` (the Kettle module with three.js) only after the page's `load` event, in an idle moment, with the hero on screen and without reduced motion. A picture of the same pose holds its place, stays when WebGL is missing or fails, and is replaced only when the live one looks the same.
+- **The live Kettle comes last.** `landing.js` imports `landing-kettle.js` (the Kettle module with three.js) only after the page's `load` event, in an idle moment, with the hero on screen and without reduced motion. A picture of the same pose holds its place, stays when WebGL is missing or fails, and is replaced only when the live one looks the same. On a slow connection it can come after the conversation's first answer, or after all of it; the conversation does not wait.
 - **One list of apps,** in `hosted/src/landing.ts`, used by the hero, the drawing and the FAQ. An app is on it only when a real connection from it to the hosted service is on record.
 
 ## Consequences
 
-- A visitor without a session now reads the session store only if the browser sends a session cookie; the page itself needs no data.
+- A visitor without a session now reads the session store only if the browser sends a session cookie, and the page itself needs no account data. Like every request, it still needs the recovery lease: without it, the visitor gets «Something went wrong» with the way to Sign in.
 - The logo of a public page, and Back on the FAQ without a page to return to, lead a signed-out reader to the landing instead of Sign in.
 - three.js is published twice, in `celebration.js` and `landing-kettle.js`, because each is one self-contained file. Nobody downloads both on one page.
 - The smoke check expects `200` and the way to Sign in at `/`.
-- The landing's colors, sizes and text styles are variables of the Figma export like the portal's, so `portal.css` carries them on every page.
+- The landing's colors, sizes and text styles are variables of the Figma export like the portal's, so `portal.css` carries them on every page. What `landing.css` writes itself is layout: positions, breakpoints, limits for large text and the geometry shared with `landing-network.ts`.

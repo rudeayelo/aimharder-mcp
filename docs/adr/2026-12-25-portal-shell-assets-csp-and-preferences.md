@@ -4,7 +4,7 @@ Status: accepted on 2026-12-25 for the portal foundation ([#170](https://github.
 
 Amended, 2026-12-28, by [sign in with the AimHarder account](2026-12-28-sign-in-with-the-aimharder-account.md): no page allows Google in `form-action`, `pending.js` serves the settings form on Account, and `settings-wide.js` opens Account on a wide screen.
 
-Amended, 2026-12-29, by [the public landing at `/`](2026-12-29-public-landing-at-the-root.md): `/` without a session is a public page, with its own stylesheet and scripts under the same policy.
+Amended, 2026-12-29, by [the public landing at `/`](2026-12-29-public-landing-at-the-root.md), which replaces «No public home» below: `/` without a session is a public page, with its own stylesheet and scripts under the same policy.
 
 ## Context
 
@@ -32,7 +32,7 @@ Until #170 every portal page carried its own inline `<style>` built from a few `
 - **An explicit return target for pages answering a POST.** The footer returns to the current page only on GET. A page rendered in answer to a form passes `returnTo`: the form page to retry from, with its query, never a password or an email. A failed sign-in started by an AI app returns to `/sign-in` with the same signed authorization request, so changing Language or Theme and then signing in still finishes the authorization; a failed AimHarder form returns to `/aimharder`, and a failed administration form to its own administration page ([#114](https://github.com/rudeayelo/aimharder-mcp/issues/114)).
 - **«Something went wrong» for failed pages.** When a portal page or browser form fails in the Worker (an exception, or the recovery authority unavailable), the router answers that screen with the same status (`500`, `503`). API, MCP, OAuth and `.well-known` routes keep their JSON or platform answers. The error itself is neither shown nor logged.
 - **Every text in English and Spanish.** Catalogs live per area in `hosted/src/messages/` (common, access, AimHarder connection, AI apps, account, administration). `messages({ en, es })` makes a missing or extra Spanish key, or a different function signature, a type error.
-- **No public home.** `/` without a session redirects to `/sign-in`. *Replaced on 2026-12-29 by [the public landing at `/`](2026-12-29-public-landing-at-the-root.md).*
+- **No public home.** `/` without a session redirects to `/sign-in`.
 - **Inline icons.** Lucide icons and client marks are inline SVG drawn in `currentColor`, so they take the text color of their context; there are no icon files under `/assets/` and no `icon/current` token.
 - **A development-only gallery.** `pnpm gallery` serves every component and state at `/gallery` from a separate entry (`scripts/gallery-worker.ts`); `src/worker.ts` does not import it, so the deployed bundle has no gallery.
 

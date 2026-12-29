@@ -4,7 +4,7 @@
  * response headers every portal page shares, including its CSP.
  */
 import { brand } from '../brand.js';
-import { settingsReturnPath, type PageArea } from '../pages.js';
+import { isVisitorsHome, settingsReturnPath, type PageArea } from '../pages.js';
 import { common } from '../messages/common.js';
 import { escape, hiddenFields } from './html.js';
 import { icon, message, layer, link, pageHead, pageTitle, backLink, tabBar, type LayerOptions, type SettingsTab } from './components.js';
@@ -96,21 +96,16 @@ function footer(preferences: Preferences, next: string, faqNext: string): string
   return `<footer class="shell-footer"><nav class="footer-links" aria-label="${escape(brand.name)}"><a href="/faq?${new URLSearchParams({ next: faqNext })}">${escape(t.faq)}</a><a href="mailto:${escape(brand.supportEmail)}">${escape(brand.supportEmail)}</a></nav><p class="footer-disclosure">${escape(t.disclosure)}</p><div class="footer-bottom"><p>${escape(t.copyright(brand.name, new Date().getUTCFullYear()))}</p><div class="footer-preferences">${languageMenu(preferences.locale, next)}${themeToggle(preferences, next)}</div></div></footer>`;
 }
 
-/** A page with the response headers every page shares. */
-export function htmlResponse(html: string, policy: string, status = 200): Response {
-  return new Response(html, {
-    status,
-    headers: {
-      'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
-      // Origin-only referrers keep capabilities private without causing browser
-      // form POSTs to serialize their Origin as null under no-referrer.
-      'referrer-policy': 'strict-origin', 'x-content-type-options': 'nosniff',
-      'content-security-policy': policy,
-      // The page depends on the language and theme cookies and on Accept-Language.
-      vary: 'Cookie, Accept-Language',
-    },
-  });
-}
+/** The response headers every page shares. */
+export const pageHeaders = (policy: string) => ({
+  'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
+  // Origin-only referrers keep capabilities private without causing browser
+  // form POSTs to serialize their Origin as null under no-referrer.
+  'referrer-policy': 'strict-origin', 'x-content-type-options': 'nosniff',
+  'content-security-policy': policy,
+  // The page depends on the language and theme cookies and on Accept-Language.
+  vary: 'Cookie, Accept-Language',
+});
 
 const administrators = new WeakSet<Request>();
 
@@ -144,7 +139,10 @@ export function page(request: Request, options: PageOptions): Response {
       : pageTitle(options.title, sectionTop ? 'page-title page-title--section' : undefined),
   ].join('');
   const html = `<!doctype html><html lang="${preferences.locale}"${preferences.theme === 'system' ? '' : ` data-theme="${preferences.theme}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><link rel="stylesheet" href="${escape(assets['portal.css'] ?? '')}">${scripts}</head><body><div class="shell"${options.layer ? ' inert' : ''}><header class="shell-header">${logo()}</header><main class="shell-main shell-main--${layout}">${intro}${options.body}</main>${footer(preferences, next, faqNext)}</div>${options.layer ? layer({ ...options.layer, modal: true }) : ''}</body></html>`;
-  return htmlResponse(html, contentSecurityPolicy({ mcpCallback: options.mcpCallback, scripts: Boolean(options.scripts?.length), kettle: options.scripts?.includes('celebration.js') }), options.status);
+  return new Response(html, {
+    status: options.status ?? 200,
+    headers: pageHeaders(contentSecurityPolicy({ mcpCallback: options.mcpCallback, scripts: Boolean(options.scripts?.length), kettle: options.scripts?.includes('celebration.js') })),
+  });
 }
 
 /**
@@ -153,7 +151,8 @@ export function page(request: Request, options: PageOptions): Response {
  */
 export function somethingWentWrong(request: Request, area: PageArea, status: number): Response {
   const t = common(preferencesOf(request).locale);
-  const settings = area === 'settings';
+  // The public landing has no Settings to go back to.
+  const settings = area === 'settings' && !isVisitorsHome(request);
   return page(request, {
     title: settings ? t.settings : t.signIn, status, layout: settings ? 'settings' : 'access', returnTo: settings ? settingsReturnPath(request) : '/sign-in',
     body: message({ tone: 'error', title: t.somethingWentWrong, bodyHtml: `<p>${escape(settings ? t.notCompletedSettings : t.notCompletedAccess)}</p>${link(settings ? t.backToSettings : t.backToSignIn, settings ? '/account' : '/sign-in')}` }),

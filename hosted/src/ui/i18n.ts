@@ -2,9 +2,10 @@
  * Languages. Every user-facing text lives in a message catalog with an
  * English and a Spanish entry; `messages()` makes a missing or extra Spanish
  * key a type error. A message is a string, or a function when it takes values
- * (an escaped name, or markup the caller built), or a list of messages. Catalogs live next to the
- * code of their area (src/messages/<area>.ts), so screens of different areas
- * do not edit one file.
+ * (an escaped name, or markup the caller built). It can also be a list, whose
+ * length is not checked: a language may have more or fewer lines. Catalogs live
+ * next to the code of their area (src/messages/<area>.ts), so screens of
+ * different areas do not edit one file.
  */
 export const locales = ['en', 'es'] as const;
 export type Locale = (typeof locales)[number];

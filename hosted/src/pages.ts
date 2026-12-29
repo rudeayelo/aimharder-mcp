@@ -52,6 +52,9 @@ export function settingsReturnPath(request: Request): string {
   return (request.method === 'POST' && administrationForms.find(([form]) => form.test(path))?.[1]) || '/account';
 }
 
+/** A browser that carries a session, current or ended. */
+export const sessionCookie = /(?:^|;\s*)(?:__Secure-)?better-auth\.session_token=/;
+
 /** The area of a portal page or browser form, or null for API, MCP, OAuth and other endpoints. */
 export function pageArea(request: Request): PageArea | null {
   const path = new URL(request.url).pathname;
@@ -59,3 +62,7 @@ export function pageArea(request: Request): PageArea | null {
   if (request.method === 'POST' && path.startsWith('/portal/')) return accessForms.has(path) ? 'access' : 'settings';
   return null;
 }
+
+/** Whether a request is for the public landing: `/` from a browser without a session. */
+export const isVisitorsHome = (request: Request): boolean =>
+  request.method === 'GET' && new URL(request.url).pathname === '/' && !sessionCookie.test(request.headers.get('cookie') ?? '');

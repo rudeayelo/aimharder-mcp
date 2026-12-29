@@ -24,9 +24,10 @@ Figma is the design source of truth for AimDeeper ([decision](../docs/adr/2026-1
 | [Emails · Round 9](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=304-13590) | Email layout, dark clients and a long link. The invitation's text is in Round 11; the verification and recovery emails no longer exist. |
 | [Portal · Round 10 · Remaining states](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=317-16072) | AI apps, lifecycle and errors. Connection, Account and the three desktop tabs are replaced by Round 11. |
 | [Portal · Round 11 · AimHarder sign-in](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=376-5) | Sign in and its results, invitation, saved password rejected, Account, first setup's gym step, Participants and the invitation email, on mobile and desktop. |
+| [Landing · Approved](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=407-11990) | The public landing, desktop and mobile, Light, Dark and Spanish, and its header on scroll. The pages of rounds 11 to 17 about it are superseded. |
 | [Archive · Discarded directions](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=78-8227) | Directions the maintainer rejected. Not a design. |
 
-The landing and Privacy are not designed yet ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)).
+Privacy is not designed yet ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)).
 
 The brand variables (product name, domain, support email, brand colors) are the single place the brand is defined in design. See the [brand seam rule](../docs/product-experience.md#brand-seam-rule).
 

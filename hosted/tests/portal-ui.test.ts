@@ -198,6 +198,9 @@ test('a portal page that fails in the production Worker shows «Something went w
   try {
     const request = (path: string, init: RequestInit = {}) => production.dispatchFetch(origin + path, { redirect: 'manual', ...init } as never);
     for (const [path, init, back] of [
+      // `/` is the public landing for a visitor and Settings for a signed-in person.
+      ['/', {}, 'href="/sign-in">Back to Sign in'],
+      ['/', { headers: { cookie: 'better-auth.session_token=synthetic.invalid' } }, 'href="/account">Back to Settings'],
       ['/sign-in', {}, 'href="/sign-in">Back to Sign in'],
       ['/account', {}, 'href="/account">Back to Settings'],
       ['/portal/sign-in', { method: 'POST', headers: { origin, 'content-type': 'application/x-www-form-urlencoded' }, body: 'email=a%40example.invalid&password=synthetic' }, 'href="/sign-in">Back to Sign in'],

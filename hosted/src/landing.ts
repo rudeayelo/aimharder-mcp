@@ -14,7 +14,7 @@ import { attributes, escape } from './ui/html.js';
 import type { Locale } from './ui/i18n.js';
 import type { MarkName } from './ui/icons.js';
 import { preferencesOf } from './ui/preferences.js';
-import { assets, contentSecurityPolicy, htmlResponse, languageMenu, logo, themeToggle } from './ui/shell.js';
+import { assets, contentSecurityPolicy, languageMenu, logo, pageHeaders, themeToggle } from './ui/shell.js';
 
 /**
  * The AI apps the landing names, in the hero, the drawing and the FAQ, in this
@@ -42,10 +42,11 @@ const signIn = (locale: Locale, compact = false) => button({ label: common(local
 /** Stops the movement of its section. The script shows it: without script nothing moves. */
 const pause = (t: Text) => `<button class="motion-pause" type="button" hidden${attributes({ 'aria-label': t.pauseMovement, 'data-pause': t.pauseMovement, 'data-resume': t.resumeMovement })}>${icon('pause', 'sm')}${icon('play', 'sm')}</button>`;
 
+type Picture = { file: string; width: number; height: number };
 /** A picture with one file per layout; the browser loads only the one that shows. */
-function picture(options: { from: string; wide: [string, number, number]; narrow: [string, number, number]; lazy?: boolean }): string {
-  const [wide, narrow] = [options.wide, options.narrow].map(([name, width, height]) => ({ file: asset(`kettle/${name}`), width, height })) as [{ file: string; width: number; height: number }, { file: string; width: number; height: number }];
-  return `<picture><source${attributes({ media: `(min-width:${options.from})`, srcset: wide.file, width: wide.width, height: wide.height })}><img${attributes({ src: narrow.file, width: narrow.width, height: narrow.height, alt: '', draggable: 'false', loading: options.lazy ? 'lazy' : undefined })}></picture>`;
+function picture(options: { from: string; wide: Picture; narrow: Picture; lazy?: boolean }): string {
+  const { wide, narrow } = options;
+  return `<picture><source${attributes({ media: `(min-width:${options.from})`, srcset: asset(wide.file), width: wide.width, height: wide.height })}><img${attributes({ src: asset(narrow.file), width: narrow.width, height: narrow.height, alt: '', draggable: 'false', loading: options.lazy ? 'lazy' : undefined })}></picture>`;
 }
 
 function header(locale: Locale, t: Text): string {
@@ -63,13 +64,13 @@ function hero(locale: Locale, t: Text): string {
   return `<section class="hero"><div class="hero-copy"><div class="hero-message"><h1>${headline}</h1><p class="hero-lead">${escape(t.lead)}</p></div>
 <div class="hero-act">${signIn(locale)}</div>
 <p class="hero-works">${escape(t.worksWith)} ${apps.map(app => `<span>${mark(app.mark)}${escape(app.name)}</span>`).join(' ')}</p></div>
-<div class="hero-stage"><div class="hero-kettle"${attributes({ 'data-script': asset('landing-kettle.js'), 'data-body': asset('kettle/kettle-body-32k.sog') })}>${picture({ from: '40em', wide: ['kettle-poster-hero-wide.webp', 759, 880], narrow: ['kettle-poster-hero-narrow.webp', 594, 696] })}<div class="hero-live"></div></div>
+<div class="hero-stage"><div class="hero-kettle"${attributes({ 'data-script': asset('landing-kettle.js'), 'data-body': asset('kettle/kettle-body-32k.sog') })}>${picture({ from: '40em', wide: { file: 'kettle/kettle-poster-hero-wide.webp', width: 759, height: 880 }, narrow: { file: 'kettle/kettle-poster-hero-narrow.webp', width: 594, height: 696 } })}<div class="hero-live"></div></div>
 <div class="hero-talk"><p class="bubble bubble--person">${prose(ask)}</p><p class="bubble bubble--answer"><span>${prose(offer)}</span></p><p class="bubble bubble--person hero-confirm">${prose(confirm)}</p><p class="bubble bubble--answer hero-done">${icon('check')}<span>${prose(done)}</span></p></div></div></section>`;
 }
 
 function questions(t: Text): string {
   const lines = t.questionLines.map(line => `<div class="ask-line"><ul>${line.map(question => `<li>${prose(question)}</li>`).join('')}</ul></div>`).join('');
-  const talk = t.exchanges.map(([question, answer, detail]) => `<li><p class="bubble bubble--person">${prose(question!)}</p><p class="bubble bubble--answer"><span><b>${prose(answer!)}</b> ${prose(detail!)}</span></p></li>`).join('');
+  const talk = t.exchanges.map(({ question, answer, detail }) => `<li><p class="bubble bubble--person">${prose(question)}</p><p class="bubble bubble--answer"><span><b>${prose(answer)}</b> ${prose(detail)}</span></p></li>`).join('');
   return `<section class="ask" aria-labelledby="ask-title"><h2 id="ask-title">${escape(t.questionsTitle)}</h2>
 <div class="ask-stage"><div class="ask-texture" aria-hidden="true">${lines}</div><ul class="ask-talk" role="list">${talk}</ul>${pause(t)}</div></section>`;
 }
@@ -80,7 +81,7 @@ function network(locale: Locale, t: Text): string {
 <div class="net-intro"><h2 id="net-title">${escape(t.startTitle)}</h2><p>${escape(t.startText(brand.name))}</p></div>
 <span class="net-from" aria-hidden="true">AimHarder</span>
 <span class="net-leg" aria-hidden="true"><i class="net-wire"></i><i class="net-run"><i class="net-pulse"></i><i class="net-pulse"></i></i></span>
-<span class="net-kettle" aria-hidden="true">${picture({ from: '70em', wide: ['kettle-network-wide.webp', 3136, 2016], narrow: ['kettle-network-narrow.webp', 3136, 2080], lazy: true })}</span>
+<span class="net-kettle" aria-hidden="true">${picture({ from: '70em', wide: { file: 'kettle/kettle-network-wide.webp', width: 3136, height: 2016 }, narrow: { file: 'kettle/kettle-network-narrow.webp', width: 3136, height: 2080 }, lazy: true })}</span>
 <span class="net-fans" aria-hidden="true">${networkFans(apps.length)}</span>
 <span class="net-apps" aria-hidden="true">${names}</span></div>
 <p class="visually-hidden">${escape(`${t.worksWith} ${appNames(locale)}.`)}</p>${pause(t)}</section>`;
@@ -114,5 +115,5 @@ export function landingPage(request: Request, env: HostedEnvironment): Response 
     `<script src="${escape(asset('landing.js'))}" defer></script>`,
   ].join('');
   const html = `<!doctype html><html lang="${locale}"${theme === 'system' ? '' : ` data-theme="${theme}"`}><head>${head}</head><body>${header(locale, t)}<main>${hero(locale, t)}${questions(t)}${network(locale, t)}${frequentQuestions(locale, t)}</main>${end(request, t)}</body></html>`;
-  return htmlResponse(html, contentSecurityPolicy({ scripts: true, kettle: true }));
+  return new Response(html, { headers: pageHeaders(contentSecurityPolicy({ scripts: true, kettle: true })) });
 }

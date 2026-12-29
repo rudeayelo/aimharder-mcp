@@ -21,7 +21,7 @@ import { button, faq, form, link, message, pageHead, textField } from './ui/comp
 import { page, somethingWentWrong } from './ui/shell.js';
 import { landingPage, repository } from './landing.js';
 import { preferencesOf, returnPathOf, safeReturnPath } from './ui/preferences.js';
-import { pageArea } from './pages.js';
+import { pageArea, sessionCookie } from './pages.js';
 import { celebrationCookieHeader } from './celebration-cookie.js';
 
 /** Where a person recovers their AimHarder password. AimHarder's page, not ours. */
@@ -205,8 +205,6 @@ async function faqPage(request: Request, env: HostedEnvironment, auth: ReturnTyp
     ]),
   });
 }
-
-const sessionCookie = /(?:^|;\s*)(?:__Secure-)?better-auth\.session_token=/;
 
 /**
  * Consent without a session, for the page (GET) and for a decision pressed

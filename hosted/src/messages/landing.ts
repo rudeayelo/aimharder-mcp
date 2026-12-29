@@ -18,12 +18,12 @@ export const landing = messages({
     questionsTitle: 'Your classes, workouts and records, one question away',
     /** Question, the answer in short, and its detail. The first two show without movement. */
     exchanges: [
-      ['What weight do I use tomorrow?', '92 kg for back squat, 5 × 5.', 'That’s 80% of your 115 kg 1RM.'],
-      ['Is my deadlift going up?', 'Yes, it’s up 5 kg.', 'Your 1RM was 135 kg in August and 140 kg in November.'],
-      ['What classes are on tonight?', 'WOD at 18:00 and 19:00.', 'The 18:00 class has 9 of 14 places taken.'],
-      ['What’s today’s workout?', 'Front squat, 5 sets of 3.', 'Then a 12-minute AMRAP: 8 burpees and 12 swings.'],
-      ['What did I log last week?', 'Fran on Monday, in 5:42.', 'And back squat on Thursday, 5 × 5 at 90 kg.'],
-      ['What have I got booked?', 'Tuesday at 19:00.', 'You’re also on the waitlist for Saturday at 10:00.'],
+      { question: 'What weight do I use tomorrow?', answer: '92 kg for back squat, 5 × 5.', detail: 'That’s 80% of your 115 kg 1RM.' },
+      { question: 'Is my deadlift going up?', answer: 'Yes, it’s up 5 kg.', detail: 'Your 1RM was 135 kg in August and 140 kg in November.' },
+      { question: 'What classes are on tonight?', answer: 'WOD at 18:00 and 19:00.', detail: 'The 18:00 class has 9 of 14 places taken.' },
+      { question: 'What’s today’s workout?', answer: 'Front squat, 5 sets of 3.', detail: 'Then a 12-minute AMRAP: 8 burpees and 12 swings.' },
+      { question: 'What did I log last week?', answer: 'Fran on Monday, in 5:42.', detail: 'And back squat on Thursday, 5 × 5 at 90 kg.' },
+      { question: 'What have I got booked?', answer: 'Tuesday at 19:00.', detail: 'You’re also on the waitlist for Saturday at 10:00.' },
     ],
     /** The surface of questions behind the conversation: eleven lines of eight. */
     questionLines: [
@@ -65,12 +65,12 @@ export const landing = messages({
     conversation: { ask: 'Apúntame a la clase de mañana a las 19:00.', offer: 'WOD, mañana a las 19:00. ¿Te la reservo?', confirm: 'Sí.', done: 'Reservada. ¡A por ella!' },
     questionsTitle: 'Tus clases, entrenos y marcas, a solo una pregunta',
     exchanges: [
-      ['¿Qué peso uso mañana?', '92 kg en back squat, 5 × 5.', 'Es el 80 % de tu 1RM, que es de 115 kg.'],
-      ['¿Estoy mejorando en peso muerto?', 'Sí, has subido 5 kg.', 'Tu 1RM era de 135 kg en agosto y de 140 kg en noviembre.'],
-      ['¿Qué clases hay esta tarde?', 'WOD a las 18:00 y 19:00.', 'La de las 18:00 tiene 9 de 14 plazas ocupadas.'],
-      ['¿Qué entreno toca hoy?', 'Front squat, 5 series de 3.', 'Luego, AMRAP de 12 minutos: 8 burpees y 12 swings.'],
-      ['¿Qué registré la semana pasada?', 'Fran el lunes, en 5:42.', 'Y back squat el jueves, 5 × 5 a 90 kg.'],
-      ['¿Qué tengo reservado?', 'Martes a las 19:00.', 'También estás en lista de espera el sábado a las 10:00.'],
+      { question: '¿Qué peso uso mañana?', answer: '92 kg en back squat, 5 × 5.', detail: 'Es el 80 % de tu 1RM, que es de 115 kg.' },
+      { question: '¿Estoy mejorando en peso muerto?', answer: 'Sí, has subido 5 kg.', detail: 'Tu 1RM era de 135 kg en agosto y de 140 kg en noviembre.' },
+      { question: '¿Qué clases hay esta tarde?', answer: 'WOD a las 18:00 y 19:00.', detail: 'La de las 18:00 tiene 9 de 14 plazas ocupadas.' },
+      { question: '¿Qué entreno toca hoy?', answer: 'Front squat, 5 series de 3.', detail: 'Luego, AMRAP de 12 minutos: 8 burpees y 12 swings.' },
+      { question: '¿Qué registré la semana pasada?', answer: 'Fran el lunes, en 5:42.', detail: 'Y back squat el jueves, 5 × 5 a 90 kg.' },
+      { question: '¿Qué tengo reservado?', answer: 'Martes a las 19:00.', detail: 'También estás en lista de espera el sábado a las 10:00.' },
     ],
     questionLines: [
       ['¿Qué clases hay mañana por la tarde?', '¿Cuál es mi 1RM de snatch?', 'Enséñame la fuerza de hoy.', 'Resérvame el viernes a las 7:30.', '¿Qué registré el martes?', '¿Hay dominadas hoy?', '¿Cuándo es mi próxima clase?', '¿Cuántas plazas hay ocupadas a las 19:00?'],

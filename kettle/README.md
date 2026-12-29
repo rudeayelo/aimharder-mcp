@@ -55,7 +55,7 @@ kettle.setGaze({ x: 0.8, y: 0.3 }); // look at something (portal guide); null re
 | `setEyes({ color, minLight })` | Eye floor colour (`#rrggbb`, default the brand accent `BRAND_COLORS.accent`) and its minimum light (default 0.8). The floor is shaded in OKLCH lightness only, so it keeps its hue and chroma instead of going brown; very saturated colours at a low minimum light lose some chroma to fit sRGB. Also the `eyes` option of `createKettle`. |
 | `setTuning(tuning)`, `setCamera(preset \| view)`, `subscribe(listener)`, `state`, `destroy()` | Live tuning, camera, observation and teardown. The `camera` option and `setCamera` take a preset from `CAMERA_PRESETS` in [`src/kettle.ts`](src/kettle.ts); `celebration` frames the neutral body low in a 3:4 stage with room above it for every exposure of `tilted-spin`. |
 
-Defaults by surface, from `SURFACES` in [`src/kettle.ts`](src/kettle.ts). `surface` sets them; the `interactions`, `timing`, `pokeClips` and `entrance` options override them. They are **provisional** ([motion spec](../docs/product-experience.md#kettle-motion-spec)).
+Defaults by surface, from `SURFACES` in [`src/kettle.ts`](src/kettle.ts). `surface` sets them; the `interactions`, `timing`, `pokeClips` and `entrance` options override them. The product uses `landing` and `portal` ([motion spec](../docs/product-experience.md#kettle-motion-spec)).
 
 | Surface | Gaze follows the cursor | Click or tap | Drag to turn | Entrance |
 | --- | --- | --- | --- | --- |
