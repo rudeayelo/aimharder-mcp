@@ -221,7 +221,9 @@ Approved by the maintainer, who accepts that the version with portal passwords a
 - **Google client:** an authorization request with the old client ID answers that the client was not found. Its copy in the password manager is archived.
 - **Checks:** the smoke run passed its 17 checks. An authorized `/mcp` request answered 200 at 05:42:47, the scheduled maintenance completed at 05:40, and LogNorth showed no new error.
 
-**Not done:** a sign-in with a real account after the cleanup. The two suspended accounts stay, with their email and no way to sign in.
+**Reported by the maintainer:** later the same day, signing out and signing in again with the AimHarder account works, and everything is as before.
+
+The two suspended accounts stay, with their email and no way to sign in.
 
 ### Result of the self-registered apps rollout (2026-12-28)
 
