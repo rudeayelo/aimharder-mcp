@@ -1,25 +1,27 @@
 // The hero: its conversation plays once, when it is first seen, and rests as
 // the server wrote it; its button ends it at once. The live Kettle comes when
-// the page is already usable, and thinks before each answer. Neither waits for
-// the other.
+// the page is already usable, and has one emote for each answer. Neither waits
+// for the other.
 import { arrival, beat, growth, measure, pauseBefore, prepare, readingTime, show } from './writing.js';
 
 const firstWait = 600;
+/** The Kettle's emote for each answer: it looks for the class while the first is on its way, and spins when the second says it is booked. */
+const emotes = { 'asked 1': 'look-around', 'answered 2': 'tilted-spin' };
 
 export function playHero(hero) {
   const talk = hero.querySelector('.hero-talk'), stage = hero.querySelector('.hero-kettle'), button = hero.querySelector('.motion-pause');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   if (reduced.matches) return;
-  /** `thinking`: a question has been asked and its answer is not being written yet. */
-  let kettle = null, thinking = false;
-  const think = () => kettle?.play('curiosity');
+  /** `emote`: the one for this moment of the conversation, which a Kettle that comes late still plays. */
+  let kettle = null, emote;
+  const act = () => { if (emote) kettle?.play(emote); };
 
   // If the script came so late that the styles already showed the conversation, it stays as it is.
   if (getComputedStyle(talk.firstElementChild).opacity === '0') {
-    const end = converse(talk, button, now => { thinking = now; if (now) think(); });
+    const end = converse(talk, button, moment => { emote = emotes[moment]; act(); });
     const stop = () => {
       end();
-      if (kettle?.state.clip === 'curiosity') kettle.stop();
+      if (Object.values(emotes).includes(kettle?.state.clip)) kettle.stop();
     };
     button.onclick = stop;
     reduced.addEventListener('change', stop, { once: true });
@@ -37,7 +39,7 @@ export function playHero(hero) {
         asked = true;
         watching.disconnect();
         kettle = await liveKettle(stage);
-        if (thinking) think();
+        act();
       } catch { /* The picture stays. */ }
     });
     watching.observe(stage);
@@ -48,13 +50,14 @@ export function playHero(hero) {
 }
 
 /**
- * Plays the bubbles in their final places; `think(true)` when an answer is due
- * and `think(false)` when it starts. The button shows only while it plays.
+ * Plays the bubbles in their final places. Tells its moments to `cue`:
+ * 'asked 1' when the first answer is due, 'answered 1' when its words start,
+ * and so on; nothing when it ends. The button shows only while it plays.
  * Returns what ends it at once, finished and for good.
  */
-function converse(talk, button, think) {
+function converse(talk, button, cue) {
   const bubbles = [...talk.children];
-  let timer, end;
+  let timer, end, turn = 0;
   const wait = time => new Promise(resolve => { timer = setTimeout(resolve, time); });
   const say = async bubble => {
     bubble.classList.add('is-said');
@@ -73,7 +76,7 @@ function converse(talk, button, think) {
     copy.classList.add('is-live');
     show(copy, steps, 0);
     await wait(pauseBefore);
-    think(false);
+    cue(`answered ${turn}`);
     for (let step = 1; step < steps.length; step++) {
       show(copy, steps, step);
       await wait(step < steps.length - 1 ? beat(steps, step) : Math.max(growth, arrival));
@@ -88,7 +91,7 @@ function converse(talk, button, think) {
       const answer = bubble.classList.contains('bubble--answer');
       if (answer) await write(bubble); else { await say(bubble); }
       if (answer && bubble !== bubbles.at(-1)) await wait(readingTime(bubble) - arrival);
-      else if (!answer) think(true);
+      else if (!answer) cue(`asked ${++turn}`);
     }
     end();
   };
@@ -102,7 +105,7 @@ function converse(talk, button, think) {
   const resized = () => { if (innerWidth !== width) end(); };
   end = () => {
     clearTimeout(timer);
-    think(false);
+    cue();
     seen.disconnect();
     removeEventListener('resize', resized);
     talk.querySelectorAll('.writing').forEach(copy => copy.remove());

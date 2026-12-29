@@ -15,6 +15,9 @@ const views = {
   narrow: { camera: { azimuth: 14, elevation: 6, distance: 2.7, targetY: 0.6, fov }, gaze: { x: 0.6, y: 0.65 } },
 };
 
+/** Lower jumps than elsewhere: at their own height the handle leaves the hero through the top. */
+const tuning = { 'little-hop': { amount: { height: 0.24, stretch: 0.18 } }, 'tilted-spin': { amount: { height: 0.1 } } };
+
 /**
  * Resolves when the Kettle has taken the picture's place. It looks at the
  * conversation until a mouse moves; then it follows it. If it cannot be drawn,
@@ -23,7 +26,7 @@ const views = {
  */
 export function liveKettle(stage) {
   const wide = matchMedia('(min-width: 40em)'), view = () => (wide.matches ? views.wide : views.narrow);
-  const kettle = createKettle({ container: stage.querySelector('.hero-live'), asset: stage.dataset.body, surface: 'landing', camera: view().camera });
+  const kettle = createKettle({ container: stage.querySelector('.hero-live'), asset: stage.dataset.body, surface: 'landing', camera: view().camera, tuning });
   const released = new AbortController();
   let aimed = true;
   kettle.setGaze(view().gaze);

@@ -115,7 +115,25 @@ async function followsMouse(page: Page) {
   return listeners.some(({ type }) => type === 'pointermove');
 }
 
-test('the hero can be stopped: the conversation is finished at once, the Kettle stops thinking, and the keyboard keeps its place', async () => {
+test('the Kettle has an emote for each answer: one while the first is on its way, one when the second is written', async () => {
+  // The conversation waits below the fold until the Kettle is there.
+  const { page, context } = await open({ height: kettleOnly });
+  await page.waitForSelector('.hero-kettle.is-live', { timeout: 30_000 });
+  const frames = async () => (await watch(page)).frames;
+  const resting = await frames();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const answers = page.locator('.hero-talk > .bubble--answer:not(.writing)');
+  await expect.poll(() => answers.first().evaluate(answer => answer.classList.contains('is-said')), { timeout: 15_000 }).toBe(true);
+  expect(await frames() - resting).toBeGreaterThan(5);
+  // The second answer has its place, but no words yet.
+  await page.waitForSelector('.hero-talk .writing', { timeout: 15_000 });
+  const before = await frames();
+  await page.waitForSelector('.hero-talk[data-talk=done]', { timeout: 15_000 });
+  await expect.poll(async () => await frames() - before, { timeout: 5000 }).toBeGreaterThan(8);
+  await context.close();
+}, 60_000);
+
+test('the hero can be stopped: the conversation is finished at once, the Kettle stops its emote, and the keyboard keeps its place', async () => {
   const { page, context } = await open({ height: kettleOnly });
   const stop = page.locator('.hero .motion-pause');
   await page.waitForSelector('.hero-kettle.is-live', { timeout: 30_000 });
@@ -125,7 +143,7 @@ test('the hero can be stopped: the conversation is finished at once, the Kettle 
   await stop.waitFor();
   const { width, height } = (await stop.boundingBox())!;
   expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
-  // The first question has been asked: the Kettle draws because it thinks.
+  // The first question has been asked: the Kettle draws because it looks around.
   await page.waitForSelector('.hero-talk .writing');
   await expect.poll(async () => (await watch(page)).frames, { timeout: 5000 }).toBeGreaterThan(resting);
   await stop.evaluate(button => button.addEventListener('click', () => { const { watch } = window as unknown as { watch: Watch }; watch.framesAtStop = watch.frames; }, { capture: true, once: true }));
@@ -133,7 +151,7 @@ test('the hero can be stopped: the conversation is finished at once, the Kettle 
   expect(await heroTalk(page)).toEqual(finished);
   expect(await stop.isVisible()).toBe(false);
   expect(await page.evaluate(() => document.activeElement!.className)).toBe('hero-talk');
-  // One frame at most, the Kettle back at rest, however late a slow machine draws it. What is left of its thinking is some twenty.
+  // One frame at most, the Kettle back at rest, however late a slow machine draws it. What is left of its emote is many more.
   await page.waitForTimeout(2500);
   const { frames, framesAtStop } = await watch(page);
   expect(frames - framesAtStop!).toBeLessThanOrEqual(1);
