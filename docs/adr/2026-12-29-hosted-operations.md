@@ -1,6 +1,6 @@
 # ADR: operating the hosted service
 
-Status: accepted on 2026-12-29 by the maintainer for [#211](https://github.com/rudeayelo/aimharder-mcp/issues/211). It amends the [deletion and restoration decision](2026-10-19-independent-deletion-and-controlled-restoration.md) and the [one hosted environment decision](2026-12-27-one-hosted-environment-on-the-final-domain.md). The procedure is in the [operations guide](../hosted-operations.md).
+Status: accepted on 2026-12-29 for [#211](https://github.com/rudeayelo/aimharder-mcp/issues/211). It amends the [deletion and restoration decision](2026-10-19-independent-deletion-and-controlled-restoration.md) and the [one hosted environment decision](2026-12-27-one-hosted-environment-on-the-final-domain.md). The procedure is in the [operations guide](../hosted-operations.md).
 
 ## Context
 
@@ -19,6 +19,7 @@ Before inviting people, the live service was checked:
 - **Restore points stay limited to the last seven days,** although D1 offers 30.
 - **The 23-day cleanup deadline does not change, and the documented maximum does.** The data of a deleted account normally leaves the backups 30 days after the deletion. If the cleanup failed until its deadline, at most 53 days after it.
 - **One command restores.** It runs the whole protocol over Wrangler's remote D1 bindings and can be interrupted and run again. It asks Cloudflare for the native restore once for each checkpoint. Before asking, it writes a mark in the application database, in the row the reconciliation uses at the end. The restored copy comes from an earlier moment and cannot have it, so the mark shows whether the restore happened, without a new table.
+- **The identity links travel in the seal.** They are part of the latest state from before the restore, so they are kept with it in the database that is never restored, and deleted with it when the service opens. They are keyed digests and the key is in neither database. A private file on the operator's computer was rejected: it could be lost between two runs and had to be protected.
 - **The deployed Worker erases the memory of deleted accounts.** The command has no access to the account objects, so it waits for the scheduled maintenance instead, and does not open while any erasure is pending.
 - **One command releases,** with a check, a deploy and a rollback. It calls the pinned Wrangler and the smoke script and does not reimplement them.
 - **Migrations only add.** A migration that removes or renames something the previous version uses goes in a later release, so rolling back the Worker is always possible without touching the database.

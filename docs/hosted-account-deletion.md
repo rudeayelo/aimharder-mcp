@@ -36,11 +36,11 @@ To restore the service, follow [Restore the data](hosted-operations.md#restore-t
 
 - **The authority is not restored.** `RECOVERY_DB` keeps its tombstones, and `AUTH_DB` goes back alone.
 - **Nobody gets in while old data is present.** The gate is closed first, and it opens only after the reconciliation and its audit are complete, with zero leases and no memory erasure pending. A gate that cannot open stays closed.
-- **The latest state is sealed before the restore** and is never overwritten from a restored copy: users, roles, statuses, access generations, connection revisions, the activity policy and the disabled clients. It has no email, token, digest or envelope. A seal from before the AimHarder sign-in also has `methods` and is refused.
+- **The latest state is sealed before the restore** and is never overwritten from a restored copy: users, roles, statuses, access generations, connection revisions, the activity policy, the disabled clients and the identity links. The links are user IDs and keyed digests, whose key is in neither database; the seal has them only while a restore is in progress, because opening deletes it. It has no email, token or envelope. A seal with `methods`, from before the AimHarder sign-in, or without `links` is refused.
 - **The restore point is clean.** It is within the last seven days, and outside every closed interval and every interval between a deletion and its purge.
 - **The reconciliation removes** every deleted person, every session, code, grant and consent, the action journal, the old `account` rows, and each saved connection whose revision is not the latest one. Signing in with AimHarder again is the fresh proof.
 - **The deadline evidence survives.** Before cleaning, the reconciliation records which deleted people came back with the restored data. An overdue cleanup stays recorded, and the service refuses to open.
-- **The identity links are put back** as they were before the restore, only for people who are in the reconciled database. This is what lets somebody sign in whose AimHarder password or email changed after the restore point. `identity:prepare` is not part of a restore: it would remove the links of everybody without a saved connection.
+- **The identity links are put back** from the seal, as they were before the restore, only for people who are in the reconciled database. This is what lets somebody sign in whose AimHarder password or email changed after the restore point. The reconciliation refuses to finish if an active administrator would have no link. `identity:prepare` is not part of a restore: it would remove the links of everybody without a saved connection.
 
 ## Retention/copy policy and evidence limits
 

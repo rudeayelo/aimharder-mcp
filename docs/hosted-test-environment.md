@@ -177,7 +177,7 @@ Before deploying the new version again, repeat steps 2 to 5 with the same `IDENT
 2. Delete the Worker secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 3. In Google's console remove the redirect, the JavaScript origin and the authorized domain of `aimdeeper.com`, or delete the client if nothing else uses it. The maintainer does this; there is no public API for it.
 
-**Changing `IDENTITY_KEY`.** Nobody can sign in until steps 2 to 4 are done with the new key and it is uploaded, so do both in one sitting. Failed attempts counted under the old key expire on their own. Rotating `AUTH_SECRET` does not touch the links. A restoration does not use `identity:prepare` either: it [puts the exported links back](hosted-account-deletion.md#trusted-restore-protocol).
+**Changing `IDENTITY_KEY`.** Nobody can sign in until steps 2 to 4 are done with the new key and it is uploaded, so do both in one sitting. Failed attempts counted under the old key expire on their own. Rotating `AUTH_SECRET` does not touch the links. A restoration does not use `identity:prepare` either: it [puts the sealed links back](hosted-account-deletion.md#trusted-restore-protocol).
 
 ### Result of the sign-in rollout (2026-12-28)
 

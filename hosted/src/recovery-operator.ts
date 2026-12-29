@@ -39,7 +39,8 @@ export async function sealRecovery(env:HostedEnvironment,checkpoint:string){
   const users=(await env.AUTH_DB.prepare(`SELECT p.userId,p.role,p.status,p.accessGeneration,c.revision FROM portal_participant p LEFT JOIN portal_aimharder_connection c ON c.userId=p.userId`).all<SecuritySnapshot['users'][number]>()).results;
   const policies=(await env.AUTH_DB.prepare('SELECT role,publication,deletion FROM portal_activity_policy').all<SecuritySnapshot['policies'][number]>()).results;
   const clients=(await env.AUTH_DB.prepare('SELECT clientId,disabled FROM oauthClient').all<SecuritySnapshot['clients'][number]>()).results;
-  await env.RECOVERY_DB!.prepare('INSERT INTO recovery_snapshot(checkpoint,value) VALUES (?,?)').bind(checkpoint,JSON.stringify({users,policies,clients})).run();
+  const links=(await env.AUTH_DB.prepare('SELECT userId,identityDigest,emailDigest FROM portal_aimharder_identity').all<SecuritySnapshot['links'][number]>()).results;
+  await env.RECOVERY_DB!.prepare('INSERT INTO recovery_snapshot(checkpoint,value) VALUES (?,?)').bind(checkpoint,JSON.stringify({users,policies,clients,links} satisfies SecuritySnapshot)).run();
   return {checkpoint,participants:users.length};
 }
 /** Whether the service may go back to this moment: within the last seven days, and outside every closed interval and every deletion that was not purged yet. */
@@ -64,6 +65,8 @@ export async function reconcileRecovery(env:HostedEnvironment,checkpoint:string)
   const snapshot=securitySnapshotSchema.parse(JSON.parse(sealed.value));
   const deletions=(await env.RECOVERY_DB!.prepare('SELECT userId FROM recovery_deleted').all<{userId:string}>()).results;
   const invitations=(await env.RECOVERY_DB!.prepare('SELECT id,userId FROM recovery_invitation').all<{id:string;userId:string}>()).results;
+  const restored=new Set((await env.AUTH_DB.prepare('SELECT userId FROM portal_participant').all<{userId:string}>()).results.map(row=>row.userId));
+  for(const user of snapshot.users)if(user.role==='admin'&&user.status==='active'&&restored.has(user.userId)&&!snapshot.links.some(link=>link.userId===user.userId))throw new Error('An active administrator has no identity link and could not sign in');
   const residual:string[]=[];
   for(const row of deletions)if(await deletedPayloadPresent(env,row.userId,invitations.filter(invitation=>invitation.userId===row.userId).map(invitation=>invitation.id)))residual.push(row.userId);
   const auditId=crypto.randomUUID();const audit=retentionAuditPlan(deletions.map(row=>row.userId),residual,checkpoint,auditId,Date.now());
@@ -72,15 +75,6 @@ export async function reconcileRecovery(env:HostedEnvironment,checkpoint:string)
   await env.AUTH_DB.batch(statements.map(statement=>env.AUTH_DB.prepare(statement.sql).bind(...statement.params)));
   await env.RECOVERY_DB!.batch(audit.after.map(statement=>env.RECOVERY_DB!.prepare(statement.sql).bind(...statement.params)));
   return {checkpoint,nextEpoch:value.epoch+1};
-}
-export interface IdentityLink {userId:string;identityDigest:string;emailDigest:string|null;}
-/** Who signs in as whom, as it was before the native restore. Only people in the reconciled database get theirs, so nobody deleted comes back. */
-export async function restoreIdentityLinks(env:HostedEnvironment,links:IdentityLink[]){
-  await env.AUTH_DB.batch([
-    env.AUTH_DB.prepare('DELETE FROM portal_aimharder_identity'),
-    env.AUTH_DB.prepare("INSERT INTO portal_aimharder_identity (userId,identityDigest,emailDigest) SELECT value->>'userId',value->>'identityDigest',value->>'emailDigest' FROM json_each(?) WHERE value->>'userId' IN (SELECT userId FROM portal_participant)").bind(JSON.stringify(links)),
-  ]);
-  if(await env.AUTH_DB.prepare("SELECT userId FROM portal_participant WHERE role='admin' AND status='active' AND userId NOT IN (SELECT userId FROM portal_aimharder_identity)").first())throw new Error('An active administrator has no identity link and could not sign in');
 }
 export async function openRecovery(env:HostedEnvironment,checkpoint:string){
   const value=await drained(env,checkpoint);

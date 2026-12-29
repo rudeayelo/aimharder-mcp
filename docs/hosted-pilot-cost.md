@@ -17,7 +17,19 @@ From 2026-11-30 to 2026-12-27 (28 days) everything was far inside what Workers P
 | Worker | 17,260 requests and 268 s of CPU |
 | `AUTH_DB` | 2.5 million rows read and 9,880 written |
 | `RECOVERY_DB` | 103,000 rows read and 61,000 written |
-| Account objects | 31.5 GB-s on the heaviest day |
+| Account objects | 31.5 GB-s on the heaviest day, 2026-12-28 |
+
+Twenty active people would also fit, as an estimate. It takes the busiest measured day of each resource, with one active person, and multiplies it by twenty people and thirty days:
+
+| Resource | Estimate for a month | Included |
+| --- | --- | --- |
+| Worker requests | 1.7 million | 10 million |
+| Worker CPU | 26 to 44 million ms | 30 million ms |
+| D1 rows read | 170 million | 25,000 million |
+| D1 rows written | 3.1 million | 50 million |
+| Account objects | 19,000 GB-s | 400,000 GB-s |
+
+The range for CPU is there because 2026-12-28, a release day, is only known as a difference between two totals. Going above it costs little: a million extra ms of CPU costs USD 0.02, so the top of the range adds about USD 0.30 a month.
 
 The rest of this page is historical: the measurements, assumptions and open questions of each date, in their own words.
 

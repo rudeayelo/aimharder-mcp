@@ -1,8 +1,6 @@
 // `pnpm restore` against two real local D1 databases. Only Cloudflare's Time Travel, the deployed Worker's
 // scheduled maintenance and the operator's answer are played by the test.
-import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readdir, readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import type { HostedEnvironment } from '../src/auth.js';
@@ -12,7 +10,7 @@ import { restoreService } from '../scripts/restore.ts';
 import { initializeTestRecovery } from './recovery-fixture.js';
 
 const minute = 60_000, newest = '0011-self-registered-apps.sql';
-let miniflare: Miniflare, real: HostedEnvironment, directory: string, linksFile: string;
+let miniflare: Miniflare, real: HostedEnvironment;
 type Copy = { db: D1Database; tables: { name: string; rows: Record<string, unknown>[] }[] };
 /** The application database at the restore point, and both databases just before the restore. */
 let earlier: Copy, latest: Copy[];
@@ -30,8 +28,6 @@ async function putBack({ db, tables }: Copy) {
 }
 
 beforeAll(async () => {
-  directory = await mkdtemp(join(tmpdir(), 'aimdeeper-restore-synthetic-'));
-  linksFile = join(directory, 'restore-identity-links.json');
   miniflare = new Miniflare(convertV4MiniflareOptions({ modules: true, script: 'export default {}', compatibilityDate: '2026-10-12', d1Databases: ['AUTH_DB', 'RECOVERY_DB'] }));
   await initializeTestRecovery(miniflare);
   real = { AUTH_DB: await miniflare.getD1Database('AUTH_DB'), RECOVERY_DB: await miniflare.getD1Database('RECOVERY_DB'), RECOVERY_AUTHORITY_ID: 'synthetic-authority' } as unknown as HostedEnvironment;
@@ -41,7 +37,7 @@ beforeAll(async () => {
   await real.AUTH_DB.batch(files.map(file => real.AUTH_DB.prepare('INSERT INTO d1_migrations(name) VALUES (?)').bind(file)));
   await seed();
 });
-afterAll(async () => { await miniflare?.dispose(); await rm(directory, { recursive: true, force: true }); });
+afterAll(async () => { await miniflare?.dispose(); });
 
 async function admit(user: string, role: string) {
   await real.AUTH_DB.batch([
@@ -77,7 +73,7 @@ async function seed() {
 }
 beforeEach(startAgain);
 async function startAgain() {
-  await Promise.all([...latest.map(putBack), rm(linksFile, { force: true })]);
+  await Promise.all(latest.map(putBack));
   targetAt = restorePoint; nativeRestores = 0; memoryErased = false; output.length = 0;
 }
 
@@ -94,7 +90,7 @@ async function runOnce({ stopAt = Infinity, loseAnswer = false, refuse = false, 
   const database = (db: D1Database) => ({ prepare: (sql: string) => statement(db.prepare(sql)), batch: (list: unknown[]) => step(() => db.batch((list as Wrapped[]).map(({ inner }) => inner))) }) as unknown as D1Database;
   try {
     await restoreService({
-      env: { ...real, AUTH_DB: database(real.AUTH_DB), RECOVERY_DB: database(real.RECOVERY_DB!) }, targetAt, linksFile,
+      env: { ...real, AUTH_DB: database(real.AUTH_DB), RECOVERY_DB: database(real.RECOVERY_DB!) }, targetAt,
       timeTravel: {
         bookmarkAt: time => step(async () => `bookmark-of-${time}`, false),
         restore: bookmark => step(async () => { expect(bookmark).toBe(`bookmark-of-${targetAt}`); if (refuse) throw new Error('Cloudflare Time Travel answered 403: not allowed'); await nativeRestore(); if (loseAnswer) throw new Error('No answer'); }),
@@ -129,7 +125,8 @@ async function expectRestored() {
   expect((await real.AUTH_DB.prepare('SELECT name FROM d1_migrations').all()).results).toHaveLength((await readdir('migrations')).length);
   // It reopened only after the deployed Worker erased the deleted person's memory.
   expect(memoryErased).toBe(true);
-  await expect(stat(linksFile)).rejects.toThrow('ENOENT');
+  // The seal, which has the keyed digests of the links, is gone.
+  expect(await real.RECOVERY_DB!.prepare('SELECT checkpoint FROM recovery_snapshot').first()).toBeNull();
   expect(output.join('\n')).not.toMatch(/person-|@|email-|identity-p|synthetic/);
 }
 
@@ -138,9 +135,11 @@ test('the restore can stop after any of its changes and the next run finishes it
   for (let stopAt = 1; !finished; stopAt++) {
     await startAgain();
     finished = !(await runOnce({ stopAt })).stopped;
-    if (!finished) {
-      const saved = await stat(linksFile).catch(() => null);
-      if (saved) expect(saved.mode & 0o777).toBe(0o600);
+    if (!finished && await gate() === 'open' && nativeRestores) {
+      // It stopped with everything done. Run again, it would be a new restore, so it says so and asks.
+      expect((await runOnce({ confirmed: false })).error).toBe('Nothing was changed.');
+      expect(output.join()).toContain('already went back to that time');
+    } else if (!finished) {
       const next = await runOnce();
       // Asked and not answered: the command leaves the only native restore to the operator, and then goes on.
       if (next.error) { expect(next.error, `stopped in state ${stopAt}`).toContain('do it by hand'); byHand++; await nativeRestore(); expect(await runOnce()).toEqual({ stopped: false }); }
@@ -162,14 +161,11 @@ test('a restore that Cloudflare refuses stops with its reason', async () => {
   expect(await gate()).toBe('closed');
 });
 
-test('the identity links are saved again when their file is lost before the native restore', async () => {
-  let stopAt = 1;
-  // Up to the first state in which the restore point is recorded.
-  do { await startAgain(); await runOnce({ stopAt: stopAt++ }); } while (!await real.RECOVERY_DB!.prepare('SELECT checkpoint FROM recovery_restore').first());
-  expect(nativeRestores).toBe(0);
-  await rm(linksFile);
-  expect(await runOnce()).toEqual({ stopped: false });
-  await expectRestored();
+test('a restore that would leave an administrator without a way to sign in does not finish', async () => {
+  await real.AUTH_DB.prepare("DELETE FROM portal_aimharder_identity WHERE userId='person-admin'").run();
+  expect((await runOnce()).error).toContain('administrator');
+  expect(await gate()).toBe('closed');
+  expect(await real.AUTH_DB.prepare('SELECT epoch FROM portal_recovery_checkpoint').first()).toBeNull();
 });
 
 test('a closed service with no restore recorded yet still asks before it goes back to the time given', async () => {

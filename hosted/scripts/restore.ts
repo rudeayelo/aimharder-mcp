@@ -1,19 +1,17 @@
 // pnpm restore <time>: takes the hosted service back to a moment of the last seven days. Guide: ../docs/hosted-operations.md
 // Every step reads the databases to know whether it is done, so a run that stops is continued by the next one.
-import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { getPlatformProxy } from 'wrangler';
 import type { HostedEnvironment } from '../src/auth.ts';
-import { authorizeRestorePoint, cleanRestorePoint, closeRecovery, discardAbandonedLeases, openRecovery, reconcileRecovery, recoveryHead, restoreIdentityLinks, sealRecovery, type IdentityLink } from '../src/recovery-operator.ts';
+import { authorizeRestorePoint, cleanRestorePoint, closeRecovery, discardAbandonedLeases, openRecovery, reconcileRecovery, recoveryHead, sealRecovery } from '../src/recovery-operator.ts';
 import { pendingMigrations, privateConfig, redact, run, Stop, wrangler } from './release.ts';
 
 export interface Restoring {
   env: HostedEnvironment;
   targetAt: number;
-  /** Private file for the identity links, which the native restore would take back in time. */
-  linksFile: string;
   /** Cloudflare's D1 Time Travel for the application database. */
   timeTravel: { bookmarkAt(time: number): Promise<string>; restore(bookmark: string): Promise<void> };
   migrate(): Promise<void>;
@@ -22,14 +20,12 @@ export interface Restoring {
   /** About ten seconds between two looks at something that takes time. */
   pause(): Promise<void>;
 }
-interface SavedLinks { checkpoint: string; links: IdentityLink[] }
 
 const overdue = 'The data of a deleted account passed its cleanup deadline, so the service could not reopen after a restore. See «A cleanup is overdue» in docs/hosted-operations.md.';
 const moment = (time: number) => new Date(time).toISOString();
 
-export async function restoreService({ env, targetAt, linksFile, timeTravel, migrate, confirm, say, pause }: Restoring): Promise<void> {
+export async function restoreService({ env, targetAt, timeTravel, migrate, confirm, say, pause }: Restoring): Promise<void> {
   const recovery = env.RECOVERY_DB!, application = env.AUTH_DB;
-  const savedLinks = async () => JSON.parse(await readFile(linksFile, 'utf8').catch(error => { if (error.code === 'ENOENT') return 'null'; throw error; })) as SavedLinks | null;
   const authorized = (checkpoint: string) => recovery.prepare('SELECT bookmark,targetAt FROM recovery_restore WHERE checkpoint=?').bind(checkpoint).first<{ bookmark: string; targetAt: number }>();
   /**
    * The native restore leaves no trace of its own, so the application database carries a mark before it:
@@ -58,10 +54,6 @@ export async function restoreService({ env, targetAt, linksFile, timeTravel, mig
 
   let head = await recoveryHead(env);
   const open = head.gate === 'open';
-  if (open && await savedLinks()) {
-    await rm(linksFile);
-    return say('The earlier restore had finished and the service is open. Its saved identity links are now deleted. For another restore, run this command again.');
-  }
   if (!open) say('The service is already closed. Continuing.');
   // Until the restore point is recorded, the time can still change, so every run checks it and asks.
   const requireClean = async (state: string) => {
@@ -72,6 +64,7 @@ export async function restoreService({ env, targetAt, linksFile, timeTravel, mig
     if (await recovery.prepare("SELECT userId FROM recovery_deleted WHERE status='overdue' LIMIT 1").first()) throw new Stop(`${overdue} ${state}`);
     await requireClean(state);
     await timeTravel.bookmarkAt(targetAt);
+    if (open && await recovery.prepare('SELECT checkpoint FROM recovery_restore WHERE targetAt=?').bind(targetAt).first()) say('The service already went back to that time and opened again. Confirm only to do it once more.');
     say(`The service will go back to ${moment(targetAt)}. What people changed here since then is lost; AimHarder keeps its classes, bookings and activity.`);
     say('It is closed to everybody until this ends, usually less than 15 minutes. Then everybody signs in again and connects their AI apps again.');
     if (!await confirm()) throw new Stop(state);
@@ -91,17 +84,11 @@ export async function restoreService({ env, targetAt, linksFile, timeTravel, mig
   head = await recoveryHead(env);
   const { checkpoint, epoch } = head;
 
-  const saveLinks = async () => {
-    const { results: links } = await application.prepare('SELECT userId,identityDigest,emailDigest FROM portal_aimharder_identity').all<IdentityLink>();
-    await writeFile(`${linksFile}.new`, JSON.stringify({ checkpoint, links } satisfies SavedLinks), { mode: 0o600 });
-    await rename(`${linksFile}.new`, linksFile);
-    say('Saved who has access now and the identity links.');
-  };
   if (!await authorized(checkpoint)) {
     // The wait can take an hour, and the time may have left the last seven days.
     await requireClean('The service is closed. Run this command again with a later time.');
     if (!await recovery.prepare('SELECT checkpoint FROM recovery_snapshot WHERE checkpoint=?').bind(checkpoint).first()) await sealRecovery(env, checkpoint);
-    await saveLinks();
+    say('Sealed who has access now and how they sign in.');
     await mark('authorized', epoch, checkpoint);
     await authorizeRestorePoint(env, checkpoint, await timeTravel.bookmarkAt(targetAt), targetAt);
   }
@@ -109,11 +96,6 @@ export async function restoreService({ env, targetAt, linksFile, timeTravel, mig
   if (restore.targetAt !== targetAt) throw new Stop(`The restore that was started goes back to ${moment(restore.targetAt)}. Run this command again with that time.`);
 
   const before = await marked(checkpoint);
-  // Nothing was asked of Cloudflare yet, so the database still has the links.
-  if (before === 'authorized' && !await savedLinks()) await saveLinks();
-  const saved = await savedLinks();
-  if (saved?.checkpoint !== checkpoint) throw new Stop('The file with the saved identity links is missing. The service stays closed. See «The identity links were lost» in docs/hosted-operations.md.');
-
   const notRestored = (what: string) => new Stop([
     `${what} The database still has its later data. This command never asks twice. The service stays closed.`,
     'Look at Time Travel of that database in the Cloudflare dashboard. If no restore is running there, do it by hand, and then run this command again:',
@@ -137,15 +119,12 @@ export async function restoreService({ env, targetAt, linksFile, timeTravel, mig
   }
   await maintenance();
   await reconcileRecovery(env, checkpoint);
-  await restoreIdentityLinks(env, saved.links);
   say('Deleted accounts, suspensions, roles and identity links are as they were before the restore.');
   while ('memoryPending' in await openRecovery(env, checkpoint)) {
     say('The service still holds a deleted account in memory.');
     await maintenance();
   }
-  say('The service is open.');
-  await rm(linksFile);
-  say('The saved identity links are deleted. Check the service with the list in docs/hosted-operations.md.');
+  say('The service is open. Check it with the list in docs/hosted-operations.md.');
 }
 
 /** Only what the restore needs of the private config, with both databases remote: without `remote`, Wrangler would open empty local ones. */
@@ -171,7 +150,7 @@ async function main([time, ...rest]: string[]) {
     const proxy = await getPlatformProxy<HostedEnvironment>({ configPath: bindings, persist: false });
     try {
       await restoreService({
-        env: { ...proxy.env, RECOVERY_AUTHORITY_ID: String(vars.RECOVERY_AUTHORITY_ID) }, targetAt, linksFile: join(dirname(configPath!), 'restore-identity-links.json'),
+        env: { ...proxy.env, RECOVERY_AUTHORITY_ID: String(vars.RECOVERY_AUTHORITY_ID) }, targetAt,
         timeTravel: { bookmarkAt: at => timeTravel('GET', `bookmark?timestamp=${encodeURIComponent(moment(at))}`), restore: async bookmark => { await timeTravel('POST', `restore?bookmark=${encodeURIComponent(bookmark)}`); } },
         migrate: async () => { wrangler(run, configPath!, 'd1', 'migrations', 'apply', 'AUTH_DB', '--remote'); },
         confirm: async () => {

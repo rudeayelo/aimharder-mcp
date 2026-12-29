@@ -295,7 +295,7 @@ test('controlled rollback cannot revive deleted identities or old grants and ret
  expect(writes).toEqual([]);
 });
 
-test('after a restore to before a password change, the links put back let everybody sign in to their account, and nobody deleted',async()=>{
+test('after a restore to before a password change, the sealed links let everybody sign in to their account, and nobody deleted',async()=>{
  const db=await worker.getD1Database('AUTH_DB');
  await db.exec("UPDATE portal_participant SET role=CASE userId WHEN 'portal-fixture' THEN 'admin' ELSE 'user' END");
  const joined=await postSignIn(worker,origin,{email:'upstream-c@example.invalid',password:passwords.get('upstream-c@example.invalid')!,invitation:await invite(worker,'third@example.invalid')});
@@ -307,13 +307,9 @@ test('after a restore to before a password change, the links put back let everyb
  expect((await post('/api/portal/account/delete',{confirmed:true},cookieOf(joined))).status).toBe(204);
  expect((await worker.dispatchFetch(origin+'/__fixture/recovery/close')).status).toBe(200);
  expect((await worker.dispatchFetch(origin+'/__fixture/recovery/seal')).status).toBe(200);
- // The links are exported before the native restore…
- const links=(await db.prepare('SELECT userId,identityDigest,emailDigest FROM portal_aimharder_identity').all()).results;
  expect((await post('/__fixture/recovery/authorize',{bookmark:'synthetic-before-rollout',targetAt:Date.now()-60000})).status).toBe(200);
  await restoreFixture(snapshot);
  await reconcile();
- // …and put them back before reopening.
- expect((await post('/__fixture/recovery/links',links)).status).toBe(200);
  expect((await worker.dispatchFetch(origin+'/__fixture/recovery/open')).status).toBe(200);
  const administrator=await enterA(),other=await enterB();
  const user=async(cookie:string)=>((await (await worker.dispatchFetch(origin+'/api/auth/get-session',{headers:{cookie}})).json()) as {user:{id:string}}).user.id;

@@ -102,14 +102,13 @@ pnpm restore 2026-01-31T09:30:00Z
 Write the time with its time zone. Use a checkout of the commit that is live, so that the migrations match. The command checks that the time can be restored and that no cleanup is overdue, and asks you to type `restore` before it closes the service. Then, saying each step:
 
 1. It closes the gate, discards the abandoned leases and waits for the requests in progress to finish.
-2. It seals who has access now, and saves the identity links in `restore-identity-links.json`, next to the private config and readable only by its owner.
+2. It seals in `RECOVERY_DB` who has access now and how they sign in (the identity links). The seal is deleted when the service opens.
 3. It records the restore point and asks Cloudflare, once, to restore `AUTH_DB`. `RECOVERY_DB` is never restored.
 4. It applies the migrations that are newer than the restored data.
 5. It waits for the next five-minute maintenance of the Worker, which removes the deleted accounts from the restored data.
-6. It applies the seal, puts the identity links back and opens the service.
-7. It deletes the file with the identity links.
+6. It applies the seal, which puts the identity links back, and opens the service.
 
-**If it stops, run it again with the same time.** It continues where it was. The service stays closed meanwhile, and opens only by finishing the restore. Until the restore point is recorded, each run asks you to confirm the time, and you can give another one. It never asks Cloudflare for the same restore twice: if the answer did not arrive, it says what the database shows and what to look at in the dashboard.
+**If it stops, run it again with the same time.** It continues where it was. If the service had already opened, it says so and asks before it does anything. The service stays closed meanwhile, and opens only by finishing the restore. Until the restore point is recorded, each run asks you to confirm the time, and you can give another one. It never asks Cloudflare for the same restore twice: if the answer did not arrive, it says what the database shows and what to look at in the dashboard.
 
 A lease is abandoned when it was taken more than one hour before and the gate is closed. So a request that crashed just before the restore can keep it waiting for up to an hour.
 
@@ -118,13 +117,6 @@ A lease is abandoned when it was taken more than one hour before and the gate is
 - `pnpm smoke:test-environment` passes.
 - An administrator signs in and sees the expected people in **Administration**.
 - An AI app that was connected before is refused until it is authorized again.
-- `restore-identity-links.json` is gone.
-
-### The identity links were lost
-
-If Cloudflare was not asked to restore yet, run the command again: it saves them again.
-
-If the data was already restored, the command stops before it cleans the restored data, and the service stays closed. Do not open it by hand. Without that file, somebody whose saved connection the restore removed has no way in, and `owner:prepare` does not help: the database allows one administrator invitation ever, and the used one is still there. Tell the maintainer. Time Travel still keeps the database as it was just before the restore, with those links.
 
 ### A cleanup is overdue
 
