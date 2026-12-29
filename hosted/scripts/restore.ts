@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { getPlatformProxy } from 'wrangler';
 import type { HostedEnvironment } from '../src/auth.ts';
-import { authorizeRestorePoint, cleanRestorePoint, closeRecovery, discardAbandonedLeases, openRecovery, reconcileRecovery, recoveryHead, sealRecovery } from '../src/recovery-operator.ts';
+import { authorizeRestorePoint, cleanRestorePoint, closeRecovery, discardAbandonedLeases, openRecovery, reconcileRecovery, recoveryHead, RESTORE_POINT_MARGIN, sealRecovery } from '../src/recovery-operator.ts';
 import { pendingMigrations, privateConfig, redact, run, Stop, wrangler } from './release.ts';
 
 export interface Restoring {
@@ -61,16 +61,16 @@ export async function restoreService({ env, targetAt, timeTravel, migrate, confi
   if (!open) say('The service is already closed. Continuing.');
   // Until the restore point is recorded, the time can still change, so every run checks it and asks.
   const requireClean = async (state: string) => {
-    if (!await cleanRestorePoint(env, targetAt)) throw new Stop(`The service cannot go back to that time. It has to be in the last seven days, not while the service was closed for a restore, nor while a deleted account was still being removed. ${state}`);
+    if (!await cleanRestorePoint(env, targetAt)) throw new Stop(`The service cannot go back to that time. It has to be in the last seven days, not while the service was closed for a restore, nor while a deleted account was still being removed, nor in the ten minutes after either: Cloudflare gives a moment that can be a few minutes before. ${state}`);
   };
   if (!await authorized(head.checkpoint)) {
     const state = open ? 'Nothing was changed.' : 'The service stays closed. It opens again only by finishing a restore.';
     if (await recovery.prepare("SELECT userId FROM recovery_deleted WHERE status='overdue' LIMIT 1").first()) throw new Stop(`${overdue} ${state}`);
     await requireClean(state);
-    // Time Travel gives a moment at or before the one asked for, some minutes away. Before the ledger there may be no tables at all.
+    // Before the ledger there may be no tables at all.
     const since = await pendingMigrations(query) && Number((await query('SELECT MIN(unixepoch(applied_at))*1000 AS since FROM d1_migrations'))[0]?.since);
     if (!since) throw new Stop(`The database has no migration ledger, so it cannot be restored: nothing would say which migrations the restored data needs. Follow «Adopt the migration ledger» in docs/hosted-operations.md. ${state}`);
-    if (targetAt < since + 10 * 60_000) throw new Stop(`The service cannot go back to that time. Cloudflare gives a moment that can be a few minutes before, and the migration ledger exists only since ${moment(since)}. Use a time after ${moment(since + 10 * 60_000)}. ${state}`);
+    if (targetAt < since + RESTORE_POINT_MARGIN) throw new Stop(`The service cannot go back to that time. Cloudflare gives a moment that can be a few minutes before, and the migration ledger exists only since ${moment(since)}. Use a time after ${moment(since + RESTORE_POINT_MARGIN)}. ${state}`);
     await timeTravel.bookmarkAt(targetAt);
     say(`The service will go back to ${moment(targetAt)}, or a few minutes before: Cloudflare gives the closest earlier moment it keeps. What people changed here since then is lost; AimHarder keeps its classes, bookings and activity.`);
     say('It is closed to everybody until this ends, usually less than 15 minutes. Then everybody signs in again and connects their AI apps again.');

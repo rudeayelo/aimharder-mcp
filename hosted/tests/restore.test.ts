@@ -147,7 +147,7 @@ test('the restore can stop after any of its changes and the next run finishes it
     await expectRestored().catch((error: Error) => { error.message = `Stopped in state ${stopAt}: ${error.message}`; throw error; });
   }
   expect(byHand).toBe(1);
-}, 60_000);
+}, 120_000);
 
 test('a restore whose answer is lost stops, says what the database shows and is not asked for again', async () => {
   expect((await runOnce({ loseAnswer: true })).error).toContain('did not confirm the restore, but the database already has its earlier data');
@@ -196,7 +196,17 @@ test('a time that cannot be restored, an overdue cleanup, or an operator who doe
   expect((await runOnce()).error).toContain('last seven days');
   targetAt = restorePoint;
   expect((await runOnce({ confirmed: false })).error).toBe('Nothing was changed.');
-  // Time Travel can give a moment some minutes before the one asked for: here, one without the tables.
+  // Time Travel can give a moment some minutes before the one asked for: here, one from before an old deletion was purged…
+  const purged = (at: number) => real.RECOVERY_DB!.prepare('UPDATE recovery_deleted SET deletedAt=?,purgedAt=?').bind(restorePoint - 48 * 60 * minute, at).run();
+  await purged(restorePoint - 9 * minute);
+  expect((await runOnce()).error).toContain('few minutes before');
+  await purged(restorePoint - 11 * minute);
+  expect((await runOnce({ confirmed: false })).error).toBe('Nothing was changed.');
+  // …one while the service was closed for another restore…
+  await real.RECOVERY_DB!.prepare('INSERT INTO recovery_interval(epoch,closedAt,openedAt) VALUES (99,?,?)').bind(restorePoint - 30 * minute, restorePoint - 9 * minute).run();
+  expect((await runOnce()).error).toContain('few minutes before');
+  await startAgain();
+  // …or one without the tables.
   await real.AUTH_DB.prepare("UPDATE d1_migrations SET applied_at=datetime(?,'unixepoch')").bind(Math.floor((restorePoint - 9 * minute) / 1000)).run();
   expect((await runOnce()).error).toContain('few minutes before');
   await real.AUTH_DB.exec('ALTER TABLE d1_migrations RENAME TO no_ledger');

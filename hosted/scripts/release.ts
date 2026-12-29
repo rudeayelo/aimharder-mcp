@@ -7,7 +7,7 @@ import { unstable_readConfig } from 'wrangler';
 
 /** A reason to stop that the operator can read as it is. */
 export class Stop extends Error {}
-export type Run = (command: string, args: string[], env?: Record<string, string>) => { status: number | null; stdout: string; stderr: string };
+export type Run = (command: string, args: string[], env?: Record<string, string>, timeout?: number) => { status: number | null; stdout: string; stderr: string };
 interface Config {
   configPath?: string | undefined; main?: string | undefined; assets?: { directory?: string | undefined } | undefined;
   compatibility_flags: string[]; vars: Record<string, unknown>; d1_databases: { binding: string; migrations_dir?: string | undefined }[];
@@ -24,8 +24,8 @@ export function privateConfig() {
   return unstable_readConfig({ config: path });
 }
 
-export const run: Run = (command, args, env = {}) => {
-  const { status, stdout, stderr } = spawnSync(command, args, { env: { ...process.env, WRANGLER_SEND_METRICS: 'false', ...env }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
+export const run: Run = (command, args, env = {}, timeout) => {
+  const { status, stdout, stderr } = spawnSync(command, args, { env: { ...process.env, WRANGLER_SEND_METRICS: 'false', ...env }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024, timeout });
   return { status, stdout, stderr };
 };
 
@@ -63,10 +63,11 @@ export async function release([command, version, ...rest]: string[], { config, r
   const smoke = async () => {
     say('Waiting 30 seconds for that version to reach every location.');
     await pause(30);
+    const deadline = Date.now() + 120_000;
     for (let attempt = 1; ; attempt++) {
-      const { status, stderr } = run(process.execPath, ['scripts/smoke-test-environment.ts'], { HOSTED_SMOKE_BASE_URL: String(config.vars.BASE_URL) });
+      const { status, stderr } = run(process.execPath, ['scripts/smoke-test-environment.ts'], { HOSTED_SMOKE_BASE_URL: String(config.vars.BASE_URL) }, deadline - Date.now());
       if (status === 0) return say('The smoke checks passed.');
-      if (attempt === 12) throw new Stop(`The smoke checks still fail after two minutes: ${/smoke check failed: (.*)/.exec(stderr)?.[1] ?? 'no reason given'}`);
+      if (Date.now() + 10_000 >= deadline) throw new Stop(`The smoke checks still fail after two minutes: ${/smoke check failed: (.*)/.exec(stderr)?.[1] ?? 'no reason given'}`);
       if (attempt === 1) say('The smoke checks do not pass yet. Trying again for up to two minutes.');
       await pause(10);
     }

@@ -104,9 +104,9 @@ Write the time with its time zone. **The data comes from that moment or a few mi
 
 Use a checkout of the commit that is live, so that the migrations match. Run it in one terminal only.
 
-After rotating the vault key, keep the old one on the Worker for the seven days a restore can go back: restored connections may still need it.
+After rotating the vault key, keep the old one on the Worker for eight days, and do not remove it while a restore is in progress: restored connections may still need it.
 
-The command checks that the time can be restored, that it is at least ten minutes after the migration ledger was created and that no cleanup is overdue, and asks you to type `restore` before it closes the service. Then, saying each step:
+The command checks that the time can be restored and that no cleanup is overdue. The ten minutes before that time also have to be after the migration ledger was created, and outside any other restore and any deletion that was still being cleaned. Then it asks you to type `restore` before it closes the service. After that, saying each step:
 
 1. It closes the gate, discards the abandoned leases and waits for the requests in progress to finish.
 2. It seals in `RECOVERY_DB` who has access now and how they sign in (the identity links). The seal is deleted when the service opens.

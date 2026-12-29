@@ -43,12 +43,14 @@ export async function sealRecovery(env:HostedEnvironment,checkpoint:string){
   await env.RECOVERY_DB!.prepare('INSERT INTO recovery_snapshot(checkpoint,value) VALUES (?,?)').bind(checkpoint,JSON.stringify({users,policies,clients,links} satisfies SecuritySnapshot)).run();
   return {checkpoint,participants:users.length};
 }
-/** Whether the service may go back to this moment: within the last seven days, and outside every closed interval and every deletion that was not purged yet. */
+/** Time Travel gives a moment at or before the one asked for, some minutes away: these ten minutes have to be good to restore too. */
+export const RESTORE_POINT_MARGIN=10*60000;
+/** Whether the service may go back to this moment: within the last seven days, and with its margin outside every closed interval and every deletion that was not purged yet. */
 export async function cleanRestorePoint(env:HostedEnvironment,targetAt:number):Promise<boolean>{
   const now=Date.now();
   if(!Number.isSafeInteger(targetAt)||targetAt>now||targetAt<now-7*86400000)return false;
-  if(await env.RECOVERY_DB!.prepare('SELECT epoch FROM recovery_interval WHERE closedAt<=? AND (openedAt IS NULL OR openedAt>=?)').bind(targetAt,targetAt).first())return false;
-  return !await env.RECOVERY_DB!.prepare('SELECT userId FROM recovery_deleted WHERE deletedAt<=? AND (purgedAt IS NULL OR purgedAt>=?) LIMIT 1').bind(targetAt,targetAt).first();
+  if(await env.RECOVERY_DB!.prepare('SELECT epoch FROM recovery_interval WHERE closedAt<=? AND (openedAt IS NULL OR openedAt>=?)').bind(targetAt,targetAt-RESTORE_POINT_MARGIN).first())return false;
+  return !await env.RECOVERY_DB!.prepare('SELECT userId FROM recovery_deleted WHERE deletedAt<=? AND (purgedAt IS NULL OR purgedAt>=?) LIMIT 1').bind(targetAt,targetAt-RESTORE_POINT_MARGIN).first();
 }
 export async function authorizeRestorePoint(env:HostedEnvironment,checkpoint:string,bookmark:string,targetAt:number){
   const value=await drained(env,checkpoint);
