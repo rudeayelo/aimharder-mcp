@@ -55,7 +55,7 @@ export const privacy = messages({
       },
       cookies: {
         title: 'Cookies',
-        text: 'We only use our own cookies: the one for your session (7 days, renewable while you use it), the ones for language and theme (1 year) and a 30-minute one to celebrate the first app you connect, plus the occasional very short-lived technical one when you authorize or disconnect apps. There are no analytics or third-party cookies.',
+        text: 'We only use our own cookies: the one for your session (7 days, renewable while you use it), the ones for language and theme (1 year) and a 30-minute one to celebrate the first app you connect, plus the occasional very short-lived technical one when you authorize or disconnect apps. We use neither analytics cookies nor third-party cookies.',
       },
       retention: {
         title: 'How long, and how to delete it',
