@@ -81,7 +81,7 @@ A screen, email or document that types the name, domain, support address or a br
 | AI apps: list, empty state (E13); each app named as its consent page named it | `/connections` | Today | #109, #151 |
 | Revoke an AI app (F1) | `/connections/revoke?client=…` | Today | #109 |
 | Connect an app (D5): the generic guide and the step-by-step list | `/connect-clients` | Today, from Settings; the onboarding step is #112 | #109, #110, #151 |
-| Guides (D6) | `/connect-clients/chatgpt`, `/connect-clients/hermes` | Today, with each app's shared client ID to copy | #109, #110, #185 |
+| Guides (D6) | `/connect-clients/chatgpt`, `/connect-clients/hermes` | Today, without a client ID: each app registers itself | #109, #110, #151 |
 | Consent (D10): known app, app on this device, unknown address | `/consent` | Today | #109, #151 |
 | App can't connect (D11), request expired (D12) | `/consent/unavailable`, `/consent/expired` | Today | #109 |
 | Account: AimHarder email, default gym, confirmations, sign out | `/account` | Today | #203 |
