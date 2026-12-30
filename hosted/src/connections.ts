@@ -190,7 +190,7 @@ function consentPage(request: Request, url: URL, shown: Presentation, callback: 
   const title = t.allowQuestion(named);
   const host = shown.kind === 'unknown' ? escape(breakableHost(shown.host)) : '';
   const notice = shown.kind === 'device' ? message({ tone: 'info', title: t.deviceTitle, body: t.deviceBody })
-    : shown.kind === 'unknown' ? message({ tone: 'warning', title: t.unknownTitle, bodyHtml: `<p>${t.unknownBody(shown.name ? escape(shown.name) : null, host)}</p>` }) : '';
+    : shown.kind === 'unknown' ? message({ tone: 'warning', title: t.unknownTitle, bodyHtml: `<p>${t.unknownBody(shown.name ? `<strong>${escape(shown.name)}</strong>` : null, host)}</p>` }) : '';
   const decision = `<form class="stack stack--tight" method="post" action="/portal/oauth/consent">${hiddenFields({ oauth_query: url.search.slice(1) })}${button({ label: t.allow, name: 'accept', value: 'true', block: true })}${button({ label: t.deny, name: 'accept', value: 'false', tone: 'secondary', block: true })}</form>`;
   return page(request, {
     // The document title without the break opportunities.
