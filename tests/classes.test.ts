@@ -122,6 +122,14 @@ test('uses an explicit assumed Europe/Madrid zone when none is configured', asyn
   expect(classRequests()).toHaveLength(1);
 });
 
+// Observed on 2026-12-30: one full class of a holiday schedule labeled its limit "20 (2)".
+test('reads the capacity of a class whose limit carries a parenthesized suffix', async () => {
+  upstream.use(http.get('https://sample-gym.aimharder.es/api/bookings', () => HttpResponse.json(daily([session({ ocupation: 20, limit: '20 (2)' })]))));
+  const result = await query(await connect());
+  expect(result.isError).not.toBe(true);
+  expect(result.structuredContent).toMatchObject({ sessions: [{ occupancy: 20, capacity: 20 }], coverage: 'complete' });
+});
+
 test('returns successful empty schedules only after a valid response', async () => {
   upstream.use(http.get('https://sample-gym.aimharder.es/api/bookings', () => HttpResponse.json({ ...daily([]), resmsgs: [] })));
   expect((await query(await connect())).structuredContent).toMatchObject({ sessions: [], coverage: 'complete' });
@@ -131,6 +139,8 @@ test.each([
   {}, { bookings: null }, { bookings: [] , error: 'private-upstream-error' },
   { ...daily([]), resmsgs: ['restriction'] }, { ...daily([]), nextPage: 2 },
   daily([session({ ocupation: -1 })]), daily([session({ limit: '20' })]),
+  daily([session({ limit: '20 (two)' })]), daily([session({ limit: '(2)' })]),
+  daily([session({ limit: '99999999999999999999 (2)' })]),
   daily([session({ time: '25:00 - 26:00' })]), daily([session({ className: '' })]),
   daily([session(), session()]), daily([session({ id: null })]),
 ])('rejects malformed, restricted or unknown coverage responses: %#', async (body) => {

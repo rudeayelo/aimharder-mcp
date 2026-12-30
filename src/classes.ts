@@ -12,6 +12,9 @@ export const classQuerySchema = z.object({
 export type ClassQuery = z.infer<typeof classQuerySchema>;
 const sourceId = z.number().int().positive().safe();
 const count = z.number().int().nonnegative().safe();
+// `limit` is the label AimHarder's schedule prints. A full class has been seen as "20 (2)": the leading
+// number is the capacity, and the meaning of the suffix is unverified, so it is not projected.
+const limitLabel = z.string().regex(/^\d+ \(\d+\)$/).transform((label) => Number(label.split(' ')[0])).pipe(count);
 export const classSessionSchema = z.object({
   sessionId: z.string(), sourceId,
   date: dateSchema, startTime: timeSchema, timeLabel: z.string(), timeZone: z.string(),
@@ -24,7 +27,7 @@ const dailySchema = z.object({
   bookings: z.array(z.object({
     id: sourceId, classId: sourceId,
     className: z.string().min(1).max(300).refine((name) => name.trim().length > 0),
-    time: timeLabelSchema, ocupation: count.nullish(), limit: count.nullish(),
+    time: timeLabelSchema, ocupation: count.nullish(), limit: z.union([count, limitLabel]).nullish(),
   })),
   // Only the observed complete-day envelope is accepted. New pagination/error fields
   // need investigation instead of being stripped and misreported as complete coverage.

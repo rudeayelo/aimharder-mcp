@@ -46,6 +46,8 @@ The authenticated gym `/schedule` frontend sends one `GET /api/bookings?box=<mem
 
 Session rows contain numeric `id` and `classId`, original `className`, a time label such as `07:00 - 08:00`, and `ocupation`, `limit`, `limitc`. The frontend displays `ocupation/limit` as occupied places/capacity; `limitc` also affects waitlist/progress rendering. The tool projects occupancy and displayed capacity, without inferring attendance or booking eligibility. Coach/profile and incidental booking fields are discarded. The requested partition supplies the calendar date; the validated label supplies local time. No upstream UTC offset or gym IANA zone was found. The official MCP stdio comparison passed a seven-day interval and exact Wednesday 07:00 Metcon query; see [validation](validation.md).
 
+On 2026-12-30 one full class of the 31 December schedule returned `limit` as the string `"20 (2)"`, with `limitc: 20`, `ocupation: 20` and `waitlist: -1`; the other 24 rows read that day (31 and 29 December) returned a numeric `limit` equal to `limitc`. The public `/schedule` page prints `limit` verbatim and computes its progress bar and full badge from `limitc`. The tool takes the leading number as displayed capacity. The meaning of `(2)` is unverified and it is not projected. Any other string still fails the whole interval.
+
 ## Upcoming bookings (2026-09-22)
 
 The official `/diary` frontend reads `GET /api/nextBookings?box=<membership-boid>` and separately renders `nextClasses` and `history`. The live response contained one upcoming row and 30 historical rows. No upcoming cursor, total or date horizon was observed. The client queries the account holder only and excludes optional family selection.
