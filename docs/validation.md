@@ -2090,3 +2090,12 @@ Not verified:
 - Google's JavaScript origins and authorized domains cannot be read from outside.
 - A root `MX` next to the custom domain has not been tried.
 - The privacy page, support mailbox, backups, error alerts, operating cost and full walkthrough are still pending.
+
+## Class limit with a suffix (AIMH-33, 2026-12-31)
+
+`get_class_sessions` failed twice on the hosted service with `INVALID_CLASS_RESPONSE` on 2026-12-30, for the schedule of 31 December. A read-only probe found one row with `limit: "20 (2)"`; see the [observation](api-research.md#class-schedules-2026-09-22).
+
+- The new fixture test failed before the change. With it, the 586 root tests and the root typecheck pass.
+- Schedule reads, booking preparation and reconciliation, local and hosted, use the same parser. An independent review checked them by reading the code.
+
+Not verified when this was written: the fixed code against AimHarder, and what `(2)` means.
