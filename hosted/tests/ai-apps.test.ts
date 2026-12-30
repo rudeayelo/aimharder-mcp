@@ -87,23 +87,23 @@ test('a participant chooses an app, follows its guide, allows two apps and revok
   const chooseSpanish = decode(await (await get('/connect-clients', `${cookie}; portal_lang=es`)).text());
   for (const text of ['Copia esta dirección', 'Búscalo como <strong>servidor MCP</strong> o <strong>conector personalizado</strong>. Si pregunta por la autenticación, elige <strong>OAuth</strong>.', 'Paso a paso'])
     expect(chooseSpanish).toContain(text);
-  // The guides carry the app's shared client ID, ready to copy; nobody asks support for one.
+  // The guides ask only for the address: the app registers itself, so there is no client ID to copy or ask for.
   const chatgptGuide = decode(await (await get('/connect-clients/chatgpt')).text());
   const copied = (html: string) => [...html.matchAll(/<p class="field-label">([^<]*)<\/p><div class="copy-block-box"><code>([^<]*)<\/code>/g)].map(([, label, value]) => [label, value]);
-  // In the order ChatGPT's form asks for them.
-  expect(copied(chatgptGuide)).toEqual([['Server URL', `${origin}/mcp`], ['Client ID', chatgpt.id]]);
-  expect(chatgptGuide).toContain('Enter this client ID, with no client secret.');
+  expect(copied(chatgptGuide)).toEqual([['Server URL', `${origin}/mcp`]]);
+  expect(chatgptGuide).toContain('Under authentication, choose <strong>OAuth</strong>. Leave the client ID empty.');
   expect(chatgptGuide).toContain('href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer"');
   const hermesGuide = decode(await (await get('/connect-clients/hermes')).text());
   expect(hermesGuide).toContain(`url: "${origin}/mcp"`);
-  expect(hermesGuide).toContain(`client_id: "${hermes.id}"`);
-  expect(hermesGuide).toContain('redirect_port: 8765');
+  const config = `<code>mcp_servers:\n  aimdeeper:\n    url: "${origin}/mcp"\n    auth: oauth</code>`;
+  expect(hermesGuide).toContain(config);
   const spanish = decode(await (await get('/connect-clients/chatgpt', `${cookie}; portal_lang=es`)).text());
-  expect(copied(spanish)).toEqual([['URL del servidor', `${origin}/mcp`], ['ID de cliente', chatgpt.id]]);
+  expect(copied(spanish)).toEqual([['URL del servidor', `${origin}/mcp`]]);
   const spanishHermes = decode(await (await get('/connect-clients/hermes', `${cookie}; portal_lang=es`)).text());
-  expect(spanishHermes).toContain(`client_id: "${hermes.id}"`);
+  expect(spanish).toContain('En la autenticación, elige <strong>OAuth</strong>. Deja vacío el ID de cliente.');
+  expect(spanishHermes).toContain(config);
   // The steps say nothing of support (the page's footer still gives its address).
-  for (const guide of [chatgptGuide, hermesGuide, spanish, spanishHermes]) expect(guide.slice(guide.indexOf('<div class="guide">'), guide.lastIndexOf('</main>'))).not.toMatch(/support|soporte/i);
+  for (const guide of [chatgptGuide, hermesGuide, spanish, spanishHermes]) expect(guide.slice(guide.indexOf('<div class="guide">'), guide.lastIndexOf('</main>'))).not.toMatch(/support|soporte|aimdeeper-(chatgpt|hermes)/i);
 
   // D10: what the app asks for in words, no script, and a form that may lead only to its registered callback.
   const chatgptApp = new App(chatgpt.id, chatgpt.callback);
