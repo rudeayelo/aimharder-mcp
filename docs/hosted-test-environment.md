@@ -4,9 +4,11 @@ To release, go back or restore, use the [operations guide](hosted-operations.md)
 
 It began as the operator setup for the local [invited portal](hosted-admission.md), [ticket #71](https://github.com/rudeayelo/aimharder-mcp/issues/71). On 2026-10-18 the user authorized creating this test environment without purchases or plan changes. This is not authorization for a production launch, billing activation, broader token permissions, a new mail provider or real AimHarder actions. The user subsequently supplied an existing Resend token for this mail gate; the [Resend decision](adr/2026-10-18-resend-transactional-delivery.md) records that additional authorization. The [test-environment decision](adr/2026-10-18-isolated-cloudflare-test-environment.md) records the boundary.
 
-Current deployment, 2026-12-29: `main` at `a6150334`, version `d96c5037`, deployment `63417db8`, on `https://aimdeeper.com` ([record](#advertised-scopes-and-privacy-page-release-2026-12-29)).
+Current deployment, 2026-12-30: `main` at `7b675399`, version `a9b4d597`, deployment `2076f80d`, on `https://aimdeeper.com` ([record](#app-names-release-2026-12-30)).
 
-Previous deployment, 2026-12-29: `main` at `12d5df56`, version `04a2cfd1`, on `https://aimdeeper.com` ([record](#first-release-with-the-release-command-2026-12-29)).
+Previous deployment, 2026-12-29: `main` at `a6150334`, version `d96c5037`, deployment `63417db8`, on `https://aimdeeper.com` ([record](#advertised-scopes-and-privacy-page-release-2026-12-29)).
+
+Earlier deployment, 2026-12-29: `main` at `12d5df56`, version `04a2cfd1`, on `https://aimdeeper.com` ([record](#first-release-with-the-release-command-2026-12-29)).
 
 Earlier deployment, 2026-12-28: `main` at `5c22aea5`, version `566109c3`, deployment `888a49fa`, on `https://aimdeeper.com` ([record](#result-of-the-self-registered-apps-rollout-2026-12-28)).
 
@@ -306,6 +308,19 @@ No migration, setting or binding changed, and the command's smoke checks passed.
 - `/privacy` answers 200, and `/portal/sign-in` opened directly leads to `/sign-in`.
 
 **ChatGPT, after this release.** At 23:33 it registered itself again with its stable callback, reached the consent page and was authorized. A tool call succeeded at 23:34, and the maintainer reports that everything works. The logs show no revocation from Settings in that test, so revoking ChatGPT and connecting it again is not proven here for the hosted service.
+
+### App names release (2026-12-30)
+
+Approved by the maintainer and done with `pnpm release:hosted deploy`. It publishes [#222](https://github.com/rudeayelo/aimharder-mcp/pull/222): Hermes and Raycast with our name and their mark, and no quotation marks around any app name.
+
+| Item | Value |
+| --- | --- |
+| Source | `7b6753991e2abfc2c2e8242b909a6d2d8b6776d4` |
+| Version | `a9b4d597-1c2e-4ccb-8287-8d6d20f48705`, at 02:16 UTC |
+| Deployment | `2076f80d-11fb-42a0-b893-98be90549b7d` |
+| Previous version, for the rollback | `d96c5037-e9bc-4d66-8d62-714e58bcd4ed` |
+
+No migration, setting or binding changed, and the command's smoke checks passed. Authorized `/mcp` requests answered 200 on the new version at 02:16 and 02:19, with no errors in LogNorth. The consent page and Settings were checked with a local copy of the service, not with a signed-in session on the hosted one.
 
 ## Complex prescription code-only rollout (2026-10-21)
 

@@ -9,7 +9,7 @@
  * title, under the step indicator when there is a count.
  */
 import type { Step } from './setup-step.js';
-import { aiAppClients, clientScopes, knownWebApps, loopbackHosts, selfRegisteredPrefix, type AiApp, type KnownWebApp } from './ai-app-clients.js';
+import { aiAppClients, knownWebApps, loopbackHosts, selfRegisteredPrefix, type AiApp, type KnownWebApp } from './ai-app-clients.js';
 import { brand } from './brand.js';
 import { aiApps } from './messages/ai-apps.js';
 import { escape } from './ui/html.js';
@@ -20,7 +20,6 @@ import type { Locale } from './ui/i18n.js';
 export const aiAppList: readonly AiApp[] = ['chatgpt', 'hermes'];
 /** Product names: the same in every language. */
 export const aiAppNames: Record<AiApp, string> = { chatgpt: aiAppClients.chatgpt.name, hermes: aiAppClients.hermes.name };
-const scopes = clientScopes.join(' ');
 const chatgptPlugins = 'https://chatgpt.com/plugins';
 
 /**
@@ -141,22 +140,9 @@ export function guideDescription(locale: Locale, app: AiApp): string | undefined
 
 type Strong = (text: string) => string;
 
-/** The Hermes profile entry, with the values docs/hosted-mcp-authorization.md documents. */
+/** The Hermes profile entry: only the address, because Hermes registers itself. */
 export function hermesConfig(serverUrl: string): string {
-  // The loopback host and port of the callback the shared Hermes client registers.
-  const callback = new URL(aiAppClients.hermes.callback);
-  return [
-    'mcp_servers:',
-    `  ${brand.slug}:`,
-    `    url: ${JSON.stringify(serverUrl)}`,
-    '    auth: oauth',
-    '    oauth:',
-    `      client_id: ${JSON.stringify(aiAppClients.hermes.clientId)}`,
-    '      token_endpoint_auth_method: none',
-    `      redirect_host: ${JSON.stringify(callback.hostname)}`,
-    `      redirect_port: ${callback.port}`,
-    `      scope: ${JSON.stringify(scopes)}`,
-  ].join('\n');
+  return ['mcp_servers:', `  ${brand.slug}:`, `    url: ${JSON.stringify(serverUrl)}`, '    auth: oauth'].join('\n');
 }
 
 /** D6: one app's guide, its steps numbered in order. */
@@ -167,8 +153,7 @@ export function guideContent(locale: Locale, app: AiApp, options: GuideOptions):
   const steps: [string, string][] = app === 'chatgpt' ? [
     [t.openPluginsTitle, paragraph(t.openPluginsBody(strong))],
     [t.nameTitle, `${paragraph(t.nameBody(strong, escape(brand.name)))}${copyBlock({ label: t.serverUrl, value: options.serverUrl, locale })}`],
-    // Only the client ID: the scopes ChatGPT has active by default are within what this client grants.
-    [t.oauthTitle, `${paragraph(t.oauthBody(strong))}${copyBlock({ label: t.clientId, value: aiAppClients.chatgpt.clientId, locale })}`],
+    [t.oauthTitle, paragraph(t.oauthBody(strong))],
     [t.createTitle, paragraph(t.createBody(strong))],
   ] : [
     [t.configTitle, `${paragraph(escape(t.configBody))}${copyBlock({ label: 'config.yaml', value: hermesConfig(options.serverUrl), code: true, locale })}`],

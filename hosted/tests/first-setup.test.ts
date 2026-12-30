@@ -66,8 +66,8 @@ test('with one gym first setup is choosing the AI app, without a count, and comi
   const guideHtml = await guide.text();
   expect(steps(guideHtml)).toBeUndefined();
   expect(guideHtml).toContain('href="/setup/app"');
-  // The same guide as in Settings: the shared client ID is in config.yaml.
-  expect(guideHtml).toContain(`client_id: &quot;${hermes.id}&quot;`);
+  // The same guide as in Settings: config.yaml has no client ID.
+  expect(guideHtml).toContain('    auth: oauth</code>');
   expect(guide.headers.get('content-security-policy')).toBe(csp({ script: true }));
   expect(upstream.calls).toEqual([]);
   upstream.down = false;

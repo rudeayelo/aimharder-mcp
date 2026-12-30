@@ -40,5 +40,5 @@ The [decision of 2026-12-28](2026-12-28-ai-apps-register-themselves.md) opens Dy
 
 - «The registration policy (no open DCR, …) must stay» in the context above is replaced: any app registers itself as a public PKCE client with the limits of that decision. CIMD and metadata fetching stay out.
 - A loopback callback matches with another port (RFC 8252, section 7.3), so the Hermes shared client also accepts a `redirect_port` other than 8765. Every other callback is still compared whole.
-- `aimdeeper-chatgpt` and `aimdeeper-hermes` stay, with their callbacks and their consent page, and the scheduled maintenance never deletes them. The guides keep their client IDs until each app is tested without one.
+- `aimdeeper-chatgpt` and `aimdeeper-hermes` stay, with their callbacks and their consent page, and the scheduled maintenance never deletes them. The guides keep their client IDs until each app is tested without one. (Since 2026-12-30 the guides no longer show them: both apps were tested.)
 - The accepted limit «two installations appear as one app» holds for the shared clients only: an app that registers itself is an app of its own in Settings for each registration.
