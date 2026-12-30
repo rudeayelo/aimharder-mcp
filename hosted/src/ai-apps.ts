@@ -68,17 +68,15 @@ const knownDeviceApps = new Map<string, DeviceApp>([
   ['Raycast MCP Client', { name: 'Raycast', mark: 'raycast' }],
 ]);
 
-/** Double quotation marks of any kind (straight, curly, low, angle and full-width): one in a name would close the quotes it is shown in. */
-const doubleQuotes = /["“”„‟«»＂〝〞〟]/gu;
-/** A name an app gave itself, as it is shown between quotes: without double quotation marks, its spaces collapsed; null when nothing is left. Apostrophes stay. */
-const quotableName = (name: string | null) => name?.replace(doubleQuotes, '').replace(/\s+/gu, ' ').trim() || null;
+/** A name an app gave itself, with its spaces collapsed; null when nothing is left. */
+const ownName = (name: string | null) => name?.replace(/\s+/gu, ' ').trim() || null;
 
 export function presentation(client: { clientId: string; name: string | null }, callback: string): Presentation | null {
   if (!client.clientId.startsWith(selfRegisteredPrefix)) {
     const app = appOfCallback(callback);
     return app ? { kind: 'app', name: client.name?.trim() || aiAppNames[app], mark: app } : null;
   }
-  const name = quotableName(client.name);
+  const name = ownName(client.name);
   const known = (Object.keys(knownWebApps) as KnownWebApp[]).find(app => knownWebApps[app].callback === callback);
   if (known) return { kind: 'app', name: knownWebApps[known].name, mark: knownMarks[known] };
   let url: URL;
@@ -96,7 +94,7 @@ export function presentedName(locale: Locale, shown: Presentation): string {
   const t = aiApps(locale);
   if (shown.kind === 'app') return shown.name;
   if (shown.kind === 'unknown') return breakableHost(shown.host);
-  return shown.known?.name ?? (shown.name ? t.quoted(shown.name) : t.unnamedApp);
+  return shown.known?.name ?? shown.name ?? t.unnamedApp;
 }
 
 /** The mark beside the name: the app's own, a device or a globe. */

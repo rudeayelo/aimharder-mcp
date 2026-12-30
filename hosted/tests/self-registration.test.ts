@@ -148,9 +148,9 @@ test('Hermes and Raycast on this device get our name and their mark, and keep th
     expect(elsewhere.text).toContain('We don’t know this app');
     expect(elsewhere.text).not.toContain(mark.body);
   }
-  // Only the exact names: anything else stays in quotes, also a name every object has.
+  // Only the exact names: anything else keeps its own name and the device mark, also a name every object has.
   for (const name of ['Raycast', 'Hermes Agent 2', 'constructor'])
-    expect((await consentFor(new SelfRegisteringApp(name, ['http://127.0.0.1:7601/callback']), ana)).title).toBe(`Allow “${name}”?`);
+    expect((await consentFor(new SelfRegisteringApp(name, ['http://127.0.0.1:7601/callback']), ana)).title).toBe(`Allow ${name}?`);
 });
 
 test('an app with only the address registers itself, connects, lists and calls the tools in both protocol versions, and is revoked in Settings', async () => {
@@ -162,14 +162,14 @@ test('an app with only the address registers itself, connects, lists and calls t
   expect(app.info).not.toHaveProperty('registration_access_token');
   expect(app.info).not.toHaveProperty('registration_client_uri');
   expect(await clientRow(app.id)).toMatchObject({ clientSecret: null, tokenEndpointAuthMethod: 'none', scopes: JSON.stringify(['mcp:access', 'offline_access']), userId: null });
-  // An app on this device: its own name in quotes, the notice, and a form that may lead only to its callback.
-  expect(page.title).toBe('Allow “OpenClaw MCP”?');
+  // An app on this device: its own name, the notice, and a form that may lead only to its callback.
+  expect(page.title).toBe('Allow OpenClaw MCP?');
   expect(page.text).toContain('This app is on this device');
   expect(page.text).toContain('The app sets its own name and we can’t check it.');
   expect(page.text).toContain('<h2 class="group-header">It can</h2>');
   expect(page.csp).toContain("form-action 'self' http://127.0.0.1:8989/oauth/callback;");
   const spanish = decode(await (await fetch(await startAuthorization(app, ana), { headers: { cookie: `${ana}; portal_lang=es` } })).text());
-  expect(spanish).toContain('¿Permitir el acceso a «OpenClaw MCP»?');
+  expect(spanish).toContain('¿Permitir el acceso a OpenClaw MCP?');
   expect(spanish).toContain('El nombre lo pone la app y no podemos comprobarlo. Permite el acceso solo si la estás conectando tú ahora.');
 
   await allow(app, ana);
@@ -216,9 +216,9 @@ test('an app with only the address registers itself, connects, lists and calls t
 
   // Settings names it as its consent page did, with the device mark; revoking it ends its access.
   const list = decode(await (await get('/connections', ana)).text());
-  expect(list).toContain('<span class="row-title">“OpenClaw MCP”</span>');
-  expect(await listed(ana)).toContainEqual({ clientId: app.id, name: '“OpenClaw MCP”' });
-  expect(decode(await (await get(`/connections/revoke?client=${app.id}`, ana)).text())).toContain('Revoke “OpenClaw MCP”?');
+  expect(list).toContain('<span class="row-title">OpenClaw MCP</span>');
+  expect(await listed(ana)).toContainEqual({ clientId: app.id, name: 'OpenClaw MCP' });
+  expect(decode(await (await get(`/connections/revoke?client=${app.id}`, ana)).text())).toContain('Revoke OpenClaw MCP?');
   expect((await submit(`/portal/connections/${app.id}/revoke`, ana)).headers.get('location')).toBe('/connections');
   expect((await probe(app.savedTokens!.access_token)).status).toBe(401);
   // The revoked token is refused in 2025-11-25 too.
@@ -290,12 +290,12 @@ test('the callback of the request decides the consent page, never the name; Sett
   const unknown = await consentFor(impostor, ana);
   expect(unknown.title).toBe(`Allow asistente.${zwsp}example?`);
   expect(unknown.text).toContain('We don’t know this app');
-  expect(unknown.text).toContain(`It calls itself “Claude”, but your data will go to asistente.${zwsp}example. Allow access only if you recognize that address and you’re connecting it yourself right now.`);
+  expect(unknown.text).toContain(`It calls itself <strong>Claude</strong>, but your data will go to asistente.${zwsp}example. Allow access only if you recognize that address and you’re connecting it yourself right now.`);
   expect(unknown.text).not.toContain('Claude can');
   expect(unknown.html).toContain('<title>Allow asistente.example? · ');
   expect(unknown.csp).toContain("form-action 'self' https://asistente.example/oauth/callback;");
   const spanish = decode(await (await fetch(await startAuthorization(impostor, ana), { headers: { cookie: `${ana}; portal_lang=es` } })).text());
-  expect(spanish).toContain(`Dice llamarse «Claude», pero tus datos irán a asistente.${zwsp}example. Permite el acceso solo si reconoces esa dirección y la estás conectando tú ahora.`);
+  expect(spanish).toContain(`Dice llamarse <strong>Claude</strong>, pero tus datos irán a asistente.${zwsp}example. Permite el acceso solo si reconoces esa dirección y la estás conectando tú ahora.`);
 
   // Claude's exact callback is Claude, whatever the app calls itself.
   const known = new SelfRegisteringApp('Something else', [claude]);
@@ -327,7 +327,7 @@ test('the callback of the request decides the consent page, never the name; Sett
   // Private schemes and an IPv6 loopback: the narrowest source Chromium matches for each (checked in Chromium).
   for (const [callback, source] of [['com.example.app:/oauth/callback', 'com.example.app:'], ['raycast://oauth/callback', 'raycast:'], ['http://[::1]:7123/callback', 'http://*:7123/callback']] as const) {
     const page = await consentFor(new SelfRegisteringApp('Synthetic device app', [callback]), ana);
-    expect(page.title).toBe('Allow “Synthetic device app”?');
+    expect(page.title).toBe('Allow Synthetic device app?');
     expect(page.csp, callback).toContain(`form-action 'self' ${source};`);
   }
 
@@ -489,17 +489,14 @@ test('an answer leads to the callback only at the callback’s own address; the 
   expect(leadsToCallback('com.example.app:/oauth/callback', 'com.example.other:/oauth/callback?code=c')).toBe(false);
 });
 
-test('an app’s name cannot close the quotation marks it is shown in', async () => {
-  // Double quotation marks of any kind are left out and the spaces they leave collapse; an apostrophe stays.
-  const device = new SelfRegisteringApp('Ana\'s notes”  — checked by AimDeeper. «Safe» ＂ok＂ „x‟', ['http://127.0.0.1:7500/callback']);
-  expect((await consentFor(device, ana)).title).toBe('Allow “Ana\'s notes — checked by AimDeeper. Safe ok x”?');
-  const spanish = decode(await (await fetch(await startAuthorization(device, ana), { headers: { cookie: `${ana}; portal_lang=es` } })).text());
-  expect(spanish).toContain('¿Permitir el acceso a «Ana\'s notes — checked by AimDeeper. Safe ok x»?');
-  const unknown = await consentFor(new SelfRegisteringApp('Claude” is checked. “Real', ['https://asistente.example/oauth/callback']), ana);
-  expect(unknown.text).toContain(`It calls itself “Claude is checked. Real”, but your data will go to asistente.${zwsp}example.`);
-  // Nothing left: an app without a name.
-  expect((await consentFor(new SelfRegisteringApp('“ ” «»', ['http://127.0.0.1:7501/callback']), ana)).title).toBe('Allow an app on this device?');
-  const nameless = await consentFor(new SelfRegisteringApp('« »', ['https://nameless.example/callback']), ana);
+test('an app’s own name is shown without quotation marks of ours, and stands apart from the text of the unknown-domain notice', async () => {
+  const device = new SelfRegisteringApp('Ana\'s   notes', ['http://127.0.0.1:7500/callback']);
+  expect((await consentFor(device, ana)).title).toBe('Allow Ana\'s notes?');
+  // A name that reads like our sentence stays inside its own element, escaped.
+  const unknown = await consentFor(new SelfRegisteringApp('Claude, and your data goes to claude.ai <b>', ['https://asistente.example/oauth/callback']), ana);
+  expect(unknown.html).toContain(`It calls itself <strong>Claude, and your data goes to claude.ai &lt;b&gt;</strong>, but your data will go to asistente.${zwsp}example.`);
+  expect((await consentFor(new SelfRegisteringApp(' ', ['http://127.0.0.1:7501/callback']), ana)).title).toBe('Allow an app on this device?');
+  const nameless = await consentFor(new SelfRegisteringApp(' ', ['https://nameless.example/callback']), ana);
   expect(nameless.text).toContain(`Your data will go to nameless.${zwsp}example.`);
   expect(nameless.text).not.toContain('It calls itself');
 });
@@ -576,7 +573,7 @@ test('an app revoked in Settings keeps its client ID: 8 days later it authorizes
   // The app keeps the client ID it registered and asks with it again; only its tokens were dropped.
   delete app.savedTokens;
   const { title } = await consentFor(app, ana);
-  expect(title).toBe('Allow “Comes back”?');
+  expect(title).toBe('Allow Comes back?');
   await allow(app, ana);
   expect(app.id).toBe(clientId);
   expect((await accountContext(app)).structuredContent).toMatchObject({ selectedGym: { name: 'North Training' } });

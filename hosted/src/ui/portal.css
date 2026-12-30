@@ -337,7 +337,7 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 .guide { display: flex; flex-direction: column; gap: var(--space-6); }
 .guide-step-body { display: flex; flex-direction: column; gap: var(--space-3); color: var(--color-text-secondary); overflow-wrap: anywhere; }
 /* The name of something the reader sees in the app (Add custom MCP server, OAuth). */
-.guide-step-body strong { font-weight: var(--font-weight-medium); color: var(--color-text-primary); }
+.guide-step-body strong, .message-text strong { font-weight: var(--font-weight-medium); color: var(--color-text-primary); }
 .copy-block { display: flex; flex-direction: column; gap: var(--space-2); }
 .copy-block-box {
   display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4);
