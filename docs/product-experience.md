@@ -223,13 +223,13 @@ Each area maps to its Figma page and the ticket that implements it. Frame links 
 | Area | Figma page | Ticket |
 | --- | --- | --- |
 | Tokens, components, page shell and footer, Language and Theme, FAQ page, Something went wrong | Foundations, Components; Portal · Round 3 · Settings (FAQ page); Portal · Round 10 (Something went wrong) | [#170](https://github.com/rudeayelo/aimharder-mcp/issues/170) |
-| Sign in with AimHarder and its results, invitation, saved password rejected, Account, first setup's gym step, Participants, and the invitation email | Portal · Round 11 | [#203](https://github.com/rudeayelo/aimharder-mcp/issues/203) |
+| Sign in with AimHarder and its results, invitation, saved password rejected, Account, first setup's gym step, Participants, and the invitation email | Portal · Round 11; Portal · Round 13 (results of saving on Account, Participants' other states and confirmations) | [#203](https://github.com/rudeayelo/aimharder-mcp/issues/203) |
 | Session expired (E15) | Portal · Round 6 (mobile), Portal · Round 7 · Desktop | [#107](https://github.com/rudeayelo/aimharder-mcp/issues/107) |
-| AI apps: choose (D5), Hermes guide (D6), consent and its failures (D10–D12), list (E13), revoke (F1) | Portal · Round 6 and 7 (D, E); Portal · Round 10 (AI apps) | [#109](https://github.com/rudeayelo/aimharder-mcp/issues/109) |
-| ChatGPT guide (D6) | Portal · Round 6 and 7 (D) | [#110](https://github.com/rudeayelo/aimharder-mcp/issues/110) |
-| Account deletion (F8–F10) | Portal · Round 10 (Lifecycle and errors) | [#172](https://github.com/rudeayelo/aimharder-mcp/issues/172) |
-| Administration: way in, index, invitations, participants, permissions, no access | Administration · Round 8 | [#114](https://github.com/rudeayelo/aimharder-mcp/issues/114) |
-| Settings index, desktop tabs, celebration (D15) | Portal · Round 6 and 7 (D); Portal · Round 3 · Settings | [#112](https://github.com/rudeayelo/aimharder-mcp/issues/112) |
+| AI apps: connect an app (D5), Hermes guide (D6), consent and its failures (D10–D12), list (E13), revoke (F1) | [Portal · Round 13](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=421-20218); Portal · Round 6 and 7 (D: ChatGPT's consent and D12); Portal · Round 10 (E13 without apps, mobile) | [#109](https://github.com/rudeayelo/aimharder-mcp/issues/109) |
+| ChatGPT guide (D6) | Portal · Round 13 | [#110](https://github.com/rudeayelo/aimharder-mcp/issues/110) |
+| Account deletion (F8–F10) | Portal · Round 11 (F8, as U3); Portal · Round 13 (F8 without the tick, F9); Portal · Round 10 (F10) | [#172](https://github.com/rudeayelo/aimharder-mcp/issues/172) |
+| Administration: way in, index, invitations, permissions, no access | Administration · Round 8 | [#114](https://github.com/rudeayelo/aimharder-mcp/issues/114) |
+| Settings index, desktop tabs, celebration (D15) | Portal · Round 11 (index and tabs); Portal · Round 6 and 7 (D: celebration) | [#112](https://github.com/rudeayelo/aimharder-mcp/issues/112) |
 | Privacy | [Privacy · Round 12](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=400-5) | AIMH-26 |
 | Landing | Not designed yet | [#139](https://github.com/rudeayelo/aimharder-mcp/issues/139), then [#106](https://github.com/rudeayelo/aimharder-mcp/issues/106) |
 
