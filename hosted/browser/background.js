@@ -92,8 +92,21 @@ export function livingBackgrounds() {
     set paused(value) { paused = value; update(); },
     /** `changed` is told whether the section has a background that can move, whenever that or `paused` may have changed. */
     async add(section, look, changed) {
-      let paint, canvas, timer, seen = false, seconds = 0;
+      let paint, timer, seen = false, asked = false, shown = false, seconds = 0;
       const draw = () => paint.draw(seconds);
+      const dress = () => { if (paint && shown) { paint.dress(); draw(); } };
+      /** Gets the canvas ready. It shows only when it may also move: until then the styles' own background is there. */
+      const prepare = async () => {
+        asked = true;
+        const canvas = document.createElement('canvas');
+        Object.assign(canvas, { className: 'living', width, height, ariaHidden: 'true' });
+        canvas.addEventListener('webglcontextlost', () => { paint = undefined; canvas.remove(); update(); });
+        section.prepend(canvas);
+        const ready = await painter(canvas, look);
+        if (!ready || !canvas.isConnected) return canvas.remove();
+        paint = ready;
+        update();
+      };
       const next = () => {
         const mine = timer = setTimeout(() => requestAnimationFrame(() => {
           // Stopped since then, and perhaps started again.
@@ -104,29 +117,21 @@ export function livingBackgrounds() {
         }), frame);
       };
       updates.push(() => {
+        if (seen && !asked && !reduced.matches) void prepare();
         const runs = Boolean(paint) && seen && !paused && !document.hidden && !reduced.matches;
+        if (runs && !shown) {
+          shown = true;
+          dress();
+          section.querySelector('.living').classList.add('is-live');
+        }
         if (runs && !timer) next();
         if (!runs) timer = clearTimeout(timer);
         changed(Boolean(paint) && !reduced.matches);
       });
+      dark.addEventListener('change', dress);
       await usable;
-      let asked = false;
-      new IntersectionObserver(async entries => {
+      new IntersectionObserver(entries => {
         seen = entries.at(-1).isIntersecting;
-        if (seen && !asked && !reduced.matches) {
-          asked = true;
-          canvas = document.createElement('canvas');
-          Object.assign(canvas, { className: 'living', width, height, ariaHidden: 'true' });
-          canvas.addEventListener('webglcontextlost', () => { paint = undefined; canvas.remove(); update(); });
-          section.prepend(canvas);
-          const ready = await painter(canvas, look);
-          if (!ready || !canvas.isConnected) return canvas.remove();
-          paint = ready;
-          const dress = () => { if (paint) { paint.dress(); draw(); } };
-          dress();
-          dark.addEventListener('change', dress);
-          canvas.classList.add('is-live');
-        }
         update();
       }).observe(section);
     },

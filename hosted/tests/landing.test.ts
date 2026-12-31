@@ -61,8 +61,9 @@ test('«Works with» names only tested AI apps, the FAQ names all the tested one
     expect(html).toContain(`<html lang="${locale}"`);
     const part = (from: string, to: string) => html.slice(html.indexOf(from), html.indexOf(to, html.indexOf(from)));
     const text = (markup: string) => markup.replace(/<svg.*?<\/svg>/gs, '').replace(/<[^>]+>/g, '\n').split('\n').map(line => line.trim()).filter(Boolean);
-    // Without its first words, «Works with», and its last, «and more».
-    const hero = text(part('<p class="hero-works">', '</p>')).slice(1, -1);
+    // Between its first words, «Works with», and its last: a closed list would say that only those work.
+    const works = text(part('<p class="hero-works">', '</p>')), hero = works.slice(1, -1);
+    expect(works.at(-1), locale).toBe(locale === 'es' ? 'y más' : 'and more');
     const drawing = text(part('<span class="net-apps"', '</div>'));
     expect(hero.length, locale).toBeGreaterThan(0);
     // Update with docs/hosted-test-environment.md: a claim that an app works needs its record.

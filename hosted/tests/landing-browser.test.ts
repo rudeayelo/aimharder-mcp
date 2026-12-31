@@ -197,6 +197,27 @@ test('one button stops all that moves in the hero, and it or the closing’s res
   await context.close();
 }, 60_000);
 
+test('the background follows a change of reduced motion while the page is open, never appears while paused, and its button does not lose the focus', async () => {
+  const { page, context } = await open({ before: withGPU, context: { reducedMotion: 'reduce' } });
+  await isStill(page, 'reduced motion');
+  expect(await page.locator('.living').count()).toBe(0);
+  // Nobody scrolls: the hero was already on screen.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.waitForSelector('.hero .living.is-live', { timeout: 30_000 });
+  await page.locator('.hero .motion-pause').click();
+  // The closing is seen for the first time when all is paused: its button is there, its background is the styles' own.
+  await center(page, '.end-footer');
+  const closing = page.locator('.end .motion-pause');
+  await closing.waitFor();
+  expect(await page.locator('.end .living.is-live').count()).toBe(0);
+  await closing.press('Enter');
+  await page.waitForSelector('.end .living.is-live');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await closing.waitFor({ state: 'hidden' });
+  expect(await page.evaluate(() => document.activeElement!.className)).toBe('end-closing');
+  await context.close();
+}, 60_000);
+
 test('the hero is finished at once when it leaves the screen or reduced motion is turned on, and does not start afterwards', async () => {
   const leaves = await open({ width: 390 });
   await leaves.page.waitForSelector('.hero-talk .writing');
