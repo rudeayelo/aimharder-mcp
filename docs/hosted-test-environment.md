@@ -4,9 +4,11 @@ To release, go back or restore, use the [operations guide](hosted-operations.md)
 
 It began as the operator setup for the local [invited portal](hosted-admission.md), [ticket #71](https://github.com/rudeayelo/aimharder-mcp/issues/71). On 2026-10-18 the user authorized creating this test environment without purchases or plan changes. This is not authorization for a production launch, billing activation, broader token permissions, a new mail provider or real AimHarder actions. The user subsequently supplied an existing Resend token for this mail gate; the [Resend decision](adr/2026-10-18-resend-transactional-delivery.md) records that additional authorization. The [test-environment decision](adr/2026-10-18-isolated-cloudflare-test-environment.md) records the boundary.
 
-Current deployment, 2026-12-30: `main` at `13b54ef4`, version `84300d21`, deployment `eb93df1e`, on `https://aimdeeper.com` ([record](#class-limit-release-2026-12-30)).
+Current deployment, 2026-12-31: `main` at `261d4dfa`, version `94933719`, deployment `91c4a49c`, on `https://aimdeeper.com` ([record](#landing-and-button-style-release-2026-12-31)).
 
-Previous deployment, 2026-12-30: `main` at `052a9661`, version `faa75ec5`, deployment `7a782de2`, on `https://aimdeeper.com` ([record](#guides-without-a-client-id-release-2026-12-30)).
+Previous deployment, 2026-12-30: `main` at `13b54ef4`, version `84300d21`, deployment `eb93df1e`, on `https://aimdeeper.com` ([record](#class-limit-release-2026-12-30)).
+
+Earlier deployment, 2026-12-30: `main` at `052a9661`, version `faa75ec5`, deployment `7a782de2`, on `https://aimdeeper.com` ([record](#guides-without-a-client-id-release-2026-12-30)).
 
 Earlier deployment, 2026-12-30: `main` at `7b675399`, version `a9b4d597`, deployment `2076f80d`, on `https://aimdeeper.com` ([record](#app-names-release-2026-12-30)).
 
@@ -351,6 +353,19 @@ Approved by the maintainer and done with `pnpm release:hosted deploy`. It publis
 | Previous version, for the rollback | `faa75ec5-1751-474b-a185-c3452b368711` |
 
 No migration, setting or binding changed, and the command's smoke checks passed. A signed-in Hermes client then read the schedule that failed before; see [validation](validation.md#class-limit-with-a-suffix-aimh-33-2026-12-31).
+
+### Landing and button style release (2026-12-31)
+
+Approved by the maintainer and done with `pnpm release:hosted deploy`. It publishes the public landing at `/` ([#216](https://github.com/rudeayelo/aimharder-mcp/pull/216)) and the new button style ([#230](https://github.com/rudeayelo/aimharder-mcp/pull/230), [#231](https://github.com/rudeayelo/aimharder-mcp/pull/231)).
+
+| Item | Value |
+| --- | --- |
+| Source | `261d4dfa8e46b8a44c78cf9fd5b23ad745554e8c` |
+| Version | `94933719-e830-4e52-9b28-dd2a0288f3b0`, at 20:37 UTC |
+| Deployment | `91c4a49c-25ab-4946-af56-7396b81a674e` |
+| Previous version, for the rollback | `84300d21-85da-42d8-9db7-e6cc5c46fd87` |
+
+No migration, setting or binding changed, and the command's smoke checks passed. In headless Chromium without a session, Light and Dark, the landing (1280 and 390 px), Sign in and Privacy (390 px) answered 200 with the new buttons, no failed request and no console error. An authorized `/mcp` request answered 200 on the new version at 20:38, and LogNorth had no errors up to 20:39. Not checked on the hosted service: the pages of a signed-in session, and Safari.
 
 ## Complex prescription code-only rollout (2026-10-21)
 
