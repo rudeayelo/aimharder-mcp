@@ -11,8 +11,8 @@ const letter = 40, uneven = [1, 0.7, 1.3, 0.85, 1.1, 0.6, 1.45];
 const beforeSending = 260, press = 150, rise = 640;
 /** From a complete answer to the caret of the person's: they read it meanwhile. */
 const thinking = 1000;
-/** How long the chat may be on screen, empty, when its field is not: as long as the styles wait for this script. */
-const emptyFor = 3000;
+/** How long the chat may be on screen, empty, when its field is not. On many phones it starts so: time to read the headline and scroll to the field, where the conversation plays. */
+const emptyFor = 10_000;
 /** The Kettle's emote for each answer: it looks for the class while the first is on its way, and spins when the second says it is booked. */
 const emotes = { 'asked 1': 'look-around', 'answered 2': 'tilted-spin' };
 

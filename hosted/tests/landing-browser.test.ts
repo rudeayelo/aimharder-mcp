@@ -271,7 +271,7 @@ test('the conversation does not stay blank where its field cannot be seen, and e
   const low = await open({ height: 360 });
   await low.page.waitForSelector('.hero-talk[data-talk=playing]');
   expect((await low.page.locator('.hero-field').boundingBox())!.y).toBeGreaterThan(360);
-  await expect.poll(() => heroTalk(low.page), { timeout: 10_000 }).toEqual(finished);
+  await expect.poll(() => heroTalk(low.page), { timeout: 20_000 }).toEqual(finished);
   await low.context.close();
 
   const { page, context } = await open();
