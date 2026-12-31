@@ -110,8 +110,14 @@ function shadow(effects: Effect[], tokens: FigmaTokens): string {
 
 const slug = (name: string) => name.toLowerCase().replaceAll('/', '-').replaceAll(' ', '-');
 
-/** The Dark color roles, for a part of a page that is dark in both themes (the end of the landing). */
-export const darkColors = (brand: Brand, tokens: FigmaTokens = figmaTokens): string => colorDeclarations(tokens, 'Dark', brand).join(';');
+const shadowDeclarations = (tokens: FigmaTokens): string[] => tokens.effectStyles.map(style => `--shadow-${slug(style.name)}:${shadow(style.effects, tokens)}`);
+
+/**
+ * The Dark color roles, for a part of a page that is dark in both themes (the end
+ * of the landing). The shadows come with them: a `var()` takes its value where the
+ * property that has it is declared, so the ones of `:root` have the page's colors.
+ */
+export const darkColors = (brand: Brand, tokens: FigmaTokens = figmaTokens): string => [...colorDeclarations(tokens, 'Dark', brand), ...shadowDeclarations(tokens)].join(';');
 
 /**
  * The token stylesheet: Light values on `:root`, Dark values when the saved
@@ -139,7 +145,7 @@ export function tokenStylesheet(brand: Brand, tokens: FigmaTokens = figmaTokens)
     const tracking = style.letterSpacing.unit === 'PIXELS' ? style.letterSpacing.value : 0;
     single.push(`--text-${slug(style.name)}-tracking:${tracking ? `${Math.round(tracking * 100) / 100}px` : '0'}`);
   }
-  for (const style of tokens.effectStyles) single.push(`--shadow-${slug(style.name)}:${shadow(style.effects, tokens)}`);
+  single.push(...shadowDeclarations(tokens));
   const light = colorDeclarations(tokens, 'Light', brand).join(';');
   const dark = colorDeclarations(tokens, 'Dark', brand).join(';');
   return [

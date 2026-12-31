@@ -42,7 +42,6 @@ export const landing = messages({
       ['What load do I use for today’s deadlift?', 'What classes are on next Monday?', 'Is my back squat going up?', 'How many burpees are there today?', 'What did I log last weekend?', 'How many places does the 7:30 class have?', 'What’s my 10RM for strict press?', 'Book me into Tuesday at 18:00.'],
       ['Is there a 12:00 class tomorrow?', 'When was my last snatch record?', 'What’s Friday’s strength block?', 'Compare my 1RM and 5RM back squat.', 'Book me into tomorrow’s first class.', 'Show my entries from 1 to 15 November.', 'Which kettlebell weights are there today?', 'When did I set my deadlift 1RM?'],
     ],
-    /** The hero's button: while the conversation plays, and afterwards. The closing has the last two. */
     diagramApps: (apps: string) => `AI apps in the diagram: ${apps}.`,
     startTitle: 'Two steps to get started',
     startText: (name: string) => `Connect with your AimHarder account and add ${name} to your AI apps. Ready in 2 minutes.`,

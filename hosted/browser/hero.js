@@ -11,6 +11,8 @@ const letter = 40, uneven = [1, 0.7, 1.3, 0.85, 1.1, 0.6, 1.45];
 const beforeSending = 260, press = 150, rise = 640;
 /** From a complete answer to the caret of the person's: they read it meanwhile. */
 const thinking = 1000;
+/** How long the chat may be on screen, empty, when its field is not: as long as the styles wait for this script. */
+const emptyFor = 3000;
 /** The Kettle's emote for each answer: it looks for the class while the first is on its way, and spins when the second says it is booked. */
 const emotes = { 'asked 1': 'look-around', 'answered 2': 'tilted-spin' };
 
@@ -63,7 +65,7 @@ export function playHero(hero) {
 function converse(chat, cue) {
   const talk = chat.querySelector('.hero-talk'), field = chat.querySelector('.hero-field'), typing = field.querySelector('.hero-typing');
   const bubbles = [...talk.children];
-  let timer, end, flight, turn = 0;
+  let timer, showing, end, flight, turn = 0;
   const wait = time => new Promise(resolve => { timer = setTimeout(resolve, time); });
   const box = element => { const range = document.createRange(); range.selectNodeContents(element); return range.getBoundingClientRect(); };
   const empty = () => { typing.querySelectorAll('.hero-typed, .hero-caret').forEach(element => element.remove()); field.classList.remove('has-text', 'is-pressed'); };
@@ -141,25 +143,38 @@ function converse(chat, cue) {
   };
   talk.dataset.talk = 'playing';
   const width = innerWidth;
-  // It starts when the field where the first message is typed can be seen, and ends at once, finished, when the chat leaves the screen or its lines may change.
+  // It starts when the field where the first message is typed can be seen, and ends at once, finished, when the chat leaves the screen, the tab is hidden or its lines may change.
   const seen = new IntersectionObserver(entries => {
     for (const { target, isIntersecting, intersectionRatio } of entries) {
-      if (target === field && intersectionRatio >= .5 && !timer) void play();
-      else if (target === chat && !isIntersecting && timer) end();
+      if (target === field) {
+        if (intersectionRatio < .5 || timer) continue;
+        clearTimeout(showing);
+        void play();
+      } else if (isIntersecting) {
+        if (!timer) showing ??= setTimeout(end, emptyFor);
+      } else if (timer) end();
+      else {
+        clearTimeout(showing);
+        showing = undefined;
+      }
     }
   }, { threshold: [0, .5] });
   const resized = () => { if (innerWidth !== width) end(); };
+  const hidden = () => { if (document.hidden && (timer || showing)) end(); };
   end = () => {
     clearTimeout(timer);
+    clearTimeout(showing);
     cue();
     seen.disconnect();
     removeEventListener('resize', resized);
+    document.removeEventListener('visibilitychange', hidden);
     talk.querySelectorAll('.writing').forEach(copy => copy.remove());
     flight?.cancel();
     empty();
     talk.dataset.talk = 'done';
   };
   addEventListener('resize', resized);
+  document.addEventListener('visibilitychange', hidden);
   seen.observe(chat);
   seen.observe(field);
   return end;

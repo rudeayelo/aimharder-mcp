@@ -266,6 +266,31 @@ test('the hero is finished at once when it leaves the screen or reduced motion i
   await waits.context.close();
 }, 60_000);
 
+test('the conversation does not stay blank where its field cannot be seen, and ends at once when the tab is hidden with a message on its way up', async () => {
+  // So low that the chat is on screen and its field is not.
+  const low = await open({ height: 360 });
+  await low.page.waitForSelector('.hero-talk[data-talk=playing]');
+  expect((await low.page.locator('.hero-field').boundingBox())!.y).toBeGreaterThan(360);
+  await expect.poll(() => heroTalk(low.page), { timeout: 10_000 }).toEqual(finished);
+  await low.context.close();
+
+  const { page, context } = await open();
+  // Hidden before the next frame after sending: the bubble is still where its way up starts.
+  const place = await page.locator('.hero-talk').evaluate(talk => new Promise<{ transform: string; moving: number }>(resolve => new MutationObserver((_, observer) => {
+    const sent = talk.querySelector('.bubble.is-said');
+    if (!sent) return;
+    observer.disconnect();
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    resolve({ transform: getComputedStyle(sent).transform, moving: sent.getAnimations().length });
+  }).observe(talk, { subtree: true, attributes: true, attributeFilter: ['class'] })));
+  expect(place).toEqual({ transform: 'none', moving: 0 });
+  expect(await heroTalk(page)).toEqual(finished);
+  await page.waitForTimeout(2000);
+  expect(await heroTalk(page)).toEqual(finished);
+  await context.close();
+}, 60_000);
+
 test('a Kettle that cannot be drawn leaves its picture and nothing running, and its body is not loaded for a hero nobody sees or who asked for less motion', async () => {
   const noWebGL = (context: BrowserContext) => context.addInitScript(() => {
     const get = HTMLCanvasElement.prototype.getContext;

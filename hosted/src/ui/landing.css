@@ -130,6 +130,8 @@ h1 em { font-style: normal; color: var(--color-text-brand); }
 .hero-typing { position: relative; display: grid; max-width: calc(min(100% + 2 * var(--bubble-pad), 15rem, max(100% + 2 * var(--bubble-pad) - 24px, 13rem)) - 2 * var(--bubble-pad)); }
 .hero-typing::after { content: attr(data-longest); visibility: hidden; }
 .hero-typing > *, .hero-typing::after { grid-area: 1 / 1; min-width: 0; }
+/* With large text on a narrow screen a word can be wider than its bubble. */
+.hero-talk .bubble, .hero-typing { overflow-wrap: anywhere; }
 .hero-placeholder { color: var(--color-text-secondary); transition: opacity 200ms 240ms ease-out; }
 .has-text .hero-placeholder { opacity: 0; transition: none; }
 .hero-caret { position: absolute; left: 0; top: 0; width: 2px; height: 1.25em; border-radius: 1px; background: var(--color-text-link); }
@@ -368,5 +370,5 @@ h1 em { font-style: normal; color: var(--color-text-brand); }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .top::before, .help summary .icon { transition: none; }
+  .top::before, .help summary .icon, .hero-placeholder, .hero-send { transition: none; }
 }
