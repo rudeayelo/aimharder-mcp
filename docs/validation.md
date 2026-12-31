@@ -2,9 +2,38 @@
 
 Retired host note (2026-11-25): `ahmcp.link` in entries dated before this note is the retired host, kept as it was observed or decided at the time. The service moves to `askharder.com`, with the isolated test environment at `pilot-test.askharder.com`, in [#142](https://github.com/rudeayelo/aimharder-mcp/issues/142). There is no redirect, and the old hosts are removed once the switch is verified. Superseded, 2026-12-27: that switch was deployed, and the product is now AimDeeper on `aimdeeper.com` ([decision](adr/2026-12-27-product-name-aimdeeper.md)).
 
+## Support address activation (#116, 2026-12-29)
+
+The maintainer configured Cloudflare Email Routing, a Resend key and Gmail; see [operating the support address](hosted-test-environment.md#support-mail). No message content or recipient address was read or recorded here.
+
+**Reported by the maintainer:** a test message to `support@aimdeeper.com` arrived in his Google Workspace mailbox, and his reply arrived as `support@aimdeeper.com`.
+
+**Observed:**
+
+- Public DNS: `aimdeeper.com` has the three `route*.mx.cloudflare.net` `MX` records and the SPF record of Email Routing, and no DMARC record.
+- Resend: one message from `support@aimdeeper.com`, created 2026-12-29 16:15 UTC, with last event `delivered`.
+
+**Not observed:** the forwarding rule, its destination, the catch-all setting, the scope of the new key, and whether the reply stayed in the sender's thread.
+
+## Privacy page and form addresses opened directly (AIMH-26, 2026-12-29)
+
+Checked locally with synthetic accounts. No production or AimHarder request was made, and nothing was deployed.
+
+### Local evidence
+
+- Every address a portal form posts to, opened with GET, leads to the page the form lives on, signed in or not (`hosted/tests/portal-ui.test.ts`). The test failed on the code before the change: `/portal/sign-in` answered an empty 404. While recovery is closed or unavailable, `/portal/sign-in` answers 503 like any other request, shown failing first. A GET of the endpoints `/api/portal/account/delete` (signed out) and `/api/portal/aimharder/settings` (signed in) still answers 405; no other `/api/portal/` endpoint was tried.
+- Privacy opens signed out and signed in, in English and Spanish, from the footer; its Back returns to the page the reader came from, each entry of its contents has its section, and it loads no script.
+- In Chromium, Privacy passes the text contrast check in Light and Dark and the 200% text check at 320 px. The rendered Spanish page was compared by script with the maintainer's text: every line is present as written.
+- After merging `main` with the hosted operations and filling in the name and date, root `pnpm typecheck`, `pnpm test` (582 tests), `pnpm build`, the tool definition lint and `pnpm test:package` passed. Hosted `pnpm typecheck`, `pnpm build` and the whole suite (358 passed, 5 skipped) passed; the suite ran as six shards at once, each in its own network namespace. The text was read again against the merged code and no sentence was found false. After the change of who receives support mail, the hosted checks were repeated with the same result; the root checks were not.
+
+### Not verified here
+
+- The support address the text sends people to does not receive mail yet. The page reaches production only once it does.
+- The legal bases, the transfer safeguards of Cloudflare and Resend, and the 90-day retention of the technical logs are statements the code cannot prove. The 60 days of the backups are the 53 of the [operations decision](adr/2026-12-29-hosted-operations.md) with some margin.
+
 ## AI apps register themselves (part of #151, 2026-12-28)
 
-[Part of #151](https://github.com/rudeayelo/aimharder-mcp/issues/151), implementing [AI apps register themselves](adr/2026-12-28-ai-apps-register-themselves.md). Everything here was checked locally, with a synthetic AimHarder, a synthetic participant and the real Worker, Better Auth, D1, workerd and MCP SDK. No production or AimHarder request was made for it. It was deployed later that day ([record](hosted-test-environment.md#result-of-the-self-registered-apps-rollout-2026-12-28)); the real apps are still untested.
+[Part of #151](https://github.com/rudeayelo/aimharder-mcp/issues/151), implementing [AI apps register themselves](adr/2026-12-28-ai-apps-register-themselves.md). Everything here was checked locally, with a synthetic AimHarder, a synthetic participant and the real Worker, Better Auth, D1, workerd and MCP SDK. No production or AimHarder request was made for it. It was deployed later that day ([record](hosted-test-environment.md#result-of-the-self-registered-apps-rollout-2026-12-28)); the real apps are in [their own record](hosted-test-environment.md#real-ai-apps-without-a-client-id-2026-12-29).
 
 ### Local evidence
 
@@ -17,7 +46,7 @@ Retired host note (2026-11-25): `ahmcp.link` in entries dated before this note i
   - A POST to the authorize endpoint, as a form or JSON, with or without a query, and on its path variants, answers 405 before the provider, and no code is issued.
   - A callback on the service's own address: registration refuses it; and a client with `http://localhost:8813//evil.example/callback` written straight into D1 is sent after Allow to that absolute address, never to `//evil.example/…`. Each check was broken alone and its own test turned red while the other stayed green.
   - A callback with a query of its own (`?label=Alice%20Example`, and in round 3 one each with its own `state`, `error`, `iss` or `code`) completes Deny and Allow at that callback with the provider's fields, exchanges its code and calls a tool. The four with an OAuth field failed Deny with the round-2 comparison. An answer at another path, host, port, scheme, user info or with a fragment is refused by `leadsToCallback`, tested on its own: the provider builds its answer from the signed request's callback, so the public boundary cannot produce one.
-  - A name cannot close the quotation marks it is shown in: double quotation marks of every kind are left out and the spaces collapse, in English and Spanish and in the unknown-domain notice; a name of quotes alone is shown as an app without a name.
+  - A name cannot close the quotation marks it is shown in: double quotation marks of every kind are left out and the spaces collapse, in English and Spanish and in the unknown-domain notice; a name of quotes alone is shown as an app without a name. (Replaced on 2026-12-30: names have no quotation marks around them.)
   - Two people authorizing the same self-registered client cannot see, use or revoke each other's authorization. Ana authorizes it again after Ben's revocation and her own revocations alone count.
   - The maintenance deletes a client nobody authorized 8 days after registration. It keeps one registered 6 days ago, one authorized and revoked, one in use, one whose code is not exchanged, one whose code was consumed before its grant was written, the shared clients and an earlier operator client. The kept ones still work.
   - An app revoked in Settings keeps its client ID: the maintenance runs as if 8 days had passed (only the clock is faked), the app authorizes again with the same ID and calls a tool.
@@ -2120,3 +2149,15 @@ Not verified:
 - Google's JavaScript origins and authorized domains cannot be read from outside.
 - A root `MX` next to the custom domain has not been tried.
 - The privacy page, support mailbox, backups, error alerts, operating cost and full walkthrough are still pending.
+
+## Class limit with a suffix (AIMH-33, 2026-12-31)
+
+`get_class_sessions` failed twice on the hosted service with `INVALID_CLASS_RESPONSE` on 2026-12-30, for the schedule of 31 December. A read-only probe found one row with `limit: "20 (2)"`; see the [observation](api-research.md#class-schedules-2026-09-22).
+
+- The new fixture test failed before the change. With it, the 586 root tests and the root typecheck pass.
+- Schedule reads, booking preparation and reconciliation, local and hosted, use the same parser. An independent review checked them by reading the code.
+
+- After the [hosted release](hosted-test-environment.md#class-limit-release-2026-12-30), a signed-in Hermes client read 31 December once, without booking: 7 classes, `coverage: complete`, and 20 of 20 places in the 10:15 class. LogNorth had no errors from the new version up to 00:08 UTC.
+- npm `0.6.2` was published by [release workflow 52867800029](https://github.com/rudeayelo/aimharder-mcp/actions/runs/52867800029) from `75e8208f`. The registry answered 404 at first and served it by 00:11 UTC, with integrity `sha512-Xkzb0nwfcCu8VxPngrPT1kOXJ/qlgmy/JfV0Pq3GIIx6YzllxuJUC+bBI3xfKYCXTdblTMEpekfEVa4Ay50DUg==`. The public archive contains the fix.
+
+Not verified: what `(2)` means, preparing a booking on such a day, and the exact npm artifact with a real account.

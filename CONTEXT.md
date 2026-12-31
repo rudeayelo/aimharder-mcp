@@ -49,7 +49,7 @@ A participant's authorization for an AI app, such as ChatGPT or Hermes, to use t
 _Avoid_: AimHarder connection when referring to a client's access to the service; «MCP client» or «AI client» in text participants read.
 
 **Shared client**:
-The one public OAuth client an AI app uses in an environment (`aimdeeper-chatgpt`, `aimdeeper-hermes`), registered once by the operator and shown in the app's guide. Everyone who connects that app authorizes it; each participant's MCP client connection stays their own.
+The one public OAuth client an AI app uses in an environment (`aimdeeper-chatgpt`, `aimdeeper-hermes`), registered once by the operator. The guides no longer show it, because apps register themselves; it stays for connections made with its fixed ID. Everyone who connects with it authorizes the same client; each participant's MCP client connection stays their own.
 _Avoid_: A client per participant or per installation; calling the client ID a secret.
 
 **Self-registered app**:

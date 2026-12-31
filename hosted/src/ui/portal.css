@@ -9,6 +9,7 @@
   --shell-column-access: 480px;
   --shell-column-guide: 640px;
   --shell-column-settings: 720px;
+  --document-contents: 224px;
   --layer-column: 400px;
   --motion-press: 200ms;
 }
@@ -336,7 +337,7 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 .guide { display: flex; flex-direction: column; gap: var(--space-6); }
 .guide-step-body { display: flex; flex-direction: column; gap: var(--space-3); color: var(--color-text-secondary); overflow-wrap: anywhere; }
 /* The name of something the reader sees in the app (Add custom MCP server, OAuth). */
-.guide-step-body strong { font-weight: var(--font-weight-medium); color: var(--color-text-primary); }
+.guide-step-body strong, .message-text strong { font-weight: var(--font-weight-medium); color: var(--color-text-primary); }
 .copy-block { display: flex; flex-direction: column; gap: var(--space-2); }
 .copy-block-box {
   display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4);
@@ -392,6 +393,20 @@ a.list-row:hover { color: var(--color-text-primary); background: var(--color-sur
 .faq-item summary .icon { color: var(--color-icon-primary); }
 .faq-item[open] summary .icon { transform: rotate(180deg); }
 .faq-answer { display: flex; flex-direction: column; gap: var(--space-2); padding: 0 var(--space-8) var(--space-4) 0; font: var(--text-body-s); white-space: pre-line; }
+
+/* A document to read (Privacy): its contents above the text on a phone, at its left from the desktop breakpoint up. */
+.document { display: flex; flex-direction: column; gap: var(--space-8); }
+.document-contents { display: flex; flex-direction: column; gap: var(--space-3); font: var(--text-body-s); letter-spacing: var(--text-body-s-tracking); }
+.document-contents h2 { font: var(--text-label-s); letter-spacing: var(--text-label-s-tracking); color: var(--color-text-secondary); }
+.document-contents ul { display: flex; flex-direction: column; gap: var(--space-3); }
+.document-text { display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; max-width: var(--shell-column-guide); overflow-wrap: anywhere; }
+.document-text section { display: flex; flex-direction: column; gap: var(--space-3); scroll-margin-top: var(--space-4); }
+.document-text ul { display: flex; flex-direction: column; gap: var(--space-3); padding-left: var(--space-6); list-style: disc; }
+.document-text strong { font-weight: var(--font-weight-medium); }
+@media (min-width: 48rem) {
+  .document { flex-direction: row; align-items: flex-start; gap: var(--space-16); }
+  .document-contents { flex: none; width: var(--document-contents); }
+}
 
 /* Footer */
 .footer-links { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); font: var(--text-label-s); }

@@ -1,7 +1,8 @@
 /**
- * The one OAuth client each AI app shares (#185): the client ID the guides
- * show and the callback the operator registers for it with
- * `scripts/prepare-mcp-client.ts`. The IDs are fixed, readable and the same in
+ * The one OAuth client each AI app shares (#185), for connections made with a
+ * fixed client ID: that ID and the callback the operator registers for it with
+ * `scripts/prepare-mcp-client.ts`. The guides no longer show it: apps register
+ * themselves (docs/adr/2026-12-28-ai-apps-register-themselves.md). The IDs are fixed, readable and the same in
  * every environment, because each environment has its own database; they are
  * not secrets (the invitation, the sign-in and the consent decide who gets
  * in). Every person who connects the same app authorizes this one client, and
@@ -10,9 +11,9 @@
  * This module imports nothing, so the operator script can run it with Node directly.
  */
 export type AiApp = 'chatgpt' | 'hermes';
-/** The scopes every guide asks for: the fixed set the authorization server grants. */
+/** The scopes the shared clients are registered with: the fixed set the authorization server grants. */
 export const clientScopes = ['openid', 'profile', 'offline_access', 'mcp:access'] as const;
-/** The loopback port the Hermes guide's config.yaml pins (docs/hosted-mcp-authorization.md). */
+/** The loopback port the shared Hermes client registers (docs/hosted-mcp-authorization.md). */
 const hermesPort = 8765;
 /**
  * The web apps a consent page names (docs/adr/2026-12-28-ai-apps-register-themselves.md):
@@ -23,7 +24,7 @@ const hermesPort = 8765;
 export type KnownWebApp = 'chatgpt' | 'claude' | 'muse';
 export const knownWebApps: Record<KnownWebApp, { name: string; callback: string }> = {
   chatgpt: { name: 'ChatGPT', callback: 'https://chatgpt.com/connector_platform_oauth_redirect' },
-  // Claude's published callback for custom connectors; not yet observed against this service.
+  // Claude's published callback for custom connectors, the one it registered here on 2026-12-29.
   claude: { name: 'Claude', callback: 'https://claude.ai/api/mcp/auth_callback' },
   // Muse (Meta): from a third-party report (mcptower.com), not observed by us.
   muse: { name: 'Muse', callback: 'https://agent.meta.ai/api/hatch/oauth/callback' },

@@ -4,6 +4,7 @@ import { messages } from '../ui/i18n.js';
 export const common = messages({
   en: {
     faq: 'FAQ',
+    privacy: 'Privacy',
     disclosure: 'Independent project. Not affiliated with or endorsed by AimHarder.',
     copyright: (name: string, year: number) => `© ${name} ${year}`,
     language: 'Language',
@@ -30,6 +31,7 @@ export const common = messages({
   },
   es: {
     faq: 'Preguntas frecuentes',
+    privacy: 'Privacidad',
     disclosure: 'Proyecto independiente. No está afiliado a AimHarder ni cuenta con su respaldo.',
     copyright: (name: string, year: number) => `© ${name} ${year}`,
     language: 'Idioma',

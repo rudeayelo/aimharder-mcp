@@ -17,7 +17,7 @@ import { handleParticipants } from './participants.js';
 import { handleInvitations } from './invitations.js';
 import { handlePreferences } from './ui/preferences.js';
 import { somethingWentWrong } from './ui/shell.js';
-import { pageArea } from './pages.js';
+import { formPage, pageArea } from './pages.js';
 import { participant } from './admission.js';
 import { currentGrant, grantClaim } from './oauth-grants.js';
 import { handleConnections } from './connections.js';
@@ -48,6 +48,9 @@ async function dispatchHostedRequest(
   if (url.pathname.startsWith('/assets/')) return new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
   const preference = await handlePreferences(request, () => somethingWentWrong(request, 'access', 403));
   if (preference) return preference;
+  // A form's address opened instead of posted to: its page, whose own rules then apply.
+  const itsPage = formPage(request);
+  if (itsPage) return new Response(null, { status: 303, headers: { location: itsPage, 'cache-control': 'no-store' } });
   const auth = createAuth(env);
   // Internal handlers need the maintained session getter to apply their own
   // admission/status response. The public getter receives the same live gate.

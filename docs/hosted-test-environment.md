@@ -4,9 +4,17 @@ To release, go back or restore, use the [operations guide](hosted-operations.md)
 
 It began as the operator setup for the local [invited portal](hosted-admission.md), [ticket #71](https://github.com/rudeayelo/aimharder-mcp/issues/71). On 2026-10-18 the user authorized creating this test environment without purchases or plan changes. This is not authorization for a production launch, billing activation, broader token permissions, a new mail provider or real AimHarder actions. The user subsequently supplied an existing Resend token for this mail gate; the [Resend decision](adr/2026-10-18-resend-transactional-delivery.md) records that additional authorization. The [test-environment decision](adr/2026-10-18-isolated-cloudflare-test-environment.md) records the boundary.
 
-Current deployment, 2026-12-29: `main` at `12d5df56`, version `04a2cfd1`, on `https://aimdeeper.com` ([record](#first-release-with-the-release-command-2026-12-29)).
+Current deployment, 2026-12-30: `main` at `13b54ef4`, version `84300d21`, deployment `eb93df1e`, on `https://aimdeeper.com` ([record](#class-limit-release-2026-12-30)).
 
-Previous deployment, 2026-12-28: `main` at `5c22aea5`, version `566109c3`, deployment `888a49fa`, on `https://aimdeeper.com` ([record](#result-of-the-self-registered-apps-rollout-2026-12-28)).
+Previous deployment, 2026-12-30: `main` at `052a9661`, version `faa75ec5`, deployment `7a782de2`, on `https://aimdeeper.com` ([record](#guides-without-a-client-id-release-2026-12-30)).
+
+Earlier deployment, 2026-12-30: `main` at `7b675399`, version `a9b4d597`, deployment `2076f80d`, on `https://aimdeeper.com` ([record](#app-names-release-2026-12-30)).
+
+Earlier deployment, 2026-12-29: `main` at `a6150334`, version `d96c5037`, deployment `63417db8`, on `https://aimdeeper.com` ([record](#advertised-scopes-and-privacy-page-release-2026-12-29)).
+
+Earlier deployment, 2026-12-29: `main` at `12d5df56`, version `04a2cfd1`, on `https://aimdeeper.com` ([record](#first-release-with-the-release-command-2026-12-29)).
+
+Earlier deployment, 2026-12-28: `main` at `5c22aea5`, version `566109c3`, deployment `888a49fa`, on `https://aimdeeper.com` ([record](#result-of-the-self-registered-apps-rollout-2026-12-28)).
 
 Earlier deployment, 2026-12-28: `main` at `24348af0`, version `aefe13db`, deployment `515876c0` ([record](#result-of-the-sign-in-rollout-2026-12-28)).
 
@@ -78,7 +86,7 @@ A move signs everybody out, because cookies belong to a host, and disconnects ev
 2. Verify the new sending domain in Resend and create a sending-only key restricted to it.
 3. Change the custom domain, the settings and the mail key in one deploy, from a baseline kept privately.
 4. Register both [shared clients](hosted-mcp-authorization.md#trusted-operator-client-provisioning) for the new resource, then do the smoke run.
-5. Verify with real use: signing in, revoking the old connections before connecting the apps again, and one invitation email.
+5. Verify with real use: signing in, revoking the old connections before connecting the apps again, one invitation email and the [support mail](#support-mail) of the new domain, set up again.
 6. With the maintainer's approval, retire the previous host in Cloudflare and Resend.
 
 **Traps.**
@@ -95,13 +103,24 @@ A move signs everybody out, because cookies belong to a host, and disconnects ev
 
 ### Mail records on the root domain
 
-The custom domain takes the name `aimdeeper.com` itself. The Resend records live at other names (`send`, `rsend` and `resend._domainkey`), so they do not meet. An `MX` at the root, for the support mailbox later, can share the name with the custom domain: in DNS only a `CNAME` excludes other records at its name, and a `CNAME` is the only existing record that Cloudflare says prevents a [custom domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/). Cloudflare's page does not mention `MX`, so check that the portal still answers when that record is added:
+The custom domain takes the name `aimdeeper.com` itself. The Resend records live at other names (`send`, `rsend` and `resend._domainkey`), so they do not meet. The root `MX` records of [support mail](#support-mail) share the name with the custom domain: in DNS only a `CNAME` excludes other records at its name, and a `CNAME` is the only existing record that Cloudflare says prevents a [custom domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/). Cloudflare's page does not mention `MX`, so check that the portal still answers after changing them:
 
 ```sh
 curl -sS --proto '=https' -o /dev/null -w '%{http_code} ssl_verify=%{ssl_verify_result}\n' https://aimdeeper.com/sign-in
 ```
 
 It should print `200 ssl_verify=0`. Never put a `CNAME` at the root.
+
+### Support mail
+
+`support@aimdeeper.com` is [forwarded by Cloudflare and answered from Google Workspace](adr/2026-12-29-support-mail-through-cloudflare-and-google.md).
+
+- **Receiving.** Cloudflare Email Routing on `aimdeeper.com`, with the root `MX` and SPF records it proposes, and a rule that forwards `support` to the maintainer's mailbox. Catch-all off.
+- **Replying.** In Gmail, **Send mail as** `support@aimdeeper.com` through `smtp.resend.com`, port 465 with SSL, user `resend`, password a Resend key with **Sending access** limited to `aimdeeper.com`. Gmail is set to reply from the address the message was sent to.
+- **Google Workspace** must allow it: **Apps > Google Workspace > Gmail > End User Access > Allow per-user outbound gateways**. Without it, Gmail says the SMTP functionality is not available for the account.
+- **Test** from an account other than the receiving one, because Gmail hides the forwarded copy of your own message. Check that the reply arrives from `support@aimdeeper.com`.
+
+If a message does not arrive, check the root `MX` records, then the rule and destination in Email Routing, then the mailbox's spam folder. If a reply cannot be sent, check its event in the Resend dashboard and the daily quota; a revoked key is replaced with a new one of the same scope, entered in Gmail.
 
 ### Resend keys
 
@@ -223,7 +242,9 @@ Approved by the maintainer, who accepts that the version with portal passwords a
 - **Google client:** an authorization request with the old client ID answers that the client was not found. Its copy in the password manager is archived.
 - **Checks:** the smoke run passed its 17 checks. An authorized `/mcp` request answered 200 at 05:42:47, the scheduled maintenance completed at 05:40, and LogNorth showed no new error.
 
-**Not done:** a sign-in with a real account after the cleanup. The two suspended accounts stay, with their email and no way to sign in.
+**Reported by the maintainer:** later the same day, signing out and signing in again with the AimHarder account works, and everything is as before.
+
+The two suspended accounts stay, with their email and no way to sign in.
 
 ### Result of the self-registered apps rollout (2026-12-28)
 
@@ -251,9 +272,85 @@ Approved by the maintainer. It follows the [rollout steps](hosted-mcp-authorizat
 - One live authorization each for `aimdeeper-chatgpt` and `aimdeeper-hermes`, the same as before.
 - The scheduled maintenance completed on the new version, and LogNorth has no errors since the deploy.
 
-**Found:** Cloudflare answers 403 (error 1010, before the Worker) to requests with the user agent `Python-urllib/3.12`. The user agents `Muse/1.0` and `curl/8.5.0` reach the Worker. A [third-party report](https://mcptower.com/blog/how-muse-calls-mcp-servers) says Muse sometimes calls a server from a Python script of its own, so this may affect it. Nothing was changed.
+**Found:** Cloudflare answers 403 (error 1010, before the Worker) to requests with the user agent `Python-urllib/3.12`. The user agents `Muse/1.0` and `curl/8.5.0` reach the Worker. A [third-party report](https://mcptower.com/blog/how-muse-calls-mcp-servers) says Muse sometimes calls a server from a Python script of its own, so this may affect it. It was solved [the next day](#real-ai-apps-without-a-client-id-2026-12-29).
 
 **Not done:** the real apps of [#151](https://github.com/rudeayelo/aimharder-mcp/issues/151) and a 2025-11-25 request with a real token.
+
+### Real AI apps without a client ID (2026-12-29)
+
+On release `12d5df56`, with the maintainer's own accounts. Times are UTC. Each app had only the address `https://aimdeeper.com/mcp`.
+
+| App | Result |
+| --- | --- |
+| Hermes | Registered itself at 15:58 and was authorized. Tool calls succeeded in the minutes after |
+| Claude (web) | Registered itself at 16:23 with `https://claude.ai/api/mcp/auth_callback` and was authorized. The maintainer reports that it works |
+| Raycast | Registered itself at 16:25 with two loopback callbacks, not the `raycast://` one the library refuses, and was authorized. The maintainer reports that it works |
+| ChatGPT | Registered itself at 16:47 with its stable callback, but **could not connect**: see below |
+| Muse, OpenClaw | Not tested against the hosted service. The maintainer tests them later |
+
+The logs do not name the app of a request, so the tool calls are matched to an app by time only.
+
+**ChatGPT.** It opened the authorization three times and each one went straight back to it, without the sign-in page. The discovery documents advertised `openid` and `profile`, which a self-registered client may not have. [OpenAI documents](https://developers.openai.com/plugins/build/auth) that ChatGPT asks for the advertised OIDC scopes by default. The same request with `openid` was reproduced against the service and answered `invalid_scope`; without it, it reached the sign-in page. The scopes ChatGPT really sent are not in the logs. The fix is to advertise only `mcp:access` and `offline_access`.
+
+**Cloudflare.** The maintainer created a configuration rule that turns off the Browser Integrity Check for `/mcp`, `/api/auth/jwks`, `/api/auth/oauth2/register`, `/token` and `/revoke`, and `/.well-known/*`. Checked with the user agent `Python-urllib/3.12`: those paths reach the Worker, and `/sign-in` and `/api/auth/oauth2/authorize` still answer 403. The operator's API token cannot read or edit this rule: it is managed in the Cloudflare dashboard.
+
+### Advertised scopes and Privacy page release (2026-12-29)
+
+Approved by the maintainer and done with `pnpm release:hosted deploy`. It publishes the advertised scopes ([#220](https://github.com/rudeayelo/aimharder-mcp/pull/220)), and the Privacy page and the form addresses ([#210](https://github.com/rudeayelo/aimharder-mcp/pull/210)). Times are UTC.
+
+| Item | Value |
+| --- | --- |
+| Source | `a6150334df7c8b84f57968dde162f2e8182d9f1f` |
+| Version | `d96c5037-e9bc-4d66-8d62-714e58bcd4ed`, at 23:20 |
+| Deployment | `63417db8-0eec-4b6a-bd61-bf9f897b0b66` |
+| Previous version, for the rollback | `04a2cfd1-3c6b-4d7a-868d-022865690eed` |
+
+No migration, setting or binding changed, and the command's smoke checks passed. Checked afterwards from outside:
+
+- Both discovery documents advertise only `mcp:access` and `offline_access`.
+- An authorization request with ChatGPT's registered client and those scopes reaches the sign-in page.
+- `/privacy` answers 200, and `/portal/sign-in` opened directly leads to `/sign-in`.
+
+**ChatGPT, after this release.** At 23:33 it registered itself again with its stable callback, reached the consent page and was authorized. A tool call succeeded at 23:34, and the maintainer reports that everything works. The logs show no revocation from Settings in that test, so revoking ChatGPT and connecting it again is not proven here for the hosted service.
+
+### App names release (2026-12-30)
+
+Approved by the maintainer and done with `pnpm release:hosted deploy`. It publishes [#222](https://github.com/rudeayelo/aimharder-mcp/pull/222): Hermes and Raycast with our name and their mark, and no quotation marks around any app name.
+
+| Item | Value |
+| --- | --- |
+| Source | `7b6753991e2abfc2c2e8242b909a6d2d8b6776d4` |
+| Version | `a9b4d597-1c2e-4ccb-8287-8d6d20f48705`, at 02:16 UTC |
+| Deployment | `2076f80d-11fb-42a0-b893-98be90549b7d` |
+| Previous version, for the rollback | `d96c5037-e9bc-4d66-8d62-714e58bcd4ed` |
+
+No migration, setting or binding changed, and the command's smoke checks passed. Authorized `/mcp` requests answered 200 on the new version at 02:16 and 02:19, with no errors in LogNorth. The consent page and Settings were checked with a local copy of the service, not with a signed-in session on the hosted one.
+
+### Guides without a client ID release (2026-12-30)
+
+Approved by the maintainer and done with `pnpm release:hosted deploy`. It publishes [#223](https://github.com/rudeayelo/aimharder-mcp/pull/223): the ChatGPT and Hermes guides ask only for the address.
+
+| Item | Value |
+| --- | --- |
+| Source | `052a9661eb78d81f73cad74091e97892b5505a36` |
+| Version | `faa75ec5-1751-474b-a185-c3452b368711`, at 11:41 UTC |
+| Deployment | `7a782de2-4036-493b-bddc-3d832bb75d12` |
+| Previous version, for the rollback | `a9b4d597-1c2e-4ccb-8287-8d6d20f48705` |
+
+No migration, setting or binding changed, and the command's smoke checks passed. An authorized `/mcp` request answered 200 on the new version at 11:43, with no errors in LogNorth. The guides were checked with a local copy of the service, not with a signed-in session on the hosted one.
+
+### Class limit release (2026-12-30)
+
+Approved by the maintainer and done with `pnpm release:hosted deploy`. It publishes [#227](https://github.com/rudeayelo/aimharder-mcp/pull/227): a class limit such as `20 (2)` no longer fails the whole schedule.
+
+| Item | Value |
+| --- | --- |
+| Source | `13b54ef477ef7c85becd3ae686cac4d8e040f9cb` |
+| Version | `84300d21-85da-42d8-9db7-e6cc5c46fd87`, at 23:54 UTC |
+| Deployment | `eb93df1e-694f-45f1-aeac-b6d43a41537a` |
+| Previous version, for the rollback | `faa75ec5-1751-474b-a185-c3452b368711` |
+
+No migration, setting or binding changed, and the command's smoke checks passed. A signed-in Hermes client then read the schedule that failed before; see [validation](validation.md#class-limit-with-a-suffix-aimh-33-2026-12-31).
 
 ## Complex prescription code-only rollout (2026-10-21)
 

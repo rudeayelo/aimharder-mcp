@@ -11,11 +11,12 @@ import { administration } from '../src/messages/administration.js';
 import { escape } from '../src/ui/html.js';
 import { lucide, type IconName } from '../src/ui/icons.js';
 import {
-  actionRow, administrationTabBar, backLink, button, checkbox, copyBlock, detailRow, detailRows, faq, form, guideStep, icon, iconButton,
+  actionRow, administrationTabBar, backLink, button, checkbox, copyBlock, detailRow, detailRows, faq, readingDocument, termList, form, guideStep, icon, iconButton,
   layer, link, listRow, mark, message, pageHead, pageTitle, select, settingsGroup, stepIndicator, switchRow, tabBar, textField, textRows,
 } from '../src/ui/components.js';
 import { assets, page } from '../src/ui/shell.js';
 import { firstSetup } from '../src/messages/first-setup.js';
+import { privacy } from '../src/messages/privacy.js';
 import { preferencesOf } from '../src/ui/preferences.js';
 
 const section = (title: string, content: string) => `<section class="gallery-section"><h2 class="section-title">${escape(title)}</h2>${content}</section>`;
@@ -29,6 +30,7 @@ export function galleryPage(request: Request): Response {
   const acc = account(locale);
   const setup = firstSetup(locale);
   const adm = administration(locale);
+  const p = privacy(locale);
   const tones = ['primary', 'secondary', 'destructive'] as const;
   const body = [
     section('Page title and back', `${backLink('/gallery', locale, t.settings)}${pageTitle(a.commonQuestions)}`),
@@ -73,6 +75,7 @@ export function galleryPage(request: Request): Response {
     section('Text rows and large mark', `${mark('chatgpt', { large: true })}${settingsGroup({ title: apps.appCan('ChatGPT'), content: textRows([apps.seeData, apps.actForYou]), plain: true })}`),
     section('Copy blocks', `${copyBlock({ label: apps.serverUrl, value: 'https://portal.example.invalid/mcp', locale })}${copyBlock({ label: 'config.yaml', value: hermesConfig('https://portal.example.invalid/mcp'), code: true, locale })}`),
     section('FAQ', faq([{ question: a.faqWhatTitle, answer: a.faqWhat }, { question: a.faqDataTitle, answer: a.faqData, linkHtml: link(a.faqDataLink, '/gallery') }]).replace('<details class="faq-item">', '<details class="faq-item" open>')),
+    section('Reading document', readingDocument({ contentsTitle: p.onThisPage, introHtml: `<p>${escape(p.intro)}</p>`, sections: [{ id: 'logs', title: p.sections.logs.title, bodyHtml: `<p>${escape(p.sections.logs.text)}</p>` }, { id: 'recipients', title: p.sections.recipients.title, bodyHtml: termList(Object.values(p.sections.recipients.items).map(item => ({ term: item.term, textHtml: escape(item.text) }))) }] })),
     section('Layers', ['confirmation', 'destructive', 'celebration'].map(kind => `<div class="gallery-layer">${layer({
       kind: kind as 'confirmation' | 'destructive' | 'celebration',
       title: kind === 'destructive' ? acc.deleteTitle : kind === 'celebration' ? setup.appConnected('ChatGPT') : adm.revoke,

@@ -27,7 +27,7 @@ The portal never claims that a query worked: an authorized app is not evidence t
 4. **There is no Home.** Where a signed-in person lands is the **Settings index** with two entries: Account and AI apps. On desktop the two are tabs and Settings opens on Account. When AimHarder rejects the saved password, `/` asks for the current one first, with «Not now» to go on to Settings, where a notice leads back to it. Administrators also get a way in to Administration.
 5. **First setup is a linear onboarding that resumes where the person left:** choose the default gym, only with several gyms (D3) → connect the AI app (D5, D6). Two steps with several gyms, and no step count with one. It needs no new stored state: a person who never authorized an app is in onboarding; anyone who ever did lands on Settings ([#112](https://github.com/rudeayelo/aimharder-mcp/issues/112)).
 6. **No suggested first question in the portal.** Example questions live in the FAQ.
-7. **AI apps: ChatGPT, Hermes and any app that can register itself.** «Connect an app» (D5) is one generic guide: copy the address, add it as an MCP server or custom connector, sign in and allow. It works for an app that supports OAuth with Dynamic Client Registration as a public client with PKCE ([#151](https://github.com/rudeayelo/aimharder-mcp/issues/151), [decision](adr/2026-12-28-ai-apps-register-themselves.md)), and the consent page (D10) tells known web apps, apps on this device and unknown addresses apart by the address the app returns to. ChatGPT and Hermes keep a step-by-step guide (D6) and a shared client ID; Claude has none and would use the generic guide; no real Claude on the web has been tried. (Until 2026-12-28 only ChatGPT and Hermes were offered.)
+7. **AI apps: ChatGPT, Hermes and any app that can register itself.** «Connect an app» (D5) is one generic guide: copy the address, add it as an MCP server or custom connector, sign in and allow. It works for an app that supports OAuth with Dynamic Client Registration as a public client with PKCE ([#151](https://github.com/rudeayelo/aimharder-mcp/issues/151), [decision](adr/2026-12-28-ai-apps-register-themselves.md)), and the consent page (D10) tells known web apps, apps on this device and unknown addresses apart by the address the app returns to. ChatGPT and Hermes keep a step-by-step guide (D6), without a client ID; Claude and Raycast use the generic guide. The [environment record](hosted-test-environment.md#real-ai-apps-without-a-client-id-2026-12-29) says which apps were tried. (Until 2026-12-28 only ChatGPT and Hermes were offered.)
 8. **Language and Theme live in the footer on every width.** The header has only the logo.
 9. **The Kettle appears in the portal only in the celebration** (D15) after the first authorized app: `tilted-spin` once at 200 px, and the poster without WebGL or with reduced motion. There is no Kettle guide in onboarding.
 10. **Scripts are first-party and only an improvement:** every page works without them. Pages where a password is typed or an AI app is authorized carry no script; their «Loading» frames are not built.
@@ -65,7 +65,7 @@ A screen, email or document that types the name, domain, support address or a br
 | AimHarder password recovery | AimHarder's own page, linked from the form | Today | #203 |
 | FAQ page | `/faq` | Today | #170 |
 | Something went wrong | Any page on failure | Target | #170 |
-| Privacy | Set by #139 | Target, not designed yet; not linked until it exists | #139 |
+| Privacy | `/privacy`, linked from the footer of every page | Today | AIMH-26 |
 
 ### Participant (signed in)
 
@@ -80,7 +80,7 @@ A screen, email or document that types the name, domain, support address or a br
 | AI apps: list, empty state (E13); each app named as its consent page named it | `/connections` | Today | #109, #151 |
 | Revoke an AI app (F1) | `/connections/revoke?client=…` | Today | #109 |
 | Connect an app (D5): the generic guide and the step-by-step list | `/connect-clients` | Today, from Settings; the onboarding step is #112 | #109, #110, #151 |
-| Guides (D6) | `/connect-clients/chatgpt`, `/connect-clients/hermes` | Today, with each app's shared client ID to copy | #109, #110, #185 |
+| Guides (D6) | `/connect-clients/chatgpt`, `/connect-clients/hermes` | Today, without a client ID: each app registers itself | #109, #110, #151 |
 | Consent (D10): known app, app on this device, unknown address | `/consent` | Today | #109, #151 |
 | App can't connect (D11), request expired (D12) | `/consent/unavailable`, `/consent/expired` | Today | #109 |
 | Account: AimHarder email, default gym, confirmations, sign out | `/account` | Today | #203 |
@@ -124,8 +124,7 @@ These are accepted requirements that every screen has to respect.
 
 ### Support and help
 
-- Support is a dedicated human-operated address, `support@aimdeeper.com`, intended to be handled in Resend Inboxes ([#116](https://github.com/rudeayelo/aimharder-mcp/issues/116)). The address is not configured or tested. Before activation, check the account's inbox availability and the domain's receiving setup, preserve existing mail routing, and test one inbound message and one reply ([Resend decision](adr/2026-10-18-resend-transactional-delivery.md)).
-- Provider capabilities, from Resend's public documentation: the [Inboxes dashboard](https://resend.com/docs/dashboard/inboxes/introduction) receives, organizes and replies to threads, so a human-operated inbox needs no custom UI or receiving webhook here. [Creating an inbox](https://resend.com/docs/dashboard/inboxes/create-inboxes) requires a verified sending domain and either MX records or forwarding to a Resend receiving address; sending-domain verification alone does not make the address receive mail. [Pricing](https://resend.com/pricing) lists three inboxes on the free plan, counted against the transactional quota; these are published allowances, not this account's quota. No account, inbox, DNS or mail change has been made for this.
+- Support is a dedicated human-operated address, `support@aimdeeper.com`, whose mail Cloudflare forwards to a mailbox at Google and whose replies go out through Resend, as the approved [Privacy text](../hosted/src/messages/privacy.ts) says ([decision](adr/2026-12-29-support-mail-through-cloudflare-and-google.md), [operation](hosted-test-environment.md#support-mail)).
 - **Contact support** opens a plain `mailto:` with no prefilled user data, configuration, credentials or diagnostic logs.
 - Help is the FAQ page, linked from the footer: short expandable answers, each resolving one question with a next action when needed, and example questions to ask the AI app. Setup instructions stay in the guides; recovery instructions stay next to the state they recover from. No search, ticketing or custom inbox in the portal.
 - GitHub is the technical entry point for local and remote usage. Finishing routine onboarding never requires reading GitHub documentation.
@@ -147,11 +146,11 @@ What a visitor without a session gets at `/` ([decision](adr/2026-12-29-public-l
 | 3 | Questions | A title over a surface of questions that drift, and a conversation of six exchanges in front, three bubbles at a time: a question comes in whole, its answer is written. |
 | 4 | Two steps to get started | One title and one sentence, without numbered steps. The drawing carries the rest: AimHarder, a line, the Kettle, and a line to each app; questions run from the apps to AimHarder and answers run back. On a phone the drawing goes down the middle of the page. |
 | 5 | FAQ | A way to write to support beside the heading, and five answers: getting access, which AI chats, the AimHarder password, disconnecting (with how long encrypted backups last, in the words of the account deletion page), and whether this is an official AimHarder product. |
-| 6 | Closing and footer | One dark container in both themes: a last **Sign in**, then GitHub, the support address, the independent-project disclosure, the copyright, and Language and Theme. Privacy joins the links when its page exists. |
+| 6 | Closing and footer | One dark container in both themes: a last **Sign in**, then GitHub, Privacy, the support address, the independent-project disclosure, the copyright, and Language and Theme. |
 
 Rules:
 
-- **Apps.** The hero, the drawing and the FAQ name the same apps in the same order, from one list. An app is on it only when a real connection from it to the hosted service is on record: ChatGPT and Hermes today. The drawing holds from two to six. Marks show that an app works with the service, not a partnership.
+- **Apps.** One list in `hosted/src/landing.ts` names ChatGPT, Claude, Hermes, Muse, OpenClaw and Raycast, and says which have a real connection to the hosted service on record ([environment record](hosted-test-environment.md#real-ai-apps-without-a-client-id-2026-12-29)). The drawing shows all six. **Works with** in the hero names only the tested ones, and the FAQ names those and says that Muse and OpenClaw are not tested yet: the maintainer keeps both on the page and tests them later. The drawing holds from two to six. Marks are not a partnership; Muse has a neutral icon while the right to show its mark is not settled.
 - **Access.** Only the FAQ says that the pilot is by invitation.
 - **AimHarder** is shown by its logo in the drawing, one file per theme.
 - **Conversations are examples:** fictional people, numbers and classes. Nothing real is fetched. They carry no «Example» label.
@@ -159,7 +158,7 @@ Rules:
 - **Confirmation** is explained in Settings. The landing promises neither that everything is confirmed nor that nothing is.
 - **Movement.** The hero plays once when it is first seen and rests on the finished conversation. While it plays, a button like the other two shows the finished conversation at once and stops the Kettle's thinking; then it goes away, because nothing resumes, and a focus on it passes to the conversation. The questions and the drawing repeat, and each has a pause that says what it stops. All of it stops off-screen, and the questions and the drawing also in a hidden tab. With reduced motion, or without a script, the page is still and complete, and no button shows. Reduced motion turned on while the page is open does the same; a live Kettle that is already there stays, and moves only as the last column of its [motion spec](#kettle-motion-spec) says.
 - **Order of loading.** The headline and Sign in never wait for the Kettle or the conversation. The live Kettle loads when the page is already usable.
-- Privacy is a separate page with a readable column and anchored contents.
+- Privacy is a separate page with a readable document column and anchored contents, open to anyone at `/privacy` in both languages. The Spanish text is the maintainer's and the English one says the same; both are in [`hosted/src/messages/privacy.ts`](../hosted/src/messages/privacy.ts). A change to what the service stores, for how long or who receives it updates that text and its date in the same delivery. The controller's name and the date are two constants at the top of that file. The maintainer approved the text on 2026-12-29. It sends people to the support address, so it reaches production only once that address receives mail.
 
 ## 3D Kettle
 
@@ -224,15 +223,15 @@ Each area maps to its Figma page and the ticket that implements it. Frame links 
 | Area | Figma page | Ticket |
 | --- | --- | --- |
 | Tokens, components, page shell and footer, Language and Theme, FAQ page, Something went wrong | Foundations, Components; Portal · Round 3 · Settings (FAQ page); Portal · Round 10 (Something went wrong) | [#170](https://github.com/rudeayelo/aimharder-mcp/issues/170) |
-| Sign in with AimHarder and its results, invitation, saved password rejected, Account, first setup's gym step, Participants, and the invitation email | Portal · Round 11 | [#203](https://github.com/rudeayelo/aimharder-mcp/issues/203) |
+| Sign in with AimHarder and its results, invitation, saved password rejected, Account, first setup's gym step, Participants, and the invitation email | Portal · Round 11; Portal · Round 13 (results of saving on Account, Participants' other states and confirmations) | [#203](https://github.com/rudeayelo/aimharder-mcp/issues/203) |
 | Session expired (E15) | Portal · Round 6 (mobile), Portal · Round 7 · Desktop | [#107](https://github.com/rudeayelo/aimharder-mcp/issues/107) |
-| AI apps: choose (D5), Hermes guide (D6), consent and its failures (D10–D12), list (E13), revoke (F1) | Portal · Round 6 and 7 (D, E); Portal · Round 10 (AI apps) | [#109](https://github.com/rudeayelo/aimharder-mcp/issues/109) |
-| ChatGPT guide (D6) | Portal · Round 6 and 7 (D) | [#110](https://github.com/rudeayelo/aimharder-mcp/issues/110) |
-| Account deletion (F8–F10) | Portal · Round 10 (Lifecycle and errors) | [#172](https://github.com/rudeayelo/aimharder-mcp/issues/172) |
-| Administration: way in, index, invitations, participants, permissions, no access | Administration · Round 8 | [#114](https://github.com/rudeayelo/aimharder-mcp/issues/114) |
-| Settings index, desktop tabs, celebration (D15) | Portal · Round 6 and 7 (D); Portal · Round 3 · Settings | [#112](https://github.com/rudeayelo/aimharder-mcp/issues/112) |
+| AI apps: connect an app (D5), Hermes guide (D6), consent and its failures (D10–D12), list (E13), revoke (F1) | [Portal · Round 13](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=421-20218); Portal · Round 6 and 7 (D: ChatGPT's consent and D12); Portal · Round 10 (E13 without apps, mobile) | [#109](https://github.com/rudeayelo/aimharder-mcp/issues/109) |
+| ChatGPT guide (D6) | Portal · Round 13 | [#110](https://github.com/rudeayelo/aimharder-mcp/issues/110) |
+| Account deletion (F8–F10) | Portal · Round 11 (F8, as U3); Portal · Round 13 (F8 without the tick, F9); Portal · Round 10 (F10) | [#172](https://github.com/rudeayelo/aimharder-mcp/issues/172) |
+| Administration: way in, index, invitations, permissions, no access | Administration · Round 8 | [#114](https://github.com/rudeayelo/aimharder-mcp/issues/114) |
+| Settings index, desktop tabs, celebration (D15) | Portal · Round 11 (index and tabs); Portal · Round 6 and 7 (D: celebration) | [#112](https://github.com/rudeayelo/aimharder-mcp/issues/112) |
+| Privacy | [Privacy · Round 12](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=400-5) | AIMH-26 |
 | Landing | [Landing · Approved](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=407-11990), without its movement ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)) | [#106](https://github.com/rudeayelo/aimharder-mcp/issues/106) |
-| Privacy | [#139](https://github.com/rudeayelo/aimharder-mcp/issues/139) | [#139](https://github.com/rudeayelo/aimharder-mcp/issues/139) |
 
 Work without screens of its own: the Madrid policy ([#108](https://github.com/rudeayelo/aimharder-mcp/issues/108)), service-authored MCP wording ([#115](https://github.com/rudeayelo/aimharder-mcp/issues/115)), support activation ([#116](https://github.com/rudeayelo/aimharder-mcp/issues/116)) and integrated acceptance ([#117](https://github.com/rudeayelo/aimharder-mcp/issues/117)). Other clients ([#111](https://github.com/rudeayelo/aimharder-mcp/issues/111)) connect with the generic guide if they can register themselves ([#151](https://github.com/rudeayelo/aimharder-mcp/issues/151)).
 
@@ -241,7 +240,7 @@ Work without screens of its own: the Madrid policy ([#108](https://github.com/ru
 The approved portal design is implemented and [deployed](hosted-test-environment.md). The landing is implemented; the [environment record](hosted-test-environment.md) says what each release carries.
 
 - The portal ([portal.ts](../hosted/src/portal.ts)) renders single-column server HTML; signed in, `/` is the Settings index, or it leads to [first setup](../hosted/src/first-setup.ts) until the person has authorized an AI app. [connections.ts](../hosted/src/connections.ts) supplies the app setup page, consent and per-app revocation; [aimharder-sign-in.ts](../hosted/src/aimharder-sign-in.ts) signs people in and [account.ts](../hosted/src/account.ts) supplies Account and the gym settings; [mail.ts](../hosted/src/mail.ts) sends the invitation email that [email.ts](../hosted/src/email.ts) renders as HTML and plain text, in English or Spanish.
-- Connecting an app needs no operator step: an app that supports Dynamic Client Registration with public PKCE registers itself on its first connection ([decision](adr/2026-12-28-ai-apps-register-themselves.md), [#151](https://github.com/rudeayelo/aimharder-mcp/issues/151)); ChatGPT and Hermes use the shared client each environment registers once ([decision](adr/2026-12-25-one-shared-client-per-ai-app.md), [#185](https://github.com/rudeayelo/aimharder-mcp/issues/185)), whose client ID their guides show.
+- Connecting an app needs no operator step: an app that supports Dynamic Client Registration with public PKCE registers itself on its first connection ([decision](adr/2026-12-28-ai-apps-register-themselves.md), [#151](https://github.com/rudeayelo/aimharder-mcp/issues/151)), ChatGPT and Hermes included. The shared clients of [#185](https://github.com/rudeayelo/aimharder-mcp/issues/185) stay for connections made with their fixed ID ([decision](adr/2026-12-25-one-shared-client-per-ai-app.md)).
 - There is no first-successful-query indicator, and none is planned.
 - The hosted service reads its name, domain, support address and portal colors from [brand.ts](../hosted/src/brand.ts) ([#141](https://github.com/rudeayelo/aimharder-mcp/issues/141)); `hosted/tests/brand.test.ts` fails if a page, email, consent screen or the MCP server description shows a retired name or if hosted source hard-codes a brand value. Live hostnames and the mail sender are deployment configuration; since the [host switch](hosted-test-environment.md#host-switch-to-aimdeepercom-2026-12-27) of 2026-12-27 they are `https://aimdeeper.com` and `noreply@aimdeeper.com`. The portal footer and the emails show the support address; it receives no mail until [#116](https://github.com/rudeayelo/aimharder-mcp/issues/116), which must be active before anybody is invited.
 - Without a session, `/` is the [landing](#landing) ([landing.ts](../hosted/src/landing.ts)).
@@ -263,6 +262,4 @@ Use the terms in [CONTEXT.md](../CONTEXT.md), especially portal account, AimHard
 
 ## Open questions
 
-- Privacy policy content beyond the design draft.
 - Before a commercial version, regenerating the Kettle body with an Apache-2.0 autoencoder; the free pilot can publish it as it is (see the [asset notes](../design/assets/kettle/README.md#licenses)).
-- Support inbox activation, coordinated with the maintainer ([#116](https://github.com/rudeayelo/aimharder-mcp/issues/116)).

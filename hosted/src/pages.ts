@@ -11,6 +11,7 @@ export const portalPages: Readonly<Record<string, PageArea>> = {
   '/': 'settings',
   '/sign-in': 'access',
   '/faq': 'access',
+  '/privacy': 'access',
   '/accept-invitation': 'access',
   '/consent': 'access',
   '/consent/unavailable': 'access',
@@ -32,15 +33,36 @@ export const portalPages: Readonly<Record<string, PageArea>> = {
   '/admin/permissions': 'settings',
 };
 
-/** Browser forms that belong to signing in; every other `/portal/*` form is a Settings form. */
-const accessForms = new Set(['/portal/sign-in', '/portal/oauth/consent']);
-
-/** Administration forms and the page each one answers for. */
-const administrationForms: [RegExp, string][] = [
+/**
+ * The address of every browser form and the page it lives on (the main one,
+ * for the AimHarder settings, which first setup's gym step also posts). Opening the
+ * address leads to that page (`formPage`), a failed form shows the error
+ * screen of that page's area, and a new form is one more entry here.
+ */
+const forms: [RegExp, string][] = [
+  [/^\/portal\/sign-in$/, '/sign-in'],
+  [/^\/portal\/oauth\/consent$/, '/consent'],
+  [/^\/portal\/sign-out$/, '/account'],
+  [/^\/portal\/aimharder\/settings$/, '/account'],
+  [/^\/portal\/account\/delete$/, '/account/delete'],
+  [/^\/portal\/connections\//, '/connections'],
   [/^\/portal\/invitations(?:\/|$)/, '/admin/invitations'],
   [/^\/portal\/participants\//, '/admin/participants'],
   [/^\/portal\/permissions$/, '/admin/permissions'],
+  // The theme button is in every page's footer.
+  [/^\/preferences\/theme$/, '/'],
 ];
+
+const pageOfForm = (path: string) => forms.find(([form]) => form.test(path))?.[1];
+
+/**
+ * The page to show when a form's address is opened (GET) instead of posted to,
+ * as a browser does with the address a failed form leaves it at; null for any
+ * other request.
+ */
+export function formPage(request: Request): string | null {
+  return request.method === 'GET' ? pageOfForm(new URL(request.url).pathname) ?? null : null;
+}
 
 /**
  * Where Language and Theme return to from a failed Settings page or form: an
@@ -48,8 +70,8 @@ const administrationForms: [RegExp, string][] = [
  * to Account.
  */
 export function settingsReturnPath(request: Request): string {
-  const path = new URL(request.url).pathname;
-  return (request.method === 'POST' && administrationForms.find(([form]) => form.test(path))?.[1]) || '/account';
+  const page = request.method === 'POST' ? pageOfForm(new URL(request.url).pathname) : undefined;
+  return page?.startsWith('/admin/') ? page : '/account';
 }
 
 /** A browser that carries a session, current or ended. */
@@ -58,8 +80,11 @@ export const sessionCookie = /(?:^|;\s*)(?:__Secure-)?better-auth\.session_token
 /** The area of a portal page or browser form, or null for API, MCP, OAuth and other endpoints. */
 export function pageArea(request: Request): PageArea | null {
   const path = new URL(request.url).pathname;
-  if (request.method === 'GET') return Object.hasOwn(portalPages, path) ? portalPages[path]! : null;
-  if (request.method === 'POST' && path.startsWith('/portal/')) return accessForms.has(path) ? 'access' : 'settings';
+  if (request.method === 'GET') {
+    const page = pageOfForm(path) ?? path;
+    return Object.hasOwn(portalPages, page) ? portalPages[page]! : null;
+  }
+  if (request.method === 'POST' && path.startsWith('/portal/')) return portalPages[pageOfForm(path) ?? '/account']!;
   return null;
 }
 

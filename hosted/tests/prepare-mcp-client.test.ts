@@ -1,7 +1,7 @@
 // The operator's offline registration (scripts/prepare-mcp-client.ts) against
-// what the guides tell a person to type: the SQL generated for the harness's own
+// the shared clients of src/ai-app-clients.ts: the SQL generated for the harness's own
 // origin, applied to its real account store, registers exactly the client ID,
-// callback and scopes the guides show, carries a real consent, code exchange and
+// callback and scopes named there, carries a real consent, code exchange and
 // refresh, and applying it twice fails without changing anything.
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -11,7 +11,7 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { SyntheticAimHarder, startPortal, type Portal } from './aimharder-portal-fixture.js';
-import { App, allowApp, workerFetch } from './ai-apps-fixture.js';
+import { App, allowApp, chatgpt as sharedChatgpt, hermes as sharedHermes, workerFetch } from './ai-apps-fixture.js';
 
 const deployment = 'https://portal.example.invalid';
 let portal: Portal;
@@ -30,9 +30,6 @@ afterAll(async () => { await portal?.dispose(); if (parent) await rm(parent, { r
 
 const prepare = (kind: string, out: string) => promisify(execFile)(process.execPath, ['scripts/prepare-mcp-client.ts'],
   { env: { PATH: process.env.PATH, MCP_CLIENT_KIND: kind, BASE_URL: deployment, MCP_CLIENT_OUTPUT_DIR: out } });
-const decode = (html: string) => html.replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
-const guide = async (app: string) => decode(await (await workerFetch(portal)(`${deployment}/connect-clients/${app}`, { headers: { cookie } })).text());
-const copied = (html: string, label: string) => new RegExp(`<p class="field-label">${label}</p><div class="copy-block-box"><code>([^<]*)</code>`).exec(html)?.[1];
 
 type Registered = { clientId: string; userId: string | null; redirectUris: string; scopes: string; tokenEndpointAuthMethod: string; requirePKCE: number; skipConsent: number; resourceId: string };
 async function registered(clientId: string): Promise<Registered | null> {
@@ -44,9 +41,8 @@ async function snapshot() {
   return Promise.all(['oauthClient', 'oauthResource', 'oauthClientResource'].map(async table => (await database.prepare(`SELECT * FROM ${table} ORDER BY id`).all()).results));
 }
 
-test('the generated registration is exactly what the guides show, and applying it twice fails without changing anything', async () => {
+test('the generated registration is exactly the shared client, and applying it twice fails without changing anything', async () => {
   const database = await portal.worker.getD1Database('AUTH_DB');
-  const [chatgptGuide, hermesGuide] = [await guide('chatgpt'), await guide('hermes')];
   const sql: Record<string, string> = {};
   for (const kind of ['chatgpt', 'hermes']) {
     await prepare(kind, join(parent, kind));
@@ -55,18 +51,12 @@ test('the generated registration is exactly what the guides show, and applying i
   }
 
   // No owner: deleting a person's account cascades from oauthClient.userId and must never remove a client others use.
-  // ChatGPT: the client ID its guide gives to copy, the stable callback, and the scopes the client grants (ChatGPT's defaults are within them).
-  const chatgpt = await registered(copied(chatgptGuide, 'Client ID')!);
+  const chatgpt = await registered(sharedChatgpt.id);
   expect(chatgpt).toMatchObject({ userId: null, redirectUris: JSON.stringify(['https://chatgpt.com/connector_platform_oauth_redirect']), tokenEndpointAuthMethod: 'none', requirePKCE: 1, skipConsent: 0, resourceId: `${deployment}/mcp` });
   expect((JSON.parse(chatgpt!.scopes) as string[]).join(' ')).toBe('openid profile offline_access mcp:access');
-  expect(copied(chatgptGuide, 'Server URL')).toBe(`${deployment}/mcp`);
-
-  // Hermes: what its config.yaml says, line by line.
-  const config = (key: string) => new RegExp(`^ +${key}: (.+)$`, 'm').exec(copied(hermesGuide, 'config.yaml') ?? '')?.[1];
-  const hermes = await registered(JSON.parse(config('client_id')!) as string);
-  expect(hermes).toMatchObject({ userId: null, tokenEndpointAuthMethod: config('token_endpoint_auth_method'), requirePKCE: 1, skipConsent: 0, resourceId: `${deployment}/mcp` });
-  expect(JSON.parse(hermes!.redirectUris)).toEqual([`http://${JSON.parse(config('redirect_host')!)}:${config('redirect_port')}/callback`]);
-  expect((JSON.parse(hermes!.scopes) as string[]).join(' ')).toBe(JSON.parse(config('scope')!));
+  const hermes = await registered(sharedHermes.id);
+  expect(hermes).toMatchObject({ userId: null, redirectUris: JSON.stringify(['http://127.0.0.1:8765/callback']), tokenEndpointAuthMethod: 'none', requirePKCE: 1, skipConsent: 0, resourceId: `${deployment}/mcp` });
+  expect(hermes!.scopes).toBe(chatgpt!.scopes);
 
   // The registered rows carry a real authorization: consent, code exchange with PKCE, a tool call and a refresh.
   const fetch = workerFetch(portal);

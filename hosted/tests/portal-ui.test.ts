@@ -72,6 +72,7 @@ test('each kind of page has its complete CSP, and pages where a password is type
     // An unknown invitation shows why it cannot be used.
     ['/accept-invitation?token=synthetic', false, false],
     ['/faq', false, false],
+    ['/privacy', false, false],
     ['/account', true, 'pending'],
     ['/account/delete', true, false],
     // First setup, the Settings index and the celebration need a state of their own: tests/first-setup.test.ts.
@@ -179,6 +180,60 @@ test('the FAQ links AI apps only for participants', async () => {
   expect(await (await get('/faq', { cookie: session })).text()).toContain('<a class="link" href="/connections">Go to AI apps');
 });
 
+test('anyone can read Privacy, in their language, from the footer of any page, and get back to where they were', async () => {
+  for (const [path, cookie] of [['/sign-in', ''], ['/connections', session]] as const) {
+    const footer = /<footer[\s\S]*<\/footer>/.exec(await (await get(path, { cookie })).text())![0];
+    const href = /<a href="(\/privacy[^"]*)">Privacy<\/a>/.exec(footer)![1]!;
+    const response = await get(href, { cookie });
+    expect(response.status, path).toBe(200);
+    const html = await response.text();
+    expect(html).toContain('<h1 class="page-title">Privacy</h1>');
+    expect(/<a class="[^"]*\bback\b[^"]*" href="([^"]*)"/.exec(html)?.[1]).toBe(path);
+    // The FAQ and Privacy lead to each other without losing that page.
+    expect(html).toContain(`<a href="/faq?next=${encodeURIComponent(path)}">`);
+  }
+  const spanish = await (await get('/privacy', { 'accept-language': 'es' })).text();
+  expect(spanish).toContain('<h1 class="page-title">Privacidad</h1>');
+  // Every entry of the contents leads to its section.
+  const entries = [...spanish.matchAll(/<a href="#([^"]+)">([^<]+)<\/a>/g)];
+  expect(entries.length).toBe(spanish.match(/<section id=/g)!.length);
+  for (const [, id, title] of entries) expect(spanish).toContain(`<section id="${id}"><h2 class="section-title">${title}</h2>`);
+});
+
+/** Every address a portal form posts to, and the page a reader who opens it is taken to. */
+const formAddresses = [
+  ['/portal/sign-in', '/sign-in'],
+  ['/portal/oauth/consent', '/consent'],
+  ['/portal/sign-out', '/account'],
+  ['/portal/aimharder/settings', '/account'],
+  ['/portal/account/delete', '/account/delete'],
+  ['/portal/connections/fixture-client/revoke', '/connections'],
+  ['/portal/invitations', '/admin/invitations'],
+  ['/portal/invitations/synthetic/revoke', '/admin/invitations'],
+  ['/portal/participants/other-participant/suspend', '/admin/participants'],
+  ['/portal/participants/other-participant/reactivate', '/admin/participants'],
+  ['/portal/permissions', '/admin/permissions'],
+  ['/preferences/theme', '/'],
+] as const;
+
+test('opening the address of any form leads to its page, never to a blank one, signed in or not', async () => {
+  for (const [address, home] of formAddresses) {
+    const opened = await get(address);
+    expect([opened.status, opened.headers.get('location')], address).toEqual([303, home]);
+    for (const cookie of ['', session]) {
+      let response = await get(address, cookie ? { cookie } : {});
+      for (let hop = 0; hop < 5 && response.status === 303; hop++) response = await get(response.headers.get('location')!, cookie ? { cookie } : {});
+      // The page's own rules apply: Sign in first, and «No access» for a participant who is not an administrator.
+      expect(response.status, `${address} ${cookie ? 'signed in' : 'signed out'}`).toBe(cookie && home.startsWith('/admin/') ? 403 : 200);
+      // `/` without a session is the landing, whose title is its headline.
+      expect(await response.text(), address).toContain(home === '/' && !cookie ? '<section class="hero">' : '<h1 class="page-title');
+    }
+  }
+  // The JSON API keeps its answers.
+  expect((await get('/api/portal/account/delete')).status).toBe(405);
+  expect((await get('/api/portal/aimharder/settings', { cookie: session })).status).toBe(405);
+});
+
 test('a Spanish catalog without every English text does not compile', () => {
   // @ts-expect-error Spanish lacks `b`.
   messages({ en: { a: 'A', b: 'B' }, es: { a: 'A' } });
@@ -203,6 +258,8 @@ test('a portal page that fails in the production Worker shows «Something went w
       ['/', { headers: { cookie: 'better-auth.session_token=synthetic.invalid' } }, 'href="/account">Back to Settings'],
       ['/sign-in', {}, 'href="/sign-in">Back to Sign in'],
       ['/account', {}, 'href="/account">Back to Settings'],
+      // A form's address opened directly waits for recovery like any other request.
+      ['/portal/sign-in', {}, 'href="/sign-in">Back to Sign in'],
       ['/portal/sign-in', { method: 'POST', headers: { origin, 'content-type': 'application/x-www-form-urlencoded' }, body: 'email=a%40example.invalid&password=synthetic' }, 'href="/sign-in">Back to Sign in'],
     ] as const) {
       const response = await request(path, init);
@@ -221,8 +278,15 @@ test('a portal page that fails in the production Worker shows «Something went w
     const mcp = await request('/mcp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
     expect([mcp.status, await mcp.json()]).toEqual([503, { error: 'Service recovery is unavailable.' }]);
 
-    // With recovery available but no portal database, a page that needs a session fails inside its handler.
+    // The same while recovery is closed; once it opens, the form's address leads to its page.
     await initializeTestRecovery(production);
+    const recovery = await production.getD1Database('RECOVERY_DB');
+    await recovery.exec("UPDATE recovery_head SET gate='closed'");
+    expect((await request('/portal/sign-in')).status).toBe(503);
+    await recovery.exec("UPDATE recovery_head SET gate='open'");
+    expect((await request('/portal/sign-in')).status).toBe(303);
+
+    // With recovery available but no portal database, a page that needs a session fails inside its handler.
     const failed = await request('/admin/participants', { headers: { cookie: 'better-auth.session_token=synthetic.invalid' } });
     expect(failed.status).toBe(500);
     const html = await failed.text();

@@ -18,6 +18,7 @@ import { brand } from './brand.js';
 import { access } from './messages/access.js';
 import { escape, hiddenFields } from './ui/html.js';
 import { button, faq, form, link, message, pageHead, textField } from './ui/components.js';
+import { privacyPage } from './privacy.js';
 import { page, somethingWentWrong } from './ui/shell.js';
 import { landingPage, repository } from './landing.js';
 import { preferencesOf, returnPathOf, safeReturnPath } from './ui/preferences.js';
@@ -283,6 +284,7 @@ export async function handlePortal(request: Request, env: HostedEnvironment, aut
     return signInPage(request, env, continuation, { expired: url.searchParams.get('expired') === '1' });
   }
   if (url.pathname === '/faq') return faqPage(request, env, auth);
+  if (url.pathname === '/privacy') return privacyPage(request);
   if (url.pathname === '/accept-invitation') return invitationPage(request, env, url.searchParams.get('token') ?? '');
   return null;
 }

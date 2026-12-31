@@ -9,7 +9,7 @@
  * title, under the step indicator when there is a count.
  */
 import type { Step } from './setup-step.js';
-import { aiAppClients, clientScopes, knownWebApps, loopbackHosts, selfRegisteredPrefix, type AiApp, type KnownWebApp } from './ai-app-clients.js';
+import { aiAppClients, knownWebApps, loopbackHosts, selfRegisteredPrefix, type AiApp, type KnownWebApp } from './ai-app-clients.js';
 import { brand } from './brand.js';
 import { aiApps } from './messages/ai-apps.js';
 import { escape } from './ui/html.js';
@@ -20,7 +20,6 @@ import type { Locale } from './ui/i18n.js';
 export const aiAppList: readonly AiApp[] = ['chatgpt', 'hermes'];
 /** Product names: the same in every language. */
 export const aiAppNames: Record<AiApp, string> = { chatgpt: aiAppClients.chatgpt.name, hermes: aiAppClients.hermes.name };
-const scopes = clientScopes.join(' ');
 const chatgptPlugins = 'https://chatgpt.com/plugins';
 
 /**
@@ -44,36 +43,46 @@ export function appOfCallback(uri: string): AiApp | null {
  * never the name (docs/adr/2026-12-28-ai-apps-register-themselves.md).
  * `app`: an operator-registered client as it always was, or a self-registered
  * one returning to a known web app's exact callback, named by us. `device`: a
- * loopback address or a private scheme, named by the app. `unknown`: any other
+ * loopback address or a private scheme, named by the app, or by us when `known`. `unknown`: any other
  * HTTPS address, named by its host as the browser sends it (punycode, with its
  * port). Null: the portal never shows or follows this callback.
  */
 export type Presentation =
   | { kind: 'app'; name: string; mark: MarkName | null }
-  | { kind: 'device'; name: string | null }
+  | { kind: 'device'; name: string | null; known: DeviceApp | null }
   | { kind: 'unknown'; host: string; name: string | null };
 
 /** Muse has no mark here: the right to show it is not settled. */
 const knownMarks: Record<KnownWebApp, MarkName | null> = { chatgpt: 'chatgpt', claude: 'claude', muse: null };
 
-/** Double quotation marks of any kind (straight, curly, low, angle and full-width): one in a name would close the quotes it is shown in. */
-const doubleQuotes = /["“”„‟«»＂〝〞〟]/gu;
-/** A name an app gave itself, as it is shown between quotes: without double quotation marks, its spaces collapsed; null when nothing is left. Apostrophes stay. */
-const quotableName = (name: string | null) => name?.replace(doubleQuotes, '').replace(/\s+/gu, ' ').trim() || null;
+/**
+ * Apps on the person's own device that we name ourselves, by the exact name
+ * each registers (observed on 2026-12-29). Another program on that device could
+ * use the same name, so their consent page keeps the device notice. A name is
+ * never enough for a callback that leaves the device.
+ */
+type DeviceApp = { name: string; mark: MarkName };
+const knownDeviceApps = new Map<string, DeviceApp>([
+  ['Hermes Agent', { name: 'Hermes', mark: 'hermes' }],
+  ['Raycast MCP Client', { name: 'Raycast', mark: 'raycast' }],
+]);
+
+/** A name an app gave itself, with its spaces collapsed; null when nothing is left. */
+const ownName = (name: string | null) => name?.replace(/\s+/gu, ' ').trim() || null;
 
 export function presentation(client: { clientId: string; name: string | null }, callback: string): Presentation | null {
   if (!client.clientId.startsWith(selfRegisteredPrefix)) {
     const app = appOfCallback(callback);
     return app ? { kind: 'app', name: client.name?.trim() || aiAppNames[app], mark: app } : null;
   }
-  const name = quotableName(client.name);
+  const name = ownName(client.name);
   const known = (Object.keys(knownWebApps) as KnownWebApp[]).find(app => knownWebApps[app].callback === callback);
   if (known) return { kind: 'app', name: knownWebApps[known].name, mark: knownMarks[known] };
   let url: URL;
   try { url = new URL(callback); } catch { return null; }
   if (url.protocol === 'https:') return { kind: 'unknown', host: url.host, name };
   if (url.protocol === 'http:' && !loopbackHosts.has(url.hostname)) return null;
-  return { kind: 'device', name };
+  return { kind: 'device', name, known: knownDeviceApps.get(name ?? '') ?? null };
 }
 
 /** A host that wraps only after its dots on a narrow screen, never hidden or cut short (a zero-width space after each). */
@@ -82,12 +91,15 @@ export const breakableHost = (host: string) => host.replaceAll('.', '.\u200b');
 /** The app's name as a list, a question or the celebration shows it. */
 export function presentedName(locale: Locale, shown: Presentation): string {
   const t = aiApps(locale);
-  return shown.kind === 'app' ? shown.name : shown.kind === 'device' ? shown.name ? t.quoted(shown.name) : t.unnamedApp : breakableHost(shown.host);
+  if (shown.kind === 'app') return shown.name;
+  if (shown.kind === 'unknown') return breakableHost(shown.host);
+  return shown.known?.name ?? shown.name ?? t.unnamedApp;
 }
 
 /** The mark beside the name: the app's own, a device or a globe. */
 export function presentedMark(shown: Presentation, options: { large?: boolean } = {}): string {
   if (shown.kind === 'app') return shown.mark ? mark(shown.mark, options) : '';
+  if (shown.kind === 'device' && shown.known) return mark(shown.known.mark, options);
   return iconMark(shown.kind === 'device' ? 'monitor' : 'globe', options);
 }
 
@@ -128,22 +140,9 @@ export function guideDescription(locale: Locale, app: AiApp): string | undefined
 
 type Strong = (text: string) => string;
 
-/** The Hermes profile entry, with the values docs/hosted-mcp-authorization.md documents. */
+/** The Hermes profile entry: only the address, because Hermes registers itself. */
 export function hermesConfig(serverUrl: string): string {
-  // The loopback host and port of the callback the shared Hermes client registers.
-  const callback = new URL(aiAppClients.hermes.callback);
-  return [
-    'mcp_servers:',
-    `  ${brand.slug}:`,
-    `    url: ${JSON.stringify(serverUrl)}`,
-    '    auth: oauth',
-    '    oauth:',
-    `      client_id: ${JSON.stringify(aiAppClients.hermes.clientId)}`,
-    '      token_endpoint_auth_method: none',
-    `      redirect_host: ${JSON.stringify(callback.hostname)}`,
-    `      redirect_port: ${callback.port}`,
-    `      scope: ${JSON.stringify(scopes)}`,
-  ].join('\n');
+  return ['mcp_servers:', `  ${brand.slug}:`, `    url: ${JSON.stringify(serverUrl)}`, '    auth: oauth'].join('\n');
 }
 
 /** D6: one app's guide, its steps numbered in order. */
@@ -154,8 +153,7 @@ export function guideContent(locale: Locale, app: AiApp, options: GuideOptions):
   const steps: [string, string][] = app === 'chatgpt' ? [
     [t.openPluginsTitle, paragraph(t.openPluginsBody(strong))],
     [t.nameTitle, `${paragraph(t.nameBody(strong, escape(brand.name)))}${copyBlock({ label: t.serverUrl, value: options.serverUrl, locale })}`],
-    // Only the client ID: the scopes ChatGPT has active by default are within what this client grants.
-    [t.oauthTitle, `${paragraph(t.oauthBody(strong))}${copyBlock({ label: t.clientId, value: aiAppClients.chatgpt.clientId, locale })}`],
+    [t.oauthTitle, paragraph(t.oauthBody(strong))],
     [t.createTitle, paragraph(t.createBody(strong))],
   ] : [
     [t.configTitle, `${paragraph(escape(t.configBody))}${copyBlock({ label: 'config.yaml', value: hermesConfig(options.serverUrl), code: true, locale })}`],

@@ -37,6 +37,6 @@ In the deployed service, since the [host switch](../hosted-test-environment.md#h
 
 Pending:
 
-- The support mailbox ([#116](https://github.com/rudeayelo/aimharder-mcp/issues/116)).
+- The support mailbox ([#116](https://github.com/rudeayelo/aimharder-mcp/issues/116)), [activated on 2026-12-29](2026-12-29-support-mail-through-cloudflare-and-google.md).
 
 `aimharder-mcp` also stays as the name of the Worker (`aimharder-mcp-pilot-test`) and its databases, because they identify stored data and are never shown to users.
