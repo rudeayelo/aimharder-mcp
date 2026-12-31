@@ -235,7 +235,7 @@ Each area maps to its Figma page and the ticket that implements it. Frame links 
 | Administration: way in, index, invitations, permissions, no access | Administration · Round 8 | [#114](https://github.com/rudeayelo/aimharder-mcp/issues/114) |
 | Settings index, desktop tabs, celebration (D15) | Portal · Round 11 (index and tabs); Portal · Round 6 and 7 (D: celebration) | [#112](https://github.com/rudeayelo/aimharder-mcp/issues/112) |
 | Privacy | [Privacy · Round 12](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=400-5) | AIMH-26 |
-| Landing | [Landing · Approved](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=407-11990), without its movement ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)) | [#106](https://github.com/rudeayelo/aimharder-mcp/issues/106) |
+| Landing | [Landing · Approved](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=407-11990), whose notes give its movement's values ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)) | [#106](https://github.com/rudeayelo/aimharder-mcp/issues/106) |
 
 Work without screens of its own: the Madrid policy ([#108](https://github.com/rudeayelo/aimharder-mcp/issues/108)), service-authored MCP wording ([#115](https://github.com/rudeayelo/aimharder-mcp/issues/115)), support activation ([#116](https://github.com/rudeayelo/aimharder-mcp/issues/116)) and integrated acceptance ([#117](https://github.com/rudeayelo/aimharder-mcp/issues/117)). Other clients ([#111](https://github.com/rudeayelo/aimharder-mcp/issues/111)) connect with the generic guide if they can register themselves ([#151](https://github.com/rudeayelo/aimharder-mcp/issues/151)).
 

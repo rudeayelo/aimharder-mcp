@@ -1,5 +1,5 @@
 {
- "source": "Figma file «AIHarder» (YOZrPVcK7nyz7F6pgWJmal), local variables, text styles and effect styles, read through the Plugin API on 2026-12-29. Raw values per mode; aliases name the variable they point to. Regenerate from Figma; do not edit by hand.",
+ "source": "Figma file «AIHarder» (YOZrPVcK7nyz7F6pgWJmal), local variables, text styles and effect styles, read through the Plugin API on 2026-12-31. Raw values per mode; aliases name the variable they point to. Regenerate from Figma; do not edit by hand.",
  "collections": {
   "Brand": {
    "modes": [
@@ -3106,6 +3106,5 @@
    ]
   }
  ],
- "buttonNote": "The button-depth variables and the Button effect styles were read again on 2026-12-31.",
  "resolvedNote": "Color variables keep Figma's own resolved value per mode (\"resolved\"). The build does not read it; tests/tokens.test.ts checks the generated stylesheet against it."
 }
