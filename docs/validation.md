@@ -2110,5 +2110,6 @@ Every button and the select's trigger took the look described in the [rules for 
 - `hosted/tests/tokens.test.ts` measures each tone's label against the three colors of its face, in Light and Dark. It failed before the hover colors existed and with a wrong primary hover (3.53:1). The lowest value is 4.59:1, primary hover in Light.
 - The secondary ring against the surface behind it measures 3.43:1 in Light (page and raised surface), and 4.29:1 (page) and 3.93:1 (raised surface) in Dark.
 - Checked by eye in headless Chromium with real pointer and keyboard input: the gallery's buttons and selects in every state, and Sign in, Account, consent, Participants and its confirmation layer at 390 and 1280 px, Light and Dark; Sign in and Participants at 200% text; Account with forced colors, where the ring still draws every button.
+- Checked once in Chromium: in a touch context, the computed background shows the pressed face while the finger is down and returns to rest after a tap (before the hover rule was limited to `@media (hover: hover)`, it kept the hover face). With a mouse, hover and pressed still change it.
 
 Not verified: browsers without `corner-shape`, which use the plain `radius/md` corner. With forced colors, the focus ring and the switches are not visible; that was already so and is not changed here.

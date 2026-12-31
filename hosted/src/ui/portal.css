@@ -126,7 +126,10 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
   --button-text: var(--color-action-destructive-text); --button-ring: var(--button-depth-destructive-ring); --button-shadow: var(--shadow-button-destructive);
   --button-top: var(--button-depth-destructive-top); --button-bottom: var(--button-depth-destructive-bottom); --button-light: var(--button-depth-destructive-hover);
 }
-:is(.button, .select select):hover { --button-from: var(--button-light); }
+/* Only where the pointer can hover: a tap would leave the hover face on. */
+@media (hover: hover) {
+  :is(.button, .select select):hover { --button-from: var(--button-light); }
+}
 :is(.button, .select select):active { --button-from: var(--button-bottom); --button-to: var(--button-light); }
 :is(.button, .select select):focus-visible { --button-shadow: var(--shadow-button-focus); }
 /* Disabled and Loading do not answer the pointer; only Disabled fades. */
