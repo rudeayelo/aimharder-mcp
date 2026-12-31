@@ -2188,3 +2188,16 @@ Figma took the landing's variables, frames and components from the published pag
 - The Figma frames were exported and compared by eye with captures of `https://aimdeeper.com`, signed out and with reduced motion, at 1280 and 390 px. The page heights are the same.
 
 Not verified: the page's movement against Figma, which holds its values as notes and five still moments of the hero.
+
+## Card of a shared link and Spanish without a language (AIMH-36, 2027-01-01)
+
+The landing declares its title, description and card for link previews, and a request that names no language gets Spanish. The rules are in [product experience](product-experience.md#landing) and in the [shell decision](adr/2026-12-25-portal-shell-assets-csp-and-preferences.md).
+
+- `hosted/tests/landing.test.ts` checks every tag of the landing in both languages, and that the card's address answers a 1200 × 630 PNG from the built assets.
+- `hosted/tests/portal-ui.test.ts` asks for the landing and Sign in without `Accept-Language` through the Worker's HTTP port, checks the other language cases and the saved choice, and checks that an invitation, a refused invitation, «No access» and «Something went wrong» declare only the site's name. Eleven deliberate breaks of the code each failed one of these tests.
+- The smoke script now asks for English, because it looks for English words. Without that, its test failed against the local portal; with it, it passes.
+- The hosted suite passed, 378 tests with 5 skipped, before the last changes to these two test files; those files, the brand test and the smoke test passed again after them. The root suite passed too (586), and both typechecks.
+- The `<head>` of a local build was read with no header and with `es`, `en` and `fr`: no header gives the same as `es`, and `fr` the same as `en`.
+- The two cards exported from Figma were compared by eye with the approved pictures. The bubbles differ by 1 to 3 px in size.
+
+Not verified: a real preview in Telegram or any other app, which needs the deployed page, and an invitation email sent through the JSON API without a language, which now follows the same rule and is Spanish.

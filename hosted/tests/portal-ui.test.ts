@@ -105,23 +105,27 @@ test('each kind of page has its complete CSP, and pages where a password is type
   } finally { await database.prepare("UPDATE portal_participant SET role='user' WHERE userId='portal-fixture'").run(); }
 });
 
-/** The language of Sign in for a request without Accept-Language, which the test's fetch always sends: this goes through the Worker's HTTP port. */
-async function languageWithoutHeader(headers: Record<string, string> = {}): Promise<string | undefined> {
+/** A page as a crawler asks for it, without Accept-Language, which the test's fetch always sends: this goes through the Worker's HTTP port. */
+async function getWithoutLanguage(path: string, headers: Record<string, string> = {}): Promise<string> {
   const listening = await worker.ready;
-  const html = await new Promise<string>((resolve, reject) => {
-    httpGet(new URL('/sign-in', listening), { headers: { host: new URL(origin).host, ...headers } }, answer => {
+  return new Promise<string>((resolve, reject) => {
+    httpGet(new URL(path, listening), { headers: { host: new URL(origin).host, ...headers } }, answer => {
       let body = '';
       answer.setEncoding('utf8').on('data', chunk => { body += chunk; }).on('end', () => resolve(body));
     }).on('error', reject);
   });
-  return /<html lang="(\w+)"/.exec(html)?.[1];
 }
 
 test('language follows the saved choice, then the browser, then Spanish when the request names none, and returns to the same page', async () => {
-  expect(await languageWithoutHeader()).toBe('es');
-  expect(await languageWithoutHeader({ cookie: 'portal_lang=en' })).toBe('en');
+  expect(await getWithoutLanguage('/sign-in')).toContain('<html lang="es">');
+  expect(await getWithoutLanguage('/sign-in', { cookie: 'portal_lang=en' })).toContain('<html lang="en">');
+  // A shared link, for a crawler that names no language.
+  const shared = await getWithoutLanguage('/');
+  expect(shared).toContain('<html lang="es">');
+  expect(shared).toContain('<meta property="og:title" content="Más entrenar, menos tocar la pantalla">');
+  expect(shared).toMatch(/<meta property="og:image" content="http:\/\/localhost:8787\/assets\/social\/card-es\.[0-9a-f]{12}\.png">/);
   // A reader of another language gets English; `*` names none.
-  for (const [header, locale] of [['*', 'es'], ['fr-FR, fr;q=0.9', 'en'], ['en-GB', 'en'], ['es-ES', 'es']] as const)
+  for (const [header, locale] of [['*', 'es'], ['*;q=0.5', 'es'], ['fr-FR, fr;q=0.9', 'en'], ['en-GB', 'en'], ['es-ES', 'es']] as const)
     expect(await (await get('/sign-in', { 'accept-language': header })).text(), header).toContain(`<html lang="${locale}">`);
   const browserSpanish = await (await get('/sign-in', { 'accept-language': 'fr-FR, es;q=0.8, en;q=0.5' })).text();
   expect(browserSpanish).toContain('<html lang="es">');

@@ -91,13 +91,13 @@ test('a link to the site shares its name, title, description and card in the lan
     ['en', 'en_GB', 'Focus more on training, less on tapping', 'Book classes, check your workouts and review your activity from the AI chat you already use, with your AimHarder account.', 'AimDeeper. What weight do I use tomorrow? 92 kg for back squat, 5 × 5.'],
   ] as const) {
     const html = await (await home({ 'accept-language': locale })).text();
-    const tags = [...html.matchAll(/<meta (?:property|name)="((?:og|twitter):[^"]+)" content="([^"]*)">/g)].map(([, name, content]) => [name, content]);
-    const image = tags.find(([name]) => name === 'og:image')?.[1] ?? '';
+    const tags = [...html.matchAll(/<meta (\w+="(?:og|twitter):[^"]+)" content="([^"]*)">/g)].map(([, key, content]) => [key!.replace('="', ' '), content]);
+    const image = tags.find(([key]) => key === 'property og:image')?.[1] ?? '';
     expect(image, locale).toMatch(new RegExp(`^${origin}/assets/social/card-${locale}\\.[0-9a-f]{12}\\.png$`));
     expect(tags, locale).toEqual([
-      ['og:site_name', 'AimDeeper'], ['og:type', 'website'], ['og:title', title], ['og:description', description], ['og:url', `${origin}/`], ['og:locale', territory],
-      ['og:image', image], ['og:image:type', 'image/png'], ['og:image:width', '1200'], ['og:image:height', '630'], ['og:image:alt', alt],
-      ['twitter:card', 'summary_large_image'],
+      ['property og:site_name', 'AimDeeper'], ['property og:type', 'website'], ['property og:title', title], ['property og:description', description], ['property og:url', `${origin}/`], ['property og:locale', territory],
+      ['property og:image', image], ['property og:image:type', 'image/png'], ['property og:image:width', '1200'], ['property og:image:height', '630'], ['property og:image:alt', alt],
+      ['name twitter:card', 'summary_large_image'],
     ]);
     const card = await workerFetch(portal)(image);
     expect([card.status, card.headers.get('content-type')], locale).toEqual([200, 'image/png']);

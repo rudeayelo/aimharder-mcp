@@ -11,11 +11,11 @@ if (target.username || target.password || target.pathname !== '/' || target.sear
 
 const results: { check: string; status: number; result: 'passed' | 'skipped' }[] = [];
 const fail = (label: string, reason: string): never => { throw new Error(`Anonymous smoke check failed: ${label}: ${reason}`); };
-/** One anonymous request; the label never carries a query string, and the body is only matched, never printed. */
+/** One anonymous request, in English like the words it looks for; the label never carries a query string, and the body is only matched, never printed. */
 async function check(path: string, expected: number, contains?: string, init?: RequestInit) {
   const label = `${init?.method ?? 'GET'} ${path.split('?')[0]}`;
   const response = await fetch(new URL(path, target), {
-    ...init, redirect: 'manual', credentials: 'omit', signal: AbortSignal.timeout(10_000),
+    ...init, headers: { 'accept-language': 'en', ...init?.headers }, redirect: 'manual', credentials: 'omit', signal: AbortSignal.timeout(10_000),
   });
   const text = await response.text();
   if (response.status !== expected) fail(label, `status ${response.status}, expected ${expected}`);

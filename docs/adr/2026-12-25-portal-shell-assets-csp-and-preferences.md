@@ -8,7 +8,7 @@ Amended, 2026-12-29, by [the public landing at `/`](2026-12-29-public-landing-at
 
 Amended, 2026-12-31 (AIMH-34): the buttons no longer move or animate, so no motion duration of theirs is left in the component rules; their smoothed corner radius is a literal.
 
-Amended, 2026-12-31 (AIMH-36): a request that names no language gets Spanish instead of English, and every page declares `og:site_name`. Services that build link previews often send no `Accept-Language`, and the people the pilot's links are shared with read Spanish.
+Amended, 2026-12-31 (AIMH-36): a request that names no language gets Spanish instead of English, and every page declares `og:site_name`. A service that builds a link preview may send no `Accept-Language`; the maintainer decided that a request like that is answered in Spanish, on every page.
 
 ## Context
 
