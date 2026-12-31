@@ -4,9 +4,11 @@ To release, go back or restore, use the [operations guide](hosted-operations.md)
 
 It began as the operator setup for the local [invited portal](hosted-admission.md), [ticket #71](https://github.com/rudeayelo/aimharder-mcp/issues/71). On 2026-10-18 the user authorized creating this test environment without purchases or plan changes. This is not authorization for a production launch, billing activation, broader token permissions, a new mail provider or real AimHarder actions. The user subsequently supplied an existing Resend token for this mail gate; the [Resend decision](adr/2026-10-18-resend-transactional-delivery.md) records that additional authorization. The [test-environment decision](adr/2026-10-18-isolated-cloudflare-test-environment.md) records the boundary.
 
-Current deployment, 2026-12-30: `main` at `052a9661`, version `faa75ec5`, deployment `7a782de2`, on `https://aimdeeper.com` ([record](#guides-without-a-client-id-release-2026-12-30)).
+Current deployment, 2026-12-30: `main` at `13b54ef4`, version `84300d21`, deployment `eb93df1e`, on `https://aimdeeper.com` ([record](#class-limit-release-2026-12-30)).
 
-Previous deployment, 2026-12-30: `main` at `7b675399`, version `a9b4d597`, deployment `2076f80d`, on `https://aimdeeper.com` ([record](#app-names-release-2026-12-30)).
+Previous deployment, 2026-12-30: `main` at `052a9661`, version `faa75ec5`, deployment `7a782de2`, on `https://aimdeeper.com` ([record](#guides-without-a-client-id-release-2026-12-30)).
+
+Earlier deployment, 2026-12-30: `main` at `7b675399`, version `a9b4d597`, deployment `2076f80d`, on `https://aimdeeper.com` ([record](#app-names-release-2026-12-30)).
 
 Earlier deployment, 2026-12-29: `main` at `a6150334`, version `d96c5037`, deployment `63417db8`, on `https://aimdeeper.com` ([record](#advertised-scopes-and-privacy-page-release-2026-12-29)).
 
@@ -336,6 +338,19 @@ Approved by the maintainer and done with `pnpm release:hosted deploy`. It publis
 | Previous version, for the rollback | `a9b4d597-1c2e-4ccb-8287-8d6d20f48705` |
 
 No migration, setting or binding changed, and the command's smoke checks passed. An authorized `/mcp` request answered 200 on the new version at 11:43, with no errors in LogNorth. The guides were checked with a local copy of the service, not with a signed-in session on the hosted one.
+
+### Class limit release (2026-12-30)
+
+Approved by the maintainer and done with `pnpm release:hosted deploy`. It publishes [#227](https://github.com/rudeayelo/aimharder-mcp/pull/227): a class limit such as `20 (2)` no longer fails the whole schedule.
+
+| Item | Value |
+| --- | --- |
+| Source | `13b54ef477ef7c85becd3ae686cac4d8e040f9cb` |
+| Version | `84300d21-85da-42d8-9db7-e6cc5c46fd87`, at 23:54 UTC |
+| Deployment | `eb93df1e-694f-45f1-aeac-b6d43a41537a` |
+| Previous version, for the rollback | `faa75ec5-1751-474b-a185-c3452b368711` |
+
+No migration, setting or binding changed, and the command's smoke checks passed. A signed-in Hermes client then read the schedule that failed before; see [validation](validation.md#class-limit-with-a-suffix-aimh-33-2026-12-31).
 
 ## Complex prescription code-only rollout (2026-10-21)
 
