@@ -1624,137 +1624,180 @@
     "button-depth/primary/top": {
      "type": "COLOR",
      "values": {
-      "Light": "#2471bc",
-      "Dark": "#7dbef8"
+      "Light": "#1f70c1",
+      "Dark": "#62b0f8"
      },
      "resolved": {
-      "Light": "#2471bc",
-      "Dark": "#7dbef8"
+      "Light": "#1f70c1",
+      "Dark": "#62b0f8"
      }
     },
     "button-depth/primary/bottom": {
      "type": "COLOR",
      "values": {
-      "Light": "#13589d",
-      "Dark": "#459dec"
+      "Light": {
+       "alias": "brand/primary-700"
+      },
+      "Dark": "#4ea3f1"
      },
      "resolved": {
-      "Light": "#13589d",
-      "Dark": "#459dec"
+      "Light": "#1765b0",
+      "Dark": "#4ea3f1"
+     }
+    },
+    "button-depth/primary/hover": {
+     "type": "COLOR",
+     "values": {
+      "Light": "#2577ca",
+      "Dark": {
+       "alias": "brand/primary-300"
+      }
+     },
+     "resolved": {
+      "Light": "#2577ca",
+      "Dark": "#8cc4f9"
+     }
+    },
+    "button-depth/primary/ring": {
+     "type": "COLOR",
+     "values": {
+      "Light": {
+       "alias": "brand/primary-800"
+      },
+      "Dark": "#2f7fca"
+     },
+     "resolved": {
+      "Light": "#12528f",
+      "Dark": "#2f7fca"
+     }
+    },
+    "button-depth/primary/glow": {
+     "type": "COLOR",
+     "values": {
+      "Light": "#2490f4b2",
+      "Dark": "#2490f466"
+     },
+     "resolved": {
+      "Light": "#2490f4b2",
+      "Dark": "#2490f466"
      }
     },
     "button-depth/secondary/top": {
      "type": "COLOR",
      "values": {
-      "Light": "#f2f5f8",
-      "Dark": "#26344a"
+      "Light": "#f8fafc",
+      "Dark": "#223044"
      },
      "resolved": {
-      "Light": "#f2f5f8",
-      "Dark": "#26344a"
+      "Light": "#f8fafc",
+      "Dark": "#223044"
      }
     },
     "button-depth/secondary/bottom": {
      "type": "COLOR",
      "values": {
-      "Light": "#e6ebf1",
-      "Dark": {
-       "alias": "neutral/850"
-      }
+      "Light": "#e9eef4",
+      "Dark": "#1b2636"
      },
      "resolved": {
-      "Light": "#e6ebf1",
-      "Dark": "#141e2c"
+      "Light": "#e9eef4",
+      "Dark": "#1b2636"
+     }
+    },
+    "button-depth/secondary/hover": {
+     "type": "COLOR",
+     "values": {
+      "Light": {
+       "alias": "neutral/0"
+      },
+      "Dark": "#2f3d51"
+     },
+     "resolved": {
+      "Light": "#ffffff",
+      "Dark": "#2f3d51"
+     }
+    },
+    "button-depth/secondary/glow": {
+     "type": "COLOR",
+     "values": {
+      "Light": "#0d152133",
+      "Dark": "#00000066"
+     },
+     "resolved": {
+      "Light": "#0d152133",
+      "Dark": "#00000066"
      }
     },
     "button-depth/destructive/top": {
      "type": "COLOR",
      "values": {
-      "Light": "#c2362a",
-      "Dark": "#ffa299"
+      "Light": "#c22f23",
+      "Dark": "#ff938a"
      },
      "resolved": {
-      "Light": "#c2362a",
-      "Dark": "#ffa299"
+      "Light": "#c22f23",
+      "Dark": "#ff938a"
      }
     },
     "button-depth/destructive/bottom": {
      "type": "COLOR",
      "values": {
-      "Light": "#9f1d14",
-      "Dark": "#f5746a"
+      "Light": {
+       "alias": "red/700"
+      },
+      "Dark": "#fa7f75"
      },
      "resolved": {
-      "Light": "#9f1d14",
-      "Dark": "#f5746a"
+      "Light": "#b42318",
+      "Dark": "#fa7f75"
+     }
+    },
+    "button-depth/destructive/hover": {
+     "type": "COLOR",
+     "values": {
+      "Light": "#d63d30",
+      "Dark": {
+       "alias": "red/200"
+      }
+     },
+     "resolved": {
+      "Light": "#d63d30",
+      "Dark": "#ffb0a8"
+     }
+    },
+    "button-depth/destructive/ring": {
+     "type": "COLOR",
+     "values": {
+      "Light": {
+       "alias": "red/800"
+      },
+      "Dark": "#c9544a"
+     },
+     "resolved": {
+      "Light": "#912018",
+      "Dark": "#c9544a"
+     }
+    },
+    "button-depth/destructive/glow": {
+     "type": "COLOR",
+     "values": {
+      "Light": "#f2685cb2",
+      "Dark": "#f2685c59"
+     },
+     "resolved": {
+      "Light": "#f2685cb2",
+      "Dark": "#f2685c59"
      }
     },
     "button-depth/highlight": {
      "type": "COLOR",
      "values": {
-      "Light": "#ffffffb2",
+      "Light": "#ffffff54",
       "Dark": "#ffffff38"
      },
      "resolved": {
-      "Light": "#ffffffb2",
+      "Light": "#ffffff54",
       "Dark": "#ffffff38"
-     }
-    },
-    "button-depth/shade": {
-     "type": "COLOR",
-     "values": {
-      "Light": "#0d15210a",
-      "Dark": "#0000001a"
-     },
-     "resolved": {
-      "Light": "#0d15210a",
-      "Dark": "#0000001a"
-     }
-    },
-    "button-depth/contact": {
-     "type": "COLOR",
-     "values": {
-      "Light": "#0d15211f",
-      "Dark": "#00000047"
-     },
-     "resolved": {
-      "Light": "#0d15211f",
-      "Dark": "#00000047"
-     }
-    },
-    "button-depth/drop": {
-     "type": "COLOR",
-     "values": {
-      "Light": "#0d152117",
-      "Dark": "#0000002e"
-     },
-     "resolved": {
-      "Light": "#0d152117",
-      "Dark": "#0000002e"
-     }
-    },
-    "button-depth/pressed-inset": {
-     "type": "COLOR",
-     "values": {
-      "Light": "#0d15211a",
-      "Dark": "#00000040"
-     },
-     "resolved": {
-      "Light": "#0d15211a",
-      "Dark": "#00000040"
-     }
-    },
-    "button-depth/secondary/mid": {
-     "type": "COLOR",
-     "values": {
-      "Light": "#eef2f6",
-      "Dark": {
-       "alias": "neutral/850"
-      }
-     },
-     "resolved": {
-      "Light": "#eef2f6",
-      "Dark": "#141e2c"
      }
     },
     "layer/surface": {
@@ -2068,18 +2111,6 @@
       "Value": 2
      },
      "web": "var(--border-width-strong)"
-    },
-    "button-depth/pressed-height": {
-     "type": "FLOAT",
-     "values": {
-      "Value": 46
-     }
-    },
-    "button-depth/pressed-height-compact": {
-     "type": "FLOAT",
-     "values": {
-      "Value": 39
-     }
     }
    }
   },
@@ -2664,50 +2695,24 @@
    ]
   },
   {
-   "name": "Button/Tactile/Raised",
+   "name": "Button/Primary",
    "effects": [
     {
      "type": "DROP_SHADOW",
-     "color": "#0d152117",
+     "color": "#2490f4b2",
      "offset": {
       "x": 0,
       "y": 3
      },
-     "radius": 6,
-     "spread": -2,
+     "radius": 4,
+     "spread": -1,
      "bound": {
-      "color": "button-depth/drop"
-     }
-    },
-    {
-     "type": "DROP_SHADOW",
-     "color": "#0d15211f",
-     "offset": {
-      "x": 0,
-      "y": 1
-     },
-     "radius": 2,
-     "spread": 0,
-     "bound": {
-      "color": "button-depth/contact"
+      "color": "button-depth/primary/glow"
      }
     },
     {
      "type": "INNER_SHADOW",
-     "color": "#0d15210a",
-     "offset": {
-      "x": 0,
-      "y": -1
-     },
-     "radius": 0,
-     "spread": 0,
-     "bound": {
-      "color": "button-depth/shade"
-     }
-    },
-    {
-     "type": "INNER_SHADOW",
-     "color": "#ffffffb2",
+     "color": "#ffffff54",
      "offset": {
       "x": 0,
       "y": 1
@@ -2721,50 +2726,24 @@
    ]
   },
   {
-   "name": "Button/Tactile/Hover",
+   "name": "Button/Secondary",
    "effects": [
     {
      "type": "DROP_SHADOW",
-     "color": "#0d152117",
+     "color": "#0d152133",
      "offset": {
       "x": 0,
-      "y": 5
+      "y": 3
      },
-     "radius": 10,
-     "spread": -3,
+     "radius": 4,
+     "spread": -1,
      "bound": {
-      "color": "button-depth/drop"
-     }
-    },
-    {
-     "type": "DROP_SHADOW",
-     "color": "#0d15211f",
-     "offset": {
-      "x": 0,
-      "y": 1
-     },
-     "radius": 2,
-     "spread": 0,
-     "bound": {
-      "color": "button-depth/contact"
+      "color": "button-depth/secondary/glow"
      }
     },
     {
      "type": "INNER_SHADOW",
-     "color": "#0d15210a",
-     "offset": {
-      "x": 0,
-      "y": -1
-     },
-     "radius": 0,
-     "spread": 0,
-     "bound": {
-      "color": "button-depth/shade"
-     }
-    },
-    {
-     "type": "INNER_SHADOW",
-     "color": "#ffffffb2",
+     "color": "#ffffff54",
      "offset": {
       "x": 0,
       "y": 1
@@ -2778,25 +2757,38 @@
    ]
   },
   {
-   "name": "Button/Tactile/Pressed",
+   "name": "Button/Destructive",
    "effects": [
     {
+     "type": "DROP_SHADOW",
+     "color": "#f2685cb2",
+     "offset": {
+      "x": 0,
+      "y": 3
+     },
+     "radius": 4,
+     "spread": -1,
+     "bound": {
+      "color": "button-depth/destructive/glow"
+     }
+    },
+    {
      "type": "INNER_SHADOW",
-     "color": "#0d15211a",
+     "color": "#ffffff54",
      "offset": {
       "x": 0,
       "y": 1
      },
-     "radius": 2,
+     "radius": 0,
      "spread": 0,
      "bound": {
-      "color": "button-depth/pressed-inset"
+      "color": "button-depth/highlight"
      }
     }
    ]
   },
   {
-   "name": "Button/Tactile/Focus",
+   "name": "Button/Focus",
    "effects": [
     {
      "type": "DROP_SHADOW",
@@ -2825,34 +2817,8 @@
      }
     },
     {
-     "type": "DROP_SHADOW",
-     "color": "#0d15211f",
-     "offset": {
-      "x": 0,
-      "y": 1
-     },
-     "radius": 2,
-     "spread": 0,
-     "bound": {
-      "color": "button-depth/contact"
-     }
-    },
-    {
      "type": "INNER_SHADOW",
-     "color": "#0d15210a",
-     "offset": {
-      "x": 0,
-      "y": -1
-     },
-     "radius": 0,
-     "spread": 0,
-     "bound": {
-      "color": "button-depth/shade"
-     }
-    },
-    {
-     "type": "INNER_SHADOW",
-     "color": "#ffffffb2",
+     "color": "#ffffff54",
      "offset": {
       "x": 0,
       "y": 1
@@ -2866,5 +2832,6 @@
    ]
   }
  ],
+ "buttonNote": "The button-depth variables and the Button effect styles were read again on 2026-12-31.",
  "resolvedNote": "Color variables keep Figma's own resolved value per mode (\"resolved\"). The build does not read it; tests/tokens.test.ts checks the generated stylesheet against it."
 }
