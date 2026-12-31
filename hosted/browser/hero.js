@@ -90,6 +90,8 @@ function converse(talk, playing, cue) {
     prepare(copy);
     copy.style.left = `${bubble.offsetLeft}px`;
     copy.style.top = `${bubble.offsetTop}px`;
+    // Out of the flow it would have the whole chat for its lines, the Kettle's place too.
+    copy.style.maxWidth = `${bubble.getBoundingClientRect().width}px`;
     talk.append(copy);
     const steps = measure(copy);
     copy.style.setProperty('--time', `${growth}ms`);

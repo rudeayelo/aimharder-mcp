@@ -105,6 +105,30 @@ test('the hero plays once and rests as it was written, with the live Kettle in t
 /** The hero's conversation as it reads now: whether it plays, how many of its bubbles are being written and how many show. */
 const heroTalk = (page: Page) => page.locator('.hero-talk').evaluate(talk => ({ state: (talk as HTMLElement).dataset.talk, writing: talk.querySelectorAll('.writing').length, shown: [...talk.children].filter(bubble => getComputedStyle(bubble).opacity === '1').length }));
 const finished = { state: 'done', writing: 0, shown: 4 };
+test('on a phone, where the Kettle leaves little room, an answer is written on the same lines it rests on', async () => {
+  const { page, context } = await open({ width: 390, locale: 'es' });
+  await center(page, '.hero-talk');
+  // [lines while it is written, lines at rest] of each answer.
+  const lines = await page.locator('.hero-talk').evaluate(talk => new Promise<number[][]>(resolve => {
+    const seen: number[][] = [], rows = (words: Element[]) => new Set(words.map(word => Math.round(word.getBoundingClientRect().top))).size;
+    const look = () => {
+      const copy = talk.querySelector('.writing');
+      const answers = [...talk.querySelectorAll('.bubble--answer:not(.writing)')], bubble = answers.find(answer => !answer.classList.contains('is-said'));
+      if (copy && bubble) {
+        const range = document.createRange();
+        range.selectNodeContents(bubble.querySelector('span')!);
+        const rest = new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size;
+        seen[answers.indexOf(bubble)] = [rows([...copy.querySelectorAll('i')]), rest];
+      }
+      if ((talk as HTMLElement).dataset.talk === 'done') resolve(seen); else requestAnimationFrame(look);
+    };
+    look();
+  }));
+  expect(lines).toHaveLength(2);
+  for (const [written, rests] of lines) expect(written).toBe(rests);
+  await context.close();
+}, 60_000);
+
 /** A window so low that the conversation starts under it. */
 const beforeTheTalk = 160;
 /** The living background needs a GPU, and this browser draws with the processor: the page is told that it has one. */

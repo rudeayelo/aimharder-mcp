@@ -71,7 +71,7 @@ function hero(locale: Locale, t: Text): string {
 <div class="hero-act">${signIn(locale)}</div>
 <p class="hero-works">${escape(t.worksWith)} ${tested.slice(0, 3).map(app => `<span>${mark(app.mark)}${escape(app.name)}</span>`).join(' ')} <span>${escape(t.andMore)}</span></p></div>
 <div class="hero-stage"><div class="hero-kettle"${attributes({ 'data-script': asset('landing-kettle.js'), 'data-body': asset('kettle/kettle-body-32k.sog') })}><img${attributes({ src: asset('kettle/kettle-poster-hero.webp'), width: 570, height: 661, alt: '', draggable: 'false' })}><div class="hero-live"></div></div>
-<div class="hero-chat"><p class="hero-chat-name">${escape(brand.name)}</p><div class="hero-talk"><p class="bubble bubble--person">${prose(ask)}</p><p class="bubble bubble--answer"><span>${prose(offer)}</span></p><p class="bubble bubble--person hero-confirm">${prose(confirm)}</p><p class="bubble bubble--answer hero-done">${icon('check')}<span>${prose(done)}</span></p></div></div>
+<div class="hero-chat"><div class="hero-talk"><p class="bubble bubble--person">${prose(ask)}</p><p class="bubble bubble--answer"><span>${prose(offer)}</span></p><p class="bubble bubble--person hero-confirm">${prose(confirm)}</p><p class="bubble bubble--answer hero-done">${icon('check')}<span>${prose(done)}</span></p></div></div>
 ${pause({ ...t.backgroundMovement, stop: t.stopConversation })}</div></section>`;
 }
 
