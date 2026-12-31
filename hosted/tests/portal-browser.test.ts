@@ -14,7 +14,7 @@ import { brand } from '../src/brand.js';
 import { focusWalk, lowContrast, overflowProblems } from './browser-checks.js';
 import { seedAdministration } from './administration-seed.js';
 import { SyntheticAimHarder } from './aimharder-portal-fixture.js';
-import { accountObjects, enter, upstreamPassword, vault } from './sign-in-fixture.js';
+import { accountObjects, enter, upstreamPassword, vault, readInEnglish } from './sign-in-fixture.js';
 
 const origin = 'http://localhost:8787';
 const secret = 'synthetic-browser-secret-with-at-least-32-characters';
@@ -36,7 +36,7 @@ beforeAll(async () => {
     bindings: { ...vault, RECOVERY_AUTHORITY_ID: 'synthetic-authority', BASE_URL: origin, AUTH_SECRET: secret },
     outboundService: request => upstream.answer(request as unknown as Request),
   }));
-  await worker.ready; await initializeTestRecovery(worker);
+  await readInEnglish(worker).ready; await initializeTestRecovery(worker);
   const database = await worker.getD1Database('AUTH_DB');
   for (const name of (await readdir('migrations')).filter(name => /^\d+.*\.sql$/.test(name)).sort())
     await database.exec((await readFile(`migrations/${name}`, 'utf8')).replaceAll('\n', ' '));

@@ -14,7 +14,7 @@ import { attributes, escape } from './ui/html.js';
 import type { Locale } from './ui/i18n.js';
 import type { MarkName } from './ui/icons.js';
 import { preferencesOf } from './ui/preferences.js';
-import { assets, contentSecurityPolicy, languageMenu, logo, pageHeaders, themeToggle } from './ui/shell.js';
+import { assets, contentSecurityPolicy, languageMenu, logo, openGraph, pageHeaders, themeToggle } from './ui/shell.js';
 
 /**
  * The AI apps of the landing, in this order. The drawing shows them all, from
@@ -106,14 +106,26 @@ function end(request: Request, t: Text): string {
 <footer class="end-footer"><nav class="end-links" aria-label="${escape(t.footer)}"><a href="${repository}" rel="noreferrer">GitHub</a><a href="/privacy">${escape(c.privacy)}</a><a href="mailto:${escape(brand.supportEmail)}">${escape(brand.supportEmail)}</a></nav><p class="footer-disclosure">${escape(c.disclosure)}</p><div class="footer-bottom"><p>${escape(c.copyright(brand.name, new Date().getUTCFullYear()))}</p><div class="footer-preferences">${languageMenu(preferences.locale, '/')}${themeToggle(preferences, '/')}</div></div></footer></div>`;
 }
 
+/** The card of a shared link: one picture per language (assets/README.md), whose words are the first exchange. */
+function shareTags(locale: Locale, t: Text, title: string, home: string): string {
+  const { question, answer } = t.exchanges[0]!;
+  return `${openGraph({
+    type: 'website', title, description: t.lead, url: home, locale: locale === 'es' ? 'es_ES' : 'en_GB',
+    image: new URL(asset(`social/card-${locale}.png`), home).href, 'image:type': 'image/png', 'image:width': 1200, 'image:height': 630,
+    'image:alt': `${brand.name}. ${question} ${answer}`,
+  })}<meta name="twitter:card" content="summary_large_image">`;
+}
+
 export function landingPage(request: Request, env: HostedEnvironment): Response {
   const { locale, theme } = preferencesOf(request);
   const t = landing(locale);
   const title = [...t.headline.first, ...t.headline.then].join(' ').replace(/\.$/, '');
+  const home = new URL('/', env.BASE_URL).href;
   const fonts = ['fonts/geist-latin-wght-normal.woff2', 'fonts/krona-one-latin-400-normal.woff2'];
   const head = [
     '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
-    `<title>${escape(title)} · ${escape(brand.name)}</title><meta${attributes({ name: 'description', content: t.lead })}><link${attributes({ rel: 'canonical', href: new URL('/', env.BASE_URL).href })}>`,
+    `<title>${escape(title)} · ${escape(brand.name)}</title><meta${attributes({ name: 'description', content: t.lead })}><link${attributes({ rel: 'canonical', href: home })}>`,
+    shareTags(locale, t, title, home),
     // The headline and the logo are drawn once, in their own type.
     ...fonts.map(font => `<link${attributes({ rel: 'preload', as: 'font', type: 'font/woff2', href: asset(font), crossorigin: true })}>`),
     ...['portal.css', 'landing.css'].map(sheet => `<link rel="stylesheet" href="${escape(asset(sheet))}">`),

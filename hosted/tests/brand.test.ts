@@ -13,7 +13,7 @@ import { brand, type Brand } from '../src/brand.js';
 import { brand as fixtureBrand } from './brand-fixture.js';
 import { SyntheticAimHarder } from './aimharder-portal-fixture.js';
 import { initializeTestRecovery } from './recovery-fixture.js';
-import { accountObjects, enter, upstreamPassword, vault } from './sign-in-fixture.js';
+import { accountObjects, enter, upstreamPassword, vault, readInEnglish } from './sign-in-fixture.js';
 
 // Names and hosts that earlier iterations showed to users. None may reach a user again.
 // (`[h]` keeps this file itself out of the repository check below.)
@@ -128,7 +128,7 @@ async function renderSurfaces(variant: string, brandModule?: string): Promise<Su
       return upstream.answer(request as unknown as Request);
     } }));
   workers.push(worker);
-  await worker.ready; await initializeTestRecovery(worker);
+  await readInEnglish(worker).ready; await initializeTestRecovery(worker);
   const database = await worker.getD1Database('AUTH_DB');
   for (const name of (await readdir('migrations')).filter(name => /^\d+.*\.sql$/.test(name)).sort())
     await database.exec((await readFile(`migrations/${name}`, 'utf8')).replaceAll('\n', ' '));

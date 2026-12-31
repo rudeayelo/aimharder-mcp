@@ -13,6 +13,27 @@ export const vault = { IDENTITY_KEY: identityKey, VAULT_KEYS: JSON.stringify({ f
 
 export const upstreamPassword = 'synthetic-upstream-password';
 
+/** The request's options with English as its language, unless they already name one. */
+function inEnglish(input: string | URL | Request, init?: RequestInit): RequestInit {
+  // Not `instanceof Request`: Miniflare's own Request is another class.
+  const headers = new Headers(init?.headers ?? (input as Request).headers);
+  if (!headers.has('accept-language')) headers.set('accept-language', 'en');
+  return { ...init, headers: [...headers] };
+}
+
+/**
+ * The reader of a test has an English browser: a request that says no language
+ * asks for English. To ask for none, send `'accept-language': '*'`.
+ */
+export function readInEnglish(worker: Miniflare): Miniflare {
+  const dispatch = worker.dispatchFetch.bind(worker) as (input: unknown, init?: unknown) => ReturnType<Miniflare['dispatchFetch']>;
+  worker.dispatchFetch = ((input: string | URL | Request, init?: RequestInit) => dispatch(input, inEnglish(input, init))) as unknown as Miniflare['dispatchFetch'];
+  return worker;
+}
+
+/** The same reader, for a test that goes through the Worker's HTTP port. */
+export const fetchInEnglish: typeof globalThis.fetch = (input, init) => globalThis.fetch(input, inEnglish(input, init));
+
 /** Links a provisioned person to the AimHarder account they sign in with. */
 export async function linkIdentity(worker: Miniflare, person: { userId: string; email: string; id: number }) {
   await (await worker.getD1Database('AUTH_DB')).prepare('INSERT OR REPLACE INTO portal_aimharder_identity (userId,identityDigest,emailDigest) VALUES (?,?,?)')

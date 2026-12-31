@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { buildWorker } from '../build.mjs';
-import { identityKey, enter, signIn } from './sign-in-fixture.js';
+import { identityKey, enter, signIn, readInEnglish } from './sign-in-fixture.js';
 import { savePermission } from './permissions-form.js';
 let telemetryMode: 'off'|'success'|'reject'|'timeout' = 'success';
 const telemetryEvents: Array<{trace_id:string;context:Record<string,unknown>}> = [];
@@ -68,7 +68,7 @@ async function start(keys: Record<string,string> = {first:syntheticKey}, active 
       return synthetic(request);
     },
   }));
-  await worker.ready; await initializeTestRecovery(worker);
+  await readInEnglish(worker).ready; await initializeTestRecovery(worker);
 }
 async function token(cookie: string) {
   const verifier = 'synthetic-account-verifier-more-than-forty-three-characters';

@@ -6,7 +6,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { buildWorker } from '../build.mjs';
 import { SyntheticAimHarder } from './aimharder-portal-fixture.js';
-import { accountObjects, enter, upstreamPassword, vault } from './sign-in-fixture.js';
+import { accountObjects, enter, upstreamPassword, vault, fetchInEnglish } from './sign-in-fixture.js';
 const authSecret = 'synthetic-auth-secret-with-at-least-thirty-two-characters';
 const upstream = new SyntheticAimHarder();
 const gyms = [{ role: 'client', gym: 'North gym', centre_url: 'north.aimharder.es', boid: 200 }];
@@ -16,6 +16,7 @@ const origin = 'http://localhost:8793';
 let worker: Miniflare;
 let cookie = '';
 let callbackServer: Server;
+const fetch = fetchInEnglish;
 // The loopback callback listens on a port the system picks, registered for the synthetic clients after seeding.
 let callbackOrigin = '';
 const pendingClients = new Map<string, ParticipantClient>();

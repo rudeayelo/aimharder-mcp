@@ -13,7 +13,7 @@ import { buildWorker } from '../build.mjs';
 import { initializeTestRecovery } from './recovery-fixture.js';
 import { seedAdministration } from './administration-seed.js';
 import { SyntheticAimHarder } from './aimharder-portal-fixture.js';
-import { accountObjects, enter, upstreamPassword, vault } from './sign-in-fixture.js';
+import { accountObjects, enter, upstreamPassword, vault, readInEnglish } from './sign-in-fixture.js';
 
 const origin = 'http://localhost:8787';
 const secret = 'synthetic-browser-secret-with-at-least-32-characters';
@@ -39,7 +39,7 @@ async function runtime(mail: boolean): Promise<Miniflare> {
       return mailFails ? new Response('synthetic-provider-error', { status: 503 }) : Response.json({ id: 'synthetic-message' });
     },
   }));
-  await worker.ready; await initializeTestRecovery(worker);
+  await readInEnglish(worker).ready; await initializeTestRecovery(worker);
   const database = await worker.getD1Database('AUTH_DB');
   for (const name of (await readdir('migrations')).filter(name => /^\d+.*\.sql$/.test(name)).sort())
     await database.exec((await readFile(`migrations/${name}`, 'utf8')).replaceAll('\n', ' '));

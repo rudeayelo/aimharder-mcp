@@ -8,7 +8,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { buildWorker } from '../build.mjs';
 import { SyntheticAimHarder } from './aimharder-portal-fixture.js';
-import { accountObjects, cookieOf, invite, postSignIn, vault } from './sign-in-fixture.js';
+import { accountObjects, cookieOf, invite, postSignIn, vault, readInEnglish } from './sign-in-fixture.js';
 
 let worker: Miniflare;
 const origin = 'http://localhost:8787';
@@ -65,7 +65,7 @@ beforeAll(async () => {
       return upstream.answer(request as unknown as Request);
     },
   }));
-  await worker.ready; await initializeTestRecovery(worker);
+  await readInEnglish(worker).ready; await initializeTestRecovery(worker);
   const database = await worker.getD1Database('AUTH_DB');
   for (const migration of (await readdir('migrations')).filter(name => /^\d+.*\.sql$/.test(name)).sort())
     await database.exec((await readFile(`migrations/${migration}`, 'utf8')).replaceAll('\n', ' '));

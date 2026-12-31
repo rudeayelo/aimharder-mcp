@@ -6,7 +6,7 @@
 import { brand } from '../brand.js';
 import { isVisitorsHome, settingsReturnPath, type PageArea } from '../pages.js';
 import { common } from '../messages/common.js';
-import { escape, hiddenFields } from './html.js';
+import { attributes, escape, hiddenFields } from './html.js';
 import { icon, message, layer, link, pageHead, pageTitle, backLink, tabBar, type LayerOptions, type SettingsTab } from './components.js';
 import { localeNames, locales, type Locale } from './i18n.js';
 import { preferencesOf, returnPathOf, safeReturnPath, type Preferences, type Theme } from './preferences.js';
@@ -99,6 +99,14 @@ function footer(preferences: Preferences, next: string, footerPageNext: string):
   return `<footer class="shell-footer"><nav class="footer-links" aria-label="${escape(brand.name)}">${pageLink('/faq', t.faq)}${pageLink('/privacy', t.privacy)}<a href="mailto:${escape(brand.supportEmail)}">${escape(brand.supportEmail)}</a></nav><p class="footer-disclosure">${escape(t.disclosure)}</p><div class="footer-bottom"><p>${escape(t.copyright(brand.name, new Date().getUTCFullYear()))}</p><div class="footer-preferences">${languageMenu(preferences.locale, next)}${themeToggle(preferences, next)}</div></div></footer>`;
 }
 
+/**
+ * What a link preview reads in the head. The site's name goes on every page;
+ * a portal page declares nothing else, because its address can carry a private token.
+ */
+export function openGraph(properties: Record<string, string | number> = {}): string {
+  return Object.entries({ site_name: brand.name, ...properties }).map(([name, content]) => `<meta${attributes({ property: `og:${name}`, content })}>`).join('');
+}
+
 /** The response headers every page shares. */
 export const pageHeaders = (policy: string) => ({
   'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
@@ -141,7 +149,7 @@ export function page(request: Request, options: PageOptions): Response {
       : options.description ? pageHead(options.title, options.description, sectionTop ? 'page-title page-title--section' : undefined)
       : pageTitle(options.title, sectionTop ? 'page-title page-title--section' : undefined),
   ].join('');
-  const html = `<!doctype html><html lang="${preferences.locale}"${preferences.theme === 'system' ? '' : ` data-theme="${preferences.theme}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><link rel="stylesheet" href="${escape(assets['portal.css'] ?? '')}">${scripts}</head><body><div class="shell"${options.layer ? ' inert' : ''}><header class="shell-header">${logo()}</header><main class="shell-main shell-main--${layout}">${intro}${options.body}</main>${footer(preferences, next, footerPageNext)}</div>${options.layer ? layer({ ...options.layer, modal: true }) : ''}</body></html>`;
+  const html = `<!doctype html><html lang="${preferences.locale}"${preferences.theme === 'system' ? '' : ` data-theme="${preferences.theme}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>${openGraph()}<link rel="stylesheet" href="${escape(assets['portal.css'] ?? '')}">${scripts}</head><body><div class="shell"${options.layer ? ' inert' : ''}><header class="shell-header">${logo()}</header><main class="shell-main shell-main--${layout}">${intro}${options.body}</main>${footer(preferences, next, footerPageNext)}</div>${options.layer ? layer({ ...options.layer, modal: true }) : ''}</body></html>`;
   return new Response(html, {
     status: options.status ?? 200,
     headers: pageHeaders(contentSecurityPolicy({ mcpCallback: options.mcpCallback, scripts: Boolean(options.scripts?.length), kettle: options.scripts?.includes('celebration.js') })),
