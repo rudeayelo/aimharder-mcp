@@ -1,8 +1,9 @@
 /*
  * Portal component rules. Values come from the design tokens (tokens.ts) as
  * var(--…); the only literal lengths are the layout constants below, which
- * Figma draws as frame sizes rather than variables. Every class here is
- * produced by a function in components.ts or shell.ts.
+ * Figma draws as frame sizes rather than variables, and the button's smoothed
+ * corner radius. Every class here is produced by a function in components.ts
+ * or shell.ts.
  */
 :root {
   --shell-header-height: 72px;
@@ -129,8 +130,8 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
 :is(.button, .select select):active { --button-from: var(--button-bottom); --button-to: var(--button-light); }
 :is(.button, .select select):focus-visible { --button-shadow: var(--shadow-button-focus); }
 /* Disabled and Loading do not answer the pointer; only Disabled fades. */
-:is(.button, .select select):is(:disabled, [aria-disabled=true], [aria-busy=true]) { --button-from: var(--button-top); --button-to: var(--button-bottom); cursor: not-allowed; }
-:is(.button, .select select):is(:disabled, [aria-disabled=true]):not([aria-busy=true]) { opacity: 0.4; }
+:is(.button, .select select):is(:disabled, [aria-disabled=true], [aria-busy=true]) { --button-from: var(--button-top); --button-to: var(--button-bottom); }
+:is(.button, .select select):is(:disabled, [aria-disabled=true]):not([aria-busy=true]) { opacity: 0.4; cursor: not-allowed; }
 
 /* Buttons: a minimum height, and labels that wrap so 200% text never clips. */
 .button {

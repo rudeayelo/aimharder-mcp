@@ -7,7 +7,8 @@
  * and color is meant to be a change to this file only, plus the email logo
  * images (assets/README.md), their width in email.ts, and the Figma export.
  *
- * Colors are Figma's «Brand» variables (plus the primary button's own values). The design tokens (src/ui/tokens.ts) take every other color role from
+ * Colors are Figma's «Brand» variables (plus the primary button's own values).
+ * The design tokens (src/ui/tokens.ts) take every other color role from
  * the Figma export and resolve `brand/*` references here.
  *
  * Live hostnames are deployment configuration, not brand: the portal origin
@@ -21,7 +22,7 @@ export type BrandColors = {
   primary: string; primary50: string; primary300: string; primary400: string; primary700: string;
   primary800: string; primary900: string; primary950: string;
   accent: string; accent100: string; accent900: string;
-  /** The primary button's own values, per theme. The rest of its look (bottom and ring in Light, hover in Dark) is a brand color above. */
+  /** The primary button's own values, per theme. The rest of its look (bottom and ring in Light, hover in Dark) is a brand color above; `glow` is `primary` with opacity. */
   buttonDepthPrimary: { light: { top: string; hover: string; glow: string }; dark: { top: string; bottom: string; ring: string; glow: string } };
 };
 export type Brand = {

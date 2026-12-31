@@ -4,6 +4,8 @@ Status: accepted on 2026-12-25 for the portal foundation ([#170](https://github.
 
 Amended, 2026-12-28, by [sign in with the AimHarder account](2026-12-28-sign-in-with-the-aimharder-account.md): no page allows Google in `form-action`, `pending.js` serves the settings form on Account, and `settings-wide.js` opens Account on a wide screen.
 
+Amended, 2026-12-31 (AIMH-34): the buttons no longer move or animate, so no motion duration of theirs is left in the component rules; their smoothed corner radius is a literal.
+
 ## Context
 
 Until #170 every portal page carried its own inline `<style>` built from a few `brand.ts` colors, a system font and an English-only text. The CSP allowed `style-src 'unsafe-inline'`. The approved Figma file («AIHarder») defines color roles with Light and Dark modes, typography, spacing, radius, elevation and tactile button depth, and frames in English and Spanish. Six later tickets (#107, #109, #113, #114, #171, #172) build their screens on the same shell and components.
