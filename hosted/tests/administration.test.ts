@@ -9,7 +9,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { buildWorker } from '../build.mjs';
 import { SyntheticAimHarder } from './aimharder-portal-fixture.js';
-import { accountObjects, cookieOf, postSignIn, vault } from './sign-in-fixture.js';
+import { accountObjects, cookieOf, postSignIn, vault, readInEnglish } from './sign-in-fixture.js';
 
 const origin = 'http://localhost:8787';
 const upstream = new SyntheticAimHarder();
@@ -89,7 +89,7 @@ const policy = async () => (await database.prepare('SELECT role,publication,dele
 beforeAll(async () => {
   await buildWorker('tests/portal-fixture-worker.ts', 'dist/administration-worker.js');
   worker = new Miniflare(options({ MAIL_FROM: 'noreply@example.invalid', RESEND_API_KEY: 'synthetic-resend-key' }));
-  await worker.ready; await initializeTestRecovery(worker);
+  await readInEnglish(worker).ready; await initializeTestRecovery(worker);
   database = await migrate(worker);
   await get('/__fixture');
   owner = await accept('owner@example.invalid', 'synthetic-owner-invitation');
@@ -212,7 +212,7 @@ test('email delivery unavailable creates nothing and says so on the page', async
   const noMail = new Miniflare(options({}));
   const previous = [worker, database, owner] as const;
   try {
-    await noMail.ready; await initializeTestRecovery(noMail);
+    await readInEnglish(noMail).ready; await initializeTestRecovery(noMail);
     // The owner from the first runtime, copied row by row: this runtime cannot send the invitation another person would need.
     const target = await migrate(noMail);
     for (const [table, where] of [['user', "email='owner@example.invalid'"], ['portal_aimharder_identity', "userId=(SELECT id FROM user WHERE email='owner@example.invalid')"],

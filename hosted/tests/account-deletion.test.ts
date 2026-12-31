@@ -7,7 +7,7 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { buildWorker } from '../build.mjs';
 import { savePermission } from './permissions-form.js';
-import { cookieOf, enter, identityKey, invite, postSignIn, signIn } from './sign-in-fixture.js';
+import { cookieOf, enter, identityKey, invite, postSignIn, signIn, readInEnglish } from './sign-in-fixture.js';
 const origin = 'http://localhost:8805';
 const secret = 'synthetic-account-connection-auth-secret-long-enough';
 const syntheticKey = Buffer.alloc(32, 17).toString('base64');
@@ -79,7 +79,7 @@ async function start(keys: Record<string,string> = {first:syntheticKey}, active 
       return synthetic(request);
     },
   }, departingClient] }));
-  await worker.ready; await initializeTestRecovery(worker);
+  await readInEnglish(worker).ready; await initializeTestRecovery(worker);
 }
 async function token(cookie: string) {
   const verifier = 'synthetic-account-verifier-more-than-forty-three-characters';

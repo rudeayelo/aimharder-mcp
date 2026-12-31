@@ -7,7 +7,7 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { spawn } from 'node:child_process';
 import { buildWorker } from '../build.mjs';
-import { identityKey, linkIdentity, signIn } from './sign-in-fixture.js';
+import { identityKey, linkIdentity, signIn, readInEnglish } from './sign-in-fixture.js';
 const origin = 'http://localhost:8796';
 const syntheticKey = Buffer.alloc(32, 17).toString('base64');
 let worker: Miniflare;
@@ -76,7 +76,7 @@ async function start(keys: Record<string,string> = {first:syntheticKey}, active 
       throw new Error('Unexpected connection test upstream request');
     },
   }));
-  await worker.ready; await initializeTestRecovery(worker);
+  await readInEnglish(worker).ready; await initializeTestRecovery(worker);
 }
 async function token(cookie: string) {
   const verifier = 'synthetic-account-verifier-more-than-forty-three-characters';

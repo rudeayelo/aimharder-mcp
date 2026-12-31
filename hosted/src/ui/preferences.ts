@@ -2,11 +2,12 @@
  * Language and theme preferences: two cookies, set by a link (language) or a
  * form (theme), with no script. The server reads them on every page, so
  * `<html lang>` and `<html data-theme>` are right on the first paint.
- * Language: saved choice, then the browser's Accept-Language, then English.
+ * Language: saved choice, then the request's Accept-Language; English when it
+ * names only languages we do not have, Spanish when it names none.
  * Theme: saved choice, otherwise the system preference (`prefers-color-scheme`).
  */
 import { portalPages } from '../pages.js';
-import { defaultLocale, isLocale, preferredLocale, type Locale } from './i18n.js';
+import { isLocale, preferredLocale, type Locale } from './i18n.js';
 
 export const themes = ['system', 'light', 'dark'] as const;
 export type Theme = (typeof themes)[number];
@@ -28,7 +29,7 @@ export function preferencesOf(request: Request): Preferences {
   const saved = cookie(request, languageCookie);
   const theme = cookie(request, themeCookie);
   return {
-    locale: isLocale(saved) ? saved : preferredLocale(request.headers.get('accept-language')) ?? defaultLocale,
+    locale: isLocale(saved) ? saved : preferredLocale(request.headers.get('accept-language')),
     theme: theme === 'light' || theme === 'dark' ? theme : 'system',
   };
 }

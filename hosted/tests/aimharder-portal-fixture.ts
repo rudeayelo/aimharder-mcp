@@ -6,7 +6,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { buildWorker } from '../build.mjs';
 import { initializeTestRecovery } from './recovery-fixture.js';
-import { accountObjects, linkIdentity, signIn, vault } from './sign-in-fixture.js';
+import { accountObjects, linkIdentity, signIn, vault, readInEnglish } from './sign-in-fixture.js';
 
 export const origin = 'http://localhost:8813';
 export const secret = 'synthetic-connection-pages-secret-long-enough';
@@ -96,7 +96,7 @@ export async function startPortal(upstream: SyntheticAimHarder, name: string, ba
     handleStructuredLogs: log => logs.push(log.message),
     outboundService: async request => new URL(request.url).origin === base ? worker.dispatchFetch(request) : upstream.answer(request as unknown as Request),
   }));
-  await worker.ready;
+  await readInEnglish(worker).ready;
   await initializeTestRecovery(worker);
   await applyMigrations(worker, (await migrationFiles()).filter(file => options.until === undefined || file < options.until!));
   if ((await worker.dispatchFetch(`${base}/__fixture`)).status !== 200) throw new Error('Fixture not provisioned');

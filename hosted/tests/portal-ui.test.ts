@@ -2,13 +2,14 @@
 // the local runtime: files and their caching, the CSP of each kind of page,
 // and language and theme preferences that need no script.
 import { readFile, readdir } from 'node:fs/promises';
+import { get as httpGet } from 'node:http';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { buildWorker } from '../build.mjs';
 import { messages } from '../src/ui/i18n.js';
 import { SyntheticAimHarder } from './aimharder-portal-fixture.js';
 import { initializeTestRecovery } from './recovery-fixture.js';
-import { accountObjects, cookieOf as sessionOf, enter, upstreamPassword, vault } from './sign-in-fixture.js';
+import { accountObjects, cookieOf as sessionOf, enter, upstreamPassword, vault, readInEnglish } from './sign-in-fixture.js';
 
 const origin = 'http://localhost:8787';
 const secret = 'synthetic-portal-ui-secret-with-at-least-32-characters';
@@ -32,7 +33,7 @@ beforeAll(async () => {
       MAIL_FROM: 'noreply@example.invalid', RESEND_API_KEY: 'synthetic-resend-key' },
     outboundService: request => upstream.answer(request as unknown as Request),
   }));
-  await worker.ready; await initializeTestRecovery(worker);
+  await readInEnglish(worker).ready; await initializeTestRecovery(worker);
   const database = await worker.getD1Database('AUTH_DB');
   for (const name of (await readdir('migrations')).filter(name => /^\d+.*\.sql$/.test(name)).sort())
     await database.exec((await readFile(`migrations/${name}`, 'utf8')).replaceAll('\n', ' '));
@@ -104,8 +105,24 @@ test('each kind of page has its complete CSP, and pages where a password is type
   } finally { await database.prepare("UPDATE portal_participant SET role='user' WHERE userId='portal-fixture'").run(); }
 });
 
-test('language follows the saved choice, then the browser, then English, and returns to the same page', async () => {
-  expect(await (await get('/sign-in')).text()).toContain('<html lang="en">');
+/** The language of Sign in for a request without Accept-Language, which the test's fetch always sends: this goes through the Worker's HTTP port. */
+async function languageWithoutHeader(headers: Record<string, string> = {}): Promise<string | undefined> {
+  const listening = await worker.ready;
+  const html = await new Promise<string>((resolve, reject) => {
+    httpGet(new URL('/sign-in', listening), { headers: { host: new URL(origin).host, ...headers } }, answer => {
+      let body = '';
+      answer.setEncoding('utf8').on('data', chunk => { body += chunk; }).on('end', () => resolve(body));
+    }).on('error', reject);
+  });
+  return /<html lang="(\w+)"/.exec(html)?.[1];
+}
+
+test('language follows the saved choice, then the browser, then Spanish when the request names none, and returns to the same page', async () => {
+  expect(await languageWithoutHeader()).toBe('es');
+  expect(await languageWithoutHeader({ cookie: 'portal_lang=en' })).toBe('en');
+  // A reader of another language gets English; `*` names none.
+  for (const [header, locale] of [['*', 'es'], ['fr-FR, fr;q=0.9', 'en'], ['en-GB', 'en'], ['es-ES', 'es']] as const)
+    expect(await (await get('/sign-in', { 'accept-language': header })).text(), header).toContain(`<html lang="${locale}">`);
   const browserSpanish = await (await get('/sign-in', { 'accept-language': 'fr-FR, es;q=0.8, en;q=0.5' })).text();
   expect(browserSpanish).toContain('<html lang="es">');
   expect(browserSpanish).toContain('<h1 class="page-title">Inicia sesión con tu cuenta de AimHarder</h1>');
@@ -173,6 +190,15 @@ test('theme is a form that cycles System, Light and Dark, is rendered by the ser
   expect(rejected.status).toBe(403);
   expect(cookieOf(rejected, 'portal_theme')).toBeUndefined();
   expect(await rejected.text()).toContain('Something went wrong');
+});
+
+test('a portal page, whose address can carry a private token, shares only the name of the site', async () => {
+  for (const [path, status] of [['/accept-invitation?token=synthetic', 410], ['/admin', 403]] as const) {
+    const response = await get(path, path === '/admin' ? { cookie: session } : {});
+    expect(response.status, path).toBe(status);
+    const head = (await response.text()).split('</head>')[0]!;
+    expect(head.match(/<meta (?:property="og:|name="(?:twitter:|description))[^>]*>/g), path).toEqual(['<meta property="og:site_name" content="AimDeeper">']);
+  }
 });
 
 test('the FAQ links AI apps only for participants', async () => {
@@ -250,6 +276,7 @@ test('a portal page that fails in the production Worker shows «Something went w
     bindings: { RECOVERY_AUTHORITY_ID: 'synthetic-authority', BASE_URL: origin, AUTH_SECRET: secret },
     outboundService: () => { throw new Error('Unexpected external request'); },
   }));
+  readInEnglish(production);
   try {
     const request = (path: string, init: RequestInit = {}) => production.dispatchFetch(origin + path, { redirect: 'manual', ...init } as never);
     for (const [path, init, back] of [
@@ -268,6 +295,7 @@ test('a portal page that fails in the production Worker shows «Something went w
       expect(response.headers.get('content-security-policy'), path).toContain("default-src 'none'");
       const html = await response.text();
       expect(html, path).toContain('Something went wrong');
+      expect(html.match(/<meta property="og:[^>]*>/g), path).toEqual(['<meta property="og:site_name" content="AimDeeper">']);
       expect(html, path).toContain(back);
       expect(html, path).not.toContain('recovery');
     }

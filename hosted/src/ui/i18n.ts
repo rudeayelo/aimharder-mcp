@@ -9,7 +9,10 @@
  */
 export const locales = ['en', 'es'] as const;
 export type Locale = (typeof locales)[number];
-export const defaultLocale: Locale = 'en';
+/** For a reader whose languages are none of ours. */
+const defaultLocale: Locale = 'en';
+/** For a request that names no language, as the ones that build link previews. */
+const unstatedLocale: Locale = 'es';
 /** Each language named in itself; never translated. */
 export const localeNames: Record<Locale, string> = { en: 'English', es: 'Español' };
 
@@ -28,15 +31,20 @@ export function labelOf(labels: Readonly<Record<string, string>>, value: string)
   return Object.hasOwn(labels, value) ? labels[value]! : value;
 }
 
-/** The first supported language in an Accept-Language header, by quality. */
-export function preferredLocale(header: string | null): Locale | undefined {
-  if (!header) return undefined;
-  const ranked = header.split(',').slice(0, 20).map((part, order) => {
+/**
+ * The language an Accept-Language header asks for: its first supported one, by
+ * quality, or English when it names only others. A missing or empty header, or
+ * one that is only `*`, names none and gets Spanish.
+ */
+export function preferredLocale(header: string | null): Locale {
+  const named = (header ?? '').split(',').slice(0, 20).map((part, order) => {
     const [range = '', ...params] = part.trim().split(';');
     const quality = Number(params.map(param => param.trim()).find(param => param.startsWith('q='))?.slice(2) ?? 1);
     return { language: range.trim().toLowerCase().split('-')[0], quality: Number.isFinite(quality) ? quality : 0, order };
-  }).filter(entry => entry.quality > 0).sort((a, b) => b.quality - a.quality || a.order - b.order);
-  return ranked.map(entry => entry.language).find(isLocale);
+  }).filter(entry => entry.language && entry.language !== '*');
+  if (!named.length) return unstatedLocale;
+  const ranked = named.filter(entry => entry.quality > 0).sort((a, b) => b.quality - a.quality || a.order - b.order);
+  return ranked.map(entry => entry.language).find(isLocale) ?? defaultLocale;
 }
 
 /**

@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { buildWorker } from '../build.mjs';
-import { identityKey, enter, postSignIn, signIn, upstreamPassword } from './sign-in-fixture.js';
+import { identityKey, enter, postSignIn, signIn, upstreamPassword, readInEnglish } from './sign-in-fixture.js';
 const origin = 'http://localhost:8807';
 const secret = 'synthetic-account-connection-auth-secret-long-enough';
 const syntheticKey = Buffer.alloc(32, 17).toString('base64');
@@ -61,7 +61,7 @@ async function start(keys: Record<string,string> = {first:syntheticKey}, active 
       return synthetic(request);
     },
   }));
-  await worker.ready; await initializeTestRecovery(worker);
+  await readInEnglish(worker).ready; await initializeTestRecovery(worker);
 }
 const verifier = 'synthetic-account-verifier-more-than-forty-three-characters';
 async function code(cookie:string,clientId='fixture-client',schedule?:string) {

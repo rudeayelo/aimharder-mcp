@@ -84,3 +84,25 @@ test('«Works with» names only tested AI apps, the FAQ names all the tested one
     expect(html).toContain(`href="mailto:${brand.supportEmail}"`);
   }
 });
+
+test('a link to the site shares its name, title, description and card in the language of the page', async () => {
+  for (const [locale, territory, title, description, alt] of [
+    ['es', 'es_ES', 'Más entrenar, menos tocar la pantalla', 'Reserva clases, consulta tus entrenamientos y revisa tu actividad desde el chat de IA que ya usas, con tu cuenta de AimHarder.', 'AimDeeper. ¿Qué peso uso mañana? 92 kg en back squat, 5 × 5.'],
+    ['en', 'en_GB', 'Focus more on training, less on tapping', 'Book classes, check your workouts and review your activity from the AI chat you already use, with your AimHarder account.', 'AimDeeper. What weight do I use tomorrow? 92 kg for back squat, 5 × 5.'],
+  ] as const) {
+    const html = await (await home({ 'accept-language': locale })).text();
+    const tags = [...html.matchAll(/<meta (?:property|name)="((?:og|twitter):[^"]+)" content="([^"]*)">/g)].map(([, name, content]) => [name, content]);
+    const image = tags.find(([name]) => name === 'og:image')?.[1] ?? '';
+    expect(image, locale).toMatch(new RegExp(`^${origin}/assets/social/card-${locale}\\.[0-9a-f]{12}\\.png$`));
+    expect(tags, locale).toEqual([
+      ['og:site_name', 'AimDeeper'], ['og:type', 'website'], ['og:title', title], ['og:description', description], ['og:url', `${origin}/`], ['og:locale', territory],
+      ['og:image', image], ['og:image:type', 'image/png'], ['og:image:width', '1200'], ['og:image:height', '630'], ['og:image:alt', alt],
+      ['twitter:card', 'summary_large_image'],
+    ]);
+    const card = await workerFetch(portal)(image);
+    expect([card.status, card.headers.get('content-type')], locale).toEqual([200, 'image/png']);
+    // A PNG says its size in its first chunk.
+    const bytes = Buffer.from(await card.arrayBuffer());
+    expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], locale).toEqual([1200, 630]);
+  }
+});
