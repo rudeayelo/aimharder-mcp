@@ -2177,3 +2177,14 @@ Every button and the select's trigger took the look described in the [rules for 
 - The maintainer then asked for a darker shadow under the buttons, most of all the blue ones. Three candidates were compared by eye on the page and raised surfaces in both themes. In Dark the shadow is black: any blue or red in it reads as a glow, because the page is darker.
 
 Not verified: browsers without `corner-shape`, which use the plain `radius/md` corner. With forced colors, the focus ring and the switches are not visible; that was already so and is not changed here.
+
+## Figma follows the published landing (part of #139, 2026-12-31)
+
+Figma took the landing's variables, frames and components from the published page, and the token export says so. No value changed.
+
+- `figma-tokens.json` was compared by value with a fresh read of the Figma file: 329 variable values, 16 text styles and 8 effect styles, with no difference.
+- The stylesheets built from the export before and after this change are the same bytes, for `portal.css` and for `landing.css`.
+- `hosted/tests/tokens.test.ts`, `brand.test.ts`, `landing.test.ts` and `landing-browser.test.ts` passed, and hosted `pnpm typecheck` too.
+- The Figma frames were exported and compared by eye with captures of `https://aimdeeper.com`, signed out and with reduced motion, at 1280 and 390 px. The page heights are the same.
+
+Not verified: the page's movement against Figma, which holds its values as notes and five still moments of the hero.
