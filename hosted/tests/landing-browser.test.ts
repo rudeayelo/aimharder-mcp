@@ -107,9 +107,14 @@ const heroTalk = (page: Page) => page.locator('.hero-talk').evaluate(talk => ({ 
 const finished = { state: 'done', writing: 0, shown: 4 };
 /** A window so low that the conversation starts under it. */
 const beforeTheTalk = 160;
+/** The living background needs a GPU, and this browser draws with the processor: the page is told that it has one. */
+const withGPU = (context: BrowserContext) => context.addInitScript(() => {
+  const read = WebGLRenderingContext.prototype.getParameter, unmaskedRenderer = 0x9246;
+  WebGLRenderingContext.prototype.getParameter = function (name) { return name === unmaskedRenderer ? 'A GPU' : read.call(this, name); };
+});
 /** The hero with its live Kettle and its conversation still to begin: first only the part of the Kettle that stands under the chat is on screen. */
-async function openKettleFirst() {
-  const opened = await open({ height: beforeTheTalk }), { page } = opened;
+async function openKettleFirst(before?: Options['before']) {
+  const opened = await open({ height: beforeTheTalk, ...(before && { before }) }), { page } = opened;
   await page.waitForSelector('.hero-talk[data-talk=playing]');
   await page.locator('.hero-chat').evaluate(chat => scrollTo({ top: scrollY + chat.getBoundingClientRect().bottom + 4, behavior: 'instant' }));
   await page.waitForSelector('.hero-kettle.is-live', { timeout: 30_000 });
@@ -151,7 +156,7 @@ test('the Kettle has an emote for each answer: one while the first is on its way
 }, 60_000);
 
 test('one button stops all that moves in the hero, and it or the closing’s resumes the background of both, which runs only where it can be seen', async () => {
-  const { page, context, begin } = await openKettleFirst();
+  const { page, context, begin } = await openKettleFirst(withGPU);
   const stop = page.locator('.hero .motion-pause'), name = (button: typeof stop) => button.getAttribute('aria-label');
   const resting = (await watch(page)).frames;
   await begin();
@@ -237,9 +242,10 @@ test('a Kettle that cannot be drawn leaves its picture and nothing running, and 
     await expect.poll(() => followsMouse(page), { message: name }).toBe(false);
     expect(await page.locator('.hero-live canvas').count(), name).toBe(0);
     expect(await page.locator('.hero-kettle img').evaluate(image => getComputedStyle(image).visibility), name).toBe('visible');
+    // Without a GPU the background is the styles' own, and still.
+    expect(await page.locator('.living').count(), name).toBe(0);
     if (name === 'no WebGL') {
-      // The background is the styles' own, and still: the button is there only for the conversation, and gives it the focus when it goes.
-      expect(await page.locator('.living').count()).toBe(0);
+      // The button is there only for the conversation, and gives it the focus when it goes.
       await page.locator('.hero .motion-pause').press('Enter');
       expect(await heroTalk(page)).toEqual(finished);
       expect(await page.locator('.hero .motion-pause').isVisible()).toBe(false);
@@ -322,7 +328,7 @@ test('without JavaScript, and with reduced motion, the page is still, complete a
 }, 60_000);
 
 test('the keyboard goes through the page in reading order with a visible focus, and the text has AA contrast in both themes', async () => {
-  const { page, context } = await open();
+  const { page, context } = await open({ before: withGPU });
   await page.waitForSelector('.hero-talk[data-talk=done]', { timeout: 30_000 });
   // The closing's button comes with its background, when it is first seen.
   await center(page, '.end-footer');

@@ -1,7 +1,7 @@
 // The living background of the hero and of the closing: the gradient that the
 // styles already draw, moved slowly by a fragment shader in a small canvas over
-// it. The styles' gradient is the first paint, and stays when there is no WebGL,
-// no script or reduced motion. It comes when the page is already usable, runs
+// it. The styles' gradient is the first paint, and stays when there is no WebGL
+// or no GPU behind it, no script or reduced motion. It comes when the page is already usable, runs
 // only on screen in a visible tab, and is one thing for the reader: stopping it
 // in one place stops it in both.
 
@@ -27,10 +27,19 @@ void main() {
   gl_FragColor = vec4(mix(from, to, clamp(mixed, 0., 1.)) + grain / 255., 1.);
 }`;
 
+/**
+ * WebGL drawn by the processor: a background at 20 frames a second would take the
+ * page's own frames. `failIfMajorPerformanceCaveat` does not tell, so its name does.
+ */
+function withoutGPU(gl) {
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+}
+
 /** Draws a section's background at a moment, in seconds. Resolves to nothing if it cannot. */
 async function painter(canvas, { still, drift }) {
   const gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, powerPreference: 'low-power' });
-  if (!gl) return;
+  if (!gl || withoutGPU(gl)) return;
   const parallel = gl.getExtension('KHR_parallel_shader_compile'), program = gl.createProgram();
   for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
     const shader = gl.createShader(type);
