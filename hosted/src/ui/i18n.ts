@@ -10,7 +10,7 @@
 export const locales = ['en', 'es'] as const;
 export type Locale = (typeof locales)[number];
 /** For a reader whose languages are none of ours. */
-const defaultLocale: Locale = 'en';
+const unsupportedLocale: Locale = 'en';
 /** For a request that names no language, as the ones that build link previews. */
 const unstatedLocale: Locale = 'es';
 /** Each language named in itself; never translated. */
@@ -44,7 +44,7 @@ export function preferredLocale(header: string | null): Locale {
   }).filter(entry => entry.language && entry.language !== '*');
   if (!named.length) return unstatedLocale;
   const ranked = named.filter(entry => entry.quality > 0).sort((a, b) => b.quality - a.quality || a.order - b.order);
-  return ranked.map(entry => entry.language).find(isLocale) ?? defaultLocale;
+  return ranked.map(entry => entry.language).find(isLocale) ?? unsupportedLocale;
 }
 
 /**

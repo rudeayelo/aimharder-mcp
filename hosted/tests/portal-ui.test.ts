@@ -9,7 +9,7 @@ import { buildWorker } from '../build.mjs';
 import { messages } from '../src/ui/i18n.js';
 import { SyntheticAimHarder } from './aimharder-portal-fixture.js';
 import { initializeTestRecovery } from './recovery-fixture.js';
-import { accountObjects, cookieOf as sessionOf, enter, upstreamPassword, vault, readInEnglish } from './sign-in-fixture.js';
+import { accountObjects, cookieOf as sessionOf, enter, invite, upstreamPassword, vault, readInEnglish } from './sign-in-fixture.js';
 
 const origin = 'http://localhost:8787';
 const secret = 'synthetic-portal-ui-secret-with-at-least-32-characters';
@@ -193,7 +193,8 @@ test('theme is a form that cycles System, Light and Dark, is rendered by the ser
 });
 
 test('a portal page, whose address can carry a private token, shares only the name of the site', async () => {
-  for (const [path, status] of [['/accept-invitation?token=synthetic', 410], ['/admin', 403]] as const) {
+  const invitation = await invite(worker, 'invited.synthetic@example.invalid');
+  for (const [path, status] of [[`/accept-invitation?token=${invitation}`, 200], ['/accept-invitation?token=synthetic', 410], ['/admin', 403]] as const) {
     const response = await get(path, path === '/admin' ? { cookie: session } : {});
     expect(response.status, path).toBe(status);
     const head = (await response.text()).split('</head>')[0]!;
