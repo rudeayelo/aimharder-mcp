@@ -26,15 +26,18 @@ function block(css: string, selector: string) {
  */
 function figmaBrand(): Brand {
   const value = (name: string) => String(Object.values(figmaTokens.collections.Brand!.variables[name]!.values)[0]);
-  const depth = (mode: 'Light' | 'Dark', stop: 'top' | 'bottom') =>
-    (figmaTokens.collections.Color!.variables[`button-depth/primary/${stop}`] as unknown as { resolved: Record<string, string> }).resolved[mode]!.toLowerCase();
+  const depth = (mode: 'Light' | 'Dark', part: string) =>
+    (figmaTokens.collections.Color!.variables[`button-depth/primary/${part}`] as unknown as { resolved: Record<string, string> }).resolved[mode]!.toLowerCase();
   return {
     ...brand,
     colors: {
       primary: value('brand/primary'), primary50: value('brand/primary-50'), primary300: value('brand/primary-300'), primary400: value('brand/primary-400'),
       primary700: value('brand/primary-700'), primary800: value('brand/primary-800'), primary900: value('brand/primary-900'), primary950: value('brand/primary-950'),
       accent: value('brand/accent'), accent100: value('brand/accent-100'), accent900: value('brand/accent-900'),
-      buttonDepthPrimary: { light: { top: depth('Light', 'top'), bottom: depth('Light', 'bottom') }, dark: { top: depth('Dark', 'top'), bottom: depth('Dark', 'bottom') } },
+      buttonDepthPrimary: {
+        light: { top: depth('Light', 'top'), hover: depth('Light', 'hover'), glow: depth('Light', 'glow') },
+        dark: { top: depth('Dark', 'top'), bottom: depth('Dark', 'bottom'), ring: depth('Dark', 'ring'), glow: depth('Dark', 'glow') },
+      },
     },
   };
 }
@@ -115,4 +118,27 @@ test('every text style and effect style equals Figma', () => {
       color: effect.bound?.color ? color(effect.bound.color) : effect.color.toLowerCase(),
     })));
   }
+});
+
+/** WCAG 2 contrast ratio of two opaque `#rrggbb` colors. */
+function contrast(one: string, other: string): number {
+  const luminance = (color: string) => {
+    const [r, g, b] = [1, 3, 5].map(at => parseInt(color.slice(at, at + 2), 16) / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4) as [number, number, number];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [light, dark] = [luminance(one), luminance(other)].sort((a, b) => b - a) as [number, number];
+  return (light + 0.05) / (dark + 0.05);
+}
+
+test('a button label reads at 4.5:1 or more on every color of its face, in Light and Dark', () => {
+  const css = tokenStylesheet(brand);
+  const unreadable: string[] = [];
+  for (const [theme, selector] of [['Light', ':root'], ['Dark', ':root[data-theme=dark]']] as const) {
+    const { values } = block(css, selector);
+    for (const tone of ['primary', 'secondary', 'destructive']) for (const stop of ['top', 'bottom', 'hover']) {
+      const ratio = contrast(values[`--color-action-${tone}-text`]!, values[`--button-depth-${tone}-${stop}`] ?? 'missing');
+      if (!(ratio >= 4.5)) unreadable.push(`${theme} ${tone} ${stop} ${ratio.toFixed(2)}`);
+    }
+  }
+  expect(unreadable).toEqual([]);
 });

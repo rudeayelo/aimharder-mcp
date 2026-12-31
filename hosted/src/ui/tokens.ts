@@ -2,7 +2,7 @@
  * Design tokens as CSS custom properties, generated from the Figma export
  * (figma-tokens.json) at build time. The export is the single list of tokens;
  * this module only resolves it. Every `brand/*` value, and the brand-derived
- * primary button-depth stops, come from brand.ts instead, so that a rebrand
+ * primary button-depth values, come from brand.ts instead, so that a rebrand
  * stays a change to that one file.
  *
  * Naming: a variable's CSS name is its Figma web code syntax when it has one
@@ -40,15 +40,16 @@ export function cssName(name: string, variable?: Variable): string {
   return web ?? `--${name.replaceAll('/', '-')}`;
 }
 
-/** Brand overrides: Figma `brand/*` names and the primary depth stops, read from brand.ts. */
+/** Brand overrides: Figma `brand/*` names and the primary button's own values, read from brand.ts. */
 function brandValue(name: string, mode: Mode, brand: Brand): string | undefined {
   const color = /^brand\/(primary|accent)(?:-(\d+))?$/.exec(name);
   if (color) {
     const key = `${color[1]}${color[2] ?? ''}` as keyof Omit<Brand['colors'], 'buttonDepthPrimary'>;
     return brand.colors[key];
   }
-  const depth = /^button-depth\/primary\/(top|bottom)$/.exec(name);
-  if (depth) return brand.colors.buttonDepthPrimary[mode === 'Light' ? 'light' : 'dark'][depth[1] as 'top' | 'bottom'];
+  const depth = /^button-depth\/primary\/(\w+)$/.exec(name);
+  // A part missing in a theme is an alias of a brand color in Figma, resolved above.
+  if (depth) return (brand.colors.buttonDepthPrimary[mode === 'Light' ? 'light' : 'dark'] as Record<string, string>)[depth[1]!];
   return undefined;
 }
 

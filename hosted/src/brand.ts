@@ -7,8 +7,7 @@
  * and color is meant to be a change to this file only, plus the email logo
  * images (assets/README.md), their width in email.ts, and the Figma export.
  *
- * Colors are Figma's «Brand» variables (plus the two brand-derived button-depth
- * stops). The design tokens (src/ui/tokens.ts) take every other color role from
+ * Colors are Figma's «Brand» variables (plus the primary button's own values). The design tokens (src/ui/tokens.ts) take every other color role from
  * the Figma export and resolve `brand/*` references here.
  *
  * Live hostnames are deployment configuration, not brand: the portal origin
@@ -22,8 +21,8 @@ export type BrandColors = {
   primary: string; primary50: string; primary300: string; primary400: string; primary700: string;
   primary800: string; primary900: string; primary950: string;
   accent: string; accent100: string; accent900: string;
-  /** The top and bottom stops of the primary button's sheen, per theme. */
-  buttonDepthPrimary: { light: { top: string; bottom: string }; dark: { top: string; bottom: string } };
+  /** The primary button's own values, per theme. The rest of its look (bottom and ring in Light, hover in Dark) is a brand color above. */
+  buttonDepthPrimary: { light: { top: string; hover: string; glow: string }; dark: { top: string; bottom: string; ring: string; glow: string } };
 };
 export type Brand = {
   name: string;
@@ -53,6 +52,9 @@ export const brand: Brand = {
     accent: '#ffab62',
     accent100: '#fff0e2',
     accent900: '#3a2410',
-    buttonDepthPrimary: { light: { top: '#2471bc', bottom: '#13589d' }, dark: { top: '#7dbef8', bottom: '#459dec' } },
+    buttonDepthPrimary: {
+      light: { top: '#1f70c1', hover: '#2577ca', glow: '#2490f4b2' },
+      dark: { top: '#62b0f8', bottom: '#4ea3f1', ring: '#2f7fca', glow: '#2490f466' },
+    },
   },
 };

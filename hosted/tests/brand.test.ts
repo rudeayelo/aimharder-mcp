@@ -231,8 +231,12 @@ function expectBranded(surfaces: Surfaces, b: Brand, other: Brand) {
     ['--color-action-primary-bg', light, colors.primary700], ['--color-text-link-hover', light, colors.primary800],
     ['--color-text-link-pressed', light, colors.primary900], ['--color-surface-selected', dark, colors.primary950],
     ['--color-accent-bg', light, colors.accent], ['--color-surface-accent', light, colors.accent100], ['--color-surface-accent', dark, colors.accent900],
-    ['--button-depth-primary-top', light, colors.buttonDepthPrimary.light.top], ['--button-depth-primary-bottom', light, colors.buttonDepthPrimary.light.bottom],
-    ['--button-depth-primary-top', dark, colors.buttonDepthPrimary.dark.top], ['--button-depth-primary-bottom', dark, colors.buttonDepthPrimary.dark.bottom]] as const)
+    ['--button-depth-primary-top', light, colors.buttonDepthPrimary.light.top], ['--button-depth-primary-bottom', light, colors.primary700],
+    ['--button-depth-primary-hover', light, colors.buttonDepthPrimary.light.hover], ['--button-depth-primary-ring', light, colors.primary800],
+    ['--button-depth-primary-glow', light, colors.buttonDepthPrimary.light.glow],
+    ['--button-depth-primary-top', dark, colors.buttonDepthPrimary.dark.top], ['--button-depth-primary-bottom', dark, colors.buttonDepthPrimary.dark.bottom],
+    ['--button-depth-primary-hover', dark, colors.primary300], ['--button-depth-primary-ring', dark, colors.buttonDepthPrimary.dark.ring],
+    ['--button-depth-primary-glow', dark, colors.buttonDepthPrimary.dark.glow]] as const)
     expect(mode[role], `${mode === light ? 'Light' : 'Dark'} ${role}`).toBe(value);
   for (const color of colorValues(other.colors)) expect(surfaces.stylesheet.toLowerCase(), 'stylesheet colors').not.toContain(color.toLowerCase());
   // The guides name the server as the brand does, at the deployment's address.
