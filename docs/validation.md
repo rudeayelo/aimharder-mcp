@@ -2098,4 +2098,7 @@ Not verified:
 - The new fixture test failed before the change. With it, the 586 root tests and the root typecheck pass.
 - Schedule reads, booking preparation and reconciliation, local and hosted, use the same parser. An independent review checked them by reading the code.
 
-Not verified when this was written: the fixed code against AimHarder, and what `(2)` means.
+- After the [hosted release](hosted-test-environment.md#class-limit-release-2026-12-30), a signed-in Hermes client read 31 December once, without booking: 7 classes, `coverage: complete`, and 20 of 20 places in the 10:15 class. LogNorth had no errors from the new version up to 00:08 UTC.
+- npm `0.6.2` was published by [release workflow 52867800029](https://github.com/rudeayelo/aimharder-mcp/actions/runs/52867800029) from `75e8208f`. The registry answered 404 at first and served it by 00:11 UTC, with integrity `sha512-Xkzb0nwfcCu8VxPngrPT1kOXJ/qlgmy/JfV0Pq3GIIx6YzllxuJUC+bBI3xfKYCXTdblTMEpekfEVa4Ay50DUg==`. The public archive contains the fix.
+
+Not verified: what `(2)` means, preparing a booking on such a day, and the exact npm artifact with a real account.
