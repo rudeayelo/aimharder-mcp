@@ -85,7 +85,7 @@ Implements [the public landing at `/`](adr/2026-12-29-public-landing-at-the-root
 - By hand: the hero's button is 48 px, touches no text from 320 to 1920 nor with text at 200 %, in both languages, and its icon, in the text's color, has at least 8:1 with any background it can have.
 - Contrast with the moving backgrounds, against the furthest color each can reach: in Light at least 8.1:1 for the hero's text and 3.2:1 for the large blue line of its headline; in Dark 10.2:1 and 4.2:1; in the closing 5.6:1 or more. The header's links stand on a strip that does not move, at 4.5:1. Bubbles: 6.2:1 and 12.6:1 in Light, 5.9:1 and 12:1 in Dark.
 - Safari was not checked here: WebKit does not start on this machine. The maintainer saw every part of the page in it except AimHarder's logo, whose files were replaced afterwards.
-- Root: 582 tests passed. Hosted: 366 passed and 5 opt-in screenshot tests skipped, one file at a time within each of five shards and with 30-second limits. With the default 5-second limit and full parallelism, this machine also times out on tests that restart the Worker, on `main` as well.
+- Root: 582 tests passed. Hosted, with the changes of 2026-12-31: 371 passed and 5 opt-in screenshot tests skipped, one file at a time and with 30-second limits, as in CI. With the default 5-second limit and full parallelism, this machine also times out on tests that restart the Worker, on `main` as well.
 
 ### Against the approved page
 
