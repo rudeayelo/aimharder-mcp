@@ -12,8 +12,8 @@ export const brand: Brand = {
     primary: '#0d7a5e', primary50: '#0e8b6f', primary300: '#1f9c70', primary400: '#2aad81', primary700: '#3bbe92',
     primary800: '#4ccfa3', primary900: '#5dd0b4', primary950: '#6ee1c5', accent: '#b05a1d', accent100: '#c16b2e', accent900: '#d27c3f',
     buttonDepthPrimary: {
-      light: { top: '#e38d40', hover: '#f49e51', glow: '#c5a13bb2' },
-      dark: { top: '#a5af62', bottom: '#96b073', ring: '#87c184', glow: '#78d29566' },
+      light: { top: '#e38d40', hover: '#f49e51', shadow: '#c5a13bb2' },
+      dark: { top: '#a5af62', bottom: '#96b073', ring: '#87c184' },
     },
   },
 };
