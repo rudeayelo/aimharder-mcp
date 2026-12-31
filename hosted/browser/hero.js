@@ -1,16 +1,37 @@
 // The hero: its conversation plays once, when it is first seen, and rests as
-// the server wrote it; its button ends it at once. The live Kettle comes when
-// the page is already usable, and has one emote for each answer. Neither waits
-// for the other.
+// the server wrote it. The live Kettle comes when the page is already usable,
+// and has one emote for each answer. Neither waits for the other. One button
+// ends the conversation at once and stops the background; when the conversation
+// is over it stays for the background.
 import { arrival, beat, growth, measure, pauseBefore, prepare, readingTime, show } from './writing.js';
 
 const firstWait = 600;
 /** The Kettle's emote for each answer: it looks for the class while the first is on its way, and spins when the second says it is booked. */
 const emotes = { 'asked 1': 'look-around', 'answered 2': 'tilted-spin' };
 
-export function playHero(hero) {
+/** How the background follows the hero's own gradient: from 11 % to 82 % of the way between its colors. */
+const look = { still: [0.107, 0.714], drift: [0.3, 0.1] };
+
+export function playHero(hero, background) {
   const talk = hero.querySelector('.hero-talk'), stage = hero.querySelector('.hero-kettle'), button = hero.querySelector('.motion-pause');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let talking = false, living = false;
+  const update = () => {
+    // A button that goes away with the focus would send it to the top of the page: the conversation keeps it.
+    if (!talking && !living && document.activeElement === button) {
+      talk.tabIndex = -1;
+      talk.focus({ preventScroll: true });
+    }
+    button.hidden = !talking && !living;
+    hero.toggleAttribute('data-paused', !talking && background.paused);
+    button.ariaLabel = button.dataset[talking ? 'stop' : background.paused ? 'resume' : 'pause'];
+  };
+  background.add(hero, look, value => { living = value; update(); });
+  let stop;
+  button.onclick = () => {
+    background.paused = talking || !background.paused;
+    if (talking) stop();
+  };
   if (reduced.matches) return;
   /** `emote`: the one for this moment of the conversation, which a Kettle that comes late still plays. */
   let kettle = null, emote;
@@ -18,12 +39,11 @@ export function playHero(hero) {
 
   // If the script came so late that the styles already showed the conversation, it stays as it is.
   if (getComputedStyle(talk.firstElementChild).opacity === '0') {
-    const end = converse(talk, button, moment => { emote = emotes[moment]; act(); });
-    const stop = () => {
+    const end = converse(talk, playing => { talking = playing; update(); }, moment => { emote = emotes[moment]; act(); });
+    stop = () => {
       end();
       if (Object.values(emotes).includes(kettle?.state.clip)) kettle.stop();
     };
-    button.onclick = stop;
     reduced.addEventListener('change', stop, { once: true });
   }
 
@@ -52,10 +72,10 @@ export function playHero(hero) {
 /**
  * Plays the bubbles in their final places. Tells its moments to `cue`:
  * 'asked 1' when the first answer is due, 'answered 1' when its words start,
- * and so on; nothing when it ends. The button shows only while it plays.
- * Returns what ends it at once, finished and for good.
+ * and so on; nothing when it ends. Tells `playing` when it starts and when it
+ * is over. Returns what ends it at once, finished and for good.
  */
-function converse(talk, button, cue) {
+function converse(talk, playing, cue) {
   const bubbles = [...talk.children];
   let timer, end, turn = 0;
   const wait = time => new Promise(resolve => { timer = setTimeout(resolve, time); });
@@ -85,7 +105,7 @@ function converse(talk, button, cue) {
     copy.remove();
   };
   const play = async () => {
-    button.hidden = false;
+    playing(true);
     await wait(firstWait);
     for (const bubble of bubbles) {
       const answer = bubble.classList.contains('bubble--answer');
@@ -110,12 +130,7 @@ function converse(talk, button, cue) {
     removeEventListener('resize', resized);
     talk.querySelectorAll('.writing').forEach(copy => copy.remove());
     talk.dataset.talk = 'done';
-    // A button that goes away with the focus would send it to the top of the page: the conversation keeps it.
-    if (document.activeElement === button) {
-      talk.tabIndex = -1;
-      talk.focus({ preventScroll: true });
-    }
-    button.hidden = true;
+    playing(false);
   };
   addEventListener('resize', resized);
   seen.observe(talk);

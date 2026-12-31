@@ -1817,29 +1817,59 @@
      "type": "COLOR",
      "values": {
       "Light": {
-       "alias": "neutral/ink"
+       "alias": "neutral/100"
       },
       "Dark": {
-       "alias": "brand/primary-700"
+       "alias": "neutral/700"
       }
      },
      "resolved": {
-      "Light": "#14283f",
-      "Dark": "#1765b0"
+      "Light": "#e6ecf3",
+      "Dark": "#2a3749"
      }
     },
     "chat/person-text": {
      "type": "COLOR",
      "values": {
       "Light": {
-       "alias": "neutral/0"
+       "alias": "neutral/ink"
       },
       "Dark": {
        "alias": "neutral/0"
       }
      },
      "resolved": {
-      "Light": "#ffffff",
+      "Light": "#14283f",
+      "Dark": "#ffffff"
+     }
+    },
+    "chat/kettle-bg": {
+     "type": "COLOR",
+     "values": {
+      "Light": {
+       "alias": "brand/primary-400"
+      },
+      "Dark": {
+       "alias": "brand/primary-700"
+      }
+     },
+     "resolved": {
+      "Light": "#5aacf7",
+      "Dark": "#1765b0"
+     }
+    },
+    "chat/kettle-text": {
+     "type": "COLOR",
+     "values": {
+      "Light": {
+       "alias": "neutral/ink"
+      },
+      "Dark": {
+       "alias": "neutral/0"
+      }
+     },
+     "resolved": {
+      "Light": "#14283f",
       "Dark": "#ffffff"
      }
     },
@@ -1874,13 +1904,28 @@
        "alias": "neutral/ink"
       },
       "Dark": {
-       "alias": "neutral/850"
+       "alias": "neutral/800"
       }
      },
      "web": "var(--color-closing-bg)",
      "resolved": {
       "Light": "#14283f",
-      "Dark": "#141e2c"
+      "Dark": "#1b2636"
+     }
+    },
+    "closing/glow": {
+     "type": "COLOR",
+     "values": {
+      "Light": {
+       "alias": "brand/primary-900"
+      },
+      "Dark": {
+       "alias": "brand/primary-900"
+      }
+     },
+     "resolved": {
+      "Light": "#0e4274",
+      "Dark": "#0e4274"
      }
     }
    }

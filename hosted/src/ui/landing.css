@@ -56,17 +56,17 @@ h2 { padding: 0 var(--gutter); text-align: center; text-wrap: balance; font: var
 /* The buttons' light starts at their very edge; where the system replaces the colors, their border is what draws them. */
 @media not (forced-colors: active) { :is(.top, .hero-act, .end-closing) .button { border: 0; } }
 
-/* A bubble of a conversation, in the hero and in the questions. */
+/* A bubble of a conversation, in the hero and in the questions: the person's is neutral, the Kettle's is blue like its body. */
 .bubble { width: fit-content; max-width: 100%; border-radius: var(--radius-lg); }
 .bubble--person { margin-left: auto; background: var(--chat-person-bg); color: var(--chat-person-text); border-bottom-right-radius: var(--radius-sm); }
-.bubble--answer { border-bottom-left-radius: var(--radius-sm); }
+.bubble--answer { background: var(--chat-kettle-bg); color: var(--chat-kettle-text); border-bottom-left-radius: var(--radius-sm); }
 /* An answer being written (browser/writing.js): dots, then groups of words. Only the bubble changes size; its text already has the final lines. */
 .writing { overflow: hidden; }
 .writing i { font-style: normal; opacity: 0; }
 .writing i.on { opacity: 1; }
 .writing.is-live i.on { transition: opacity min(var(--time), 200ms) ease-out; }
 .dots { position: absolute; left: var(--bubble-pad); top: 0; display: flex; align-items: center; gap: 5px; height: 100%; opacity: 0; }
-.dots b { width: 6px; height: 6px; border-radius: 50%; background: var(--color-text-secondary); }
+.dots b { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .has-dots .dots { opacity: 1; }
 .writing.is-live:not(.has-dots) .dots { transition: opacity 80ms linear; }
 .writing.is-live.has-dots .dots b { animation: think 1s ease-in-out infinite both; }
@@ -80,19 +80,28 @@ h2 { padding: 0 var(--gutter); text-align: center; text-wrap: balance; font: var
 .motion-pause .icon { display: block; }
 .motion-pause .icon + .icon, [data-paused] .motion-pause .icon:first-child { display: none; }
 [data-paused] .motion-pause .icon + .icon { display: block; }
-/* The hero's is not here: its script hides it, once the focus it may have is safe. */
+/* The hero's and the closing's are not here: the script hides them, once the focus the first may have is safe. */
 @media (prefers-reduced-motion: reduce) { .ask .motion-pause, .net .motion-pause { display: none; } }
 
-/* Hero. Its button is in the hero's corner, or under the conversation where the apps' names take that corner. */
+/*
+ * The living background of the hero and of the closing (browser/background.js):
+ * a small canvas over the section's own gradient and under everything else. Its
+ * two colors are the section's.
+ */
+.hero, .end { position: relative; isolation: isolate; }
+.living { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; border-radius: inherit; background: var(--living-from); color: var(--living-to); opacity: 0; transition: opacity 1.5s ease-out; }
+.living.is-live { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .living { display: none; } }
+
+/* Hero: the message, and a chat with the Kettle standing at its corner. */
 .hero {
-  position: relative; display: flex; flex-direction: column; gap: var(--space-10);
+  --living-from: var(--hero-gradient-start); --living-to: var(--hero-gradient-end);
+  display: flex; flex-direction: column; gap: var(--space-10);
   margin: 0 var(--edge); padding: calc(var(--bar-height) + var(--space-8)) var(--bar-pad) var(--space-8);
   overflow: hidden; overflow: clip; border-radius: var(--hero-radius);
   background: linear-gradient(var(--hero-gradient-start) -15%, var(--hero-gradient-end) 125%);
 }
 .hero-copy { display: contents; }
-/* Above the live Kettle's stage, which is larger than the Kettle. */
-.hero-message, .hero-act, .hero-works, .hero-talk { position: relative; z-index: 1; }
 .hero-message { display: flex; flex-direction: column; gap: var(--space-4); }
 h1 { font: var(--text-display-hero-mobile); font-size: min(var(--font-size-5xl), 18.5vw); line-height: min(var(--font-line-height-4xl), 1.1em); letter-spacing: var(--text-display-hero-mobile-tracking); overflow-wrap: break-word; }
 h1 em { font-style: normal; color: var(--color-text-brand); }
@@ -101,54 +110,51 @@ h1 em { font-style: normal; color: var(--color-text-brand); }
 .hero-act .button, .end-closing .button { padding-inline: var(--space-10); }
 .hero-works { order: 3; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); font: var(--text-body-s); }
 .hero-works span { display: flex; align-items: center; gap: var(--space-2); }
+/* One color, the text's, also for a mark that has its own. */
 .hero-works .mark { width: 20px; height: 20px; color: inherit; }
-.hero-stage { position: relative; padding-bottom: 84px; }
-.hero .motion-pause { z-index: 1; right: calc(-1 * var(--space-2)); bottom: 0; }
-.hero-talk { display: flex; flex-direction: column; gap: var(--space-3); }
-.hero-talk .bubble { --bubble-pad: var(--space-4); max-width: min(100%, 15rem); padding: var(--space-3) var(--bubble-pad); }
-.hero-talk .bubble--answer { background: var(--color-surface-raised); box-shadow: var(--shadow-elevation-1); }
-.hero-confirm { margin-top: 40px; }
-.hero-done { display: flex; gap: var(--space-2); margin-left: 122px; }
+.hero-works .mark path { fill: currentColor; }
+/*
+ * --k: the Kettle's width. --aside and --below: how far it stands out of the chat.
+ * The answers start after it, so it never covers them, and it jumps up a free column.
+ */
+.hero-stage { --k: min(96px, 26vw); --aside: 8px; --below: 44px; position: relative; margin-left: calc(-1 * var(--aside)); padding: 0 0 var(--below) var(--aside); }
+.hero-chat { border: var(--border-width-default) solid var(--color-border-subtle); border-radius: var(--radius-xl); background: var(--color-surface-raised); box-shadow: var(--shadow-elevation-3); }
+.hero-chat-name { padding: var(--space-5) var(--space-5) 0; font: var(--text-label-m); }
+.hero-talk { position: relative; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--space-3) var(--space-5) calc(var(--k) - var(--aside) + var(--space-2)); }
+.hero-talk .bubble { --bubble-pad: var(--space-4); max-width: min(100%, 15rem, max(100% - 24px, 13rem)); padding: var(--space-3) var(--bubble-pad); }
+.hero-talk .hero-done { display: flex; gap: var(--space-2); max-width: 100%; }
 .hero-done .icon { width: 20px; height: 1.5rem; }
-.hero-kettle { position: absolute; bottom: 0; left: -62px; width: 172px; height: 202px; }
-.hero-kettle::before { content: ""; position: absolute; left: 15%; right: 15%; bottom: 0; height: 7.3%; border-radius: 50%; background: var(--hero-kettle-shadow); filter: blur(8px); }
+.hero .motion-pause { right: calc(-1 * var(--space-2)); bottom: 0; color: var(--color-text-primary); }
+.hero-kettle { position: absolute; z-index: 1; left: 0; bottom: 0; width: var(--k); aspect-ratio: 570 / 661; }
+.hero-kettle::before { content: ""; position: absolute; left: 15%; right: 15%; bottom: 0; height: 7.3%; border-radius: 50%; background: var(--hero-kettle-shadow); filter: blur(calc(var(--k) / 40)); }
 .hero-kettle img { position: relative; display: block; width: 100%; height: 100%; }
 /*
- * The live Kettle's stage: 620 × 920 around a body of 434 × 504 at (92, 276),
+ * The live Kettle's stage: 720 × 1168 around a body of 434 × 504 at (142, 400),
  * so its hop and its turn stay inside (browser/landing-kettle.js has the camera).
  * The frame around the body takes the pointer, so only the body can be grabbed.
  */
-.hero-live, .hero-kettle::after { position: absolute; left: -21.2%; top: -54.76%; width: 142.86%; height: 182.54%; }
+.hero-live, .hero-kettle::after { position: absolute; left: -32.72%; top: -79.37%; width: 165.9%; height: 231.75%; }
 .hero-live { visibility: hidden; }
 .hero-kettle.is-live .hero-live { visibility: visible; }
-.hero-kettle.is-live picture { visibility: hidden; }
-.hero-kettle.is-live::after { content: ""; clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 14.8% 30%, 84.8% 30%, 84.8% 84.8%, 14.8% 84.8%, 14.8% 30%); }
-@media (min-width: 40em) and (max-width: 69.99em) {
+.hero-kettle.is-live img { visibility: hidden; }
+.hero-kettle.is-live::after { content: ""; clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 19.7% 34.2%, 80% 34.2%, 80% 77.4%, 19.7% 77.4%, 19.7% 34.2%); }
+@media (min-width: 40em) {
   .hero { padding-inline: calc(var(--gutter) - var(--edge)); }
   .hero-act .button { flex: none; }
-  .hero-stage { display: flex; justify-content: center; align-items: center; gap: var(--space-10); padding: 0; }
-  .hero .motion-pause { right: calc(-1 * var(--space-4)); bottom: calc(-1 * var(--space-10)); }
-  .hero-kettle { position: relative; left: 0; width: 290px; height: 340px; }
-  .hero-confirm { margin-top: 0; }
-  .hero-done { margin-left: 0; }
+  .hero-stage { --k: 172px; --aside: 60px; --below: 36px; width: 100%; max-width: 580px; margin: 0 auto; }
+  .hero-chat-name { padding: var(--space-6) var(--space-6) 0; }
+  .hero-talk { padding: var(--space-4) var(--space-6) var(--space-8) calc(var(--k) - var(--aside) + var(--space-4)); }
+  .hero .motion-pause { right: calc(-1 * var(--space-4)); bottom: calc(-1 * var(--space-3)); }
 }
 @media (min-width: 70em) {
-  .hero { display: grid; grid-template-columns: 480px minmax(0, 1fr); align-items: center; gap: 0; min-height: 640px; padding-inline: calc(var(--gutter) - var(--edge)); }
+  .hero { display: grid; grid-template-columns: 480px minmax(0, 1fr); align-items: center; gap: var(--space-8); min-height: 640px; }
   .hero-copy { display: flex; flex-direction: column; }
   .hero-message { gap: var(--space-6); }
   h1 { font: var(--text-display-hero-desktop); font-size: min(var(--font-size-6xl), 88px); line-height: min(var(--font-line-height-6xl), 1.07em); letter-spacing: var(--text-display-hero-desktop-tracking); }
   .hero-lead { font: var(--text-body-l); }
   .hero-act { margin-top: var(--space-8); }
-  .hero-act .button { flex: none; }
   .hero-works { margin-top: var(--space-12); }
-  .hero-stage { position: static; display: flex; align-items: center; justify-content: flex-end; gap: 37px; padding: 0; }
-  /* The gutter, measured from the hero's edge: a percentage here is of the hero, not of the window. */
-  .hero .motion-pause { right: calc(max(var(--space-16) - var(--edge), (100% - 1152px) / 2) - var(--space-4)); bottom: var(--space-2); }
-  .hero-talk { flex: none; width: 240px; }
-  .hero-confirm { margin-top: 0; }
-  .hero-done { margin-left: 0; }
-  .hero-kettle { position: relative; left: auto; flex: 0 1 379px; width: auto; height: auto; margin-block: 16px -16px; }
-  .hero-kettle img { height: auto; }
+  .hero-stage { margin-right: 0; }
 }
 /*
  * The conversation plays once (browser/hero.js). Its bubbles wait hidden, in
@@ -200,7 +206,7 @@ h1 em { font-style: normal; color: var(--color-text-brand); }
 .ask-talk li { display: flex; flex-direction: column; gap: var(--space-3); }
 .ask-talk li:nth-child(n + 3), .ask-talk.is-behind { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 .ask .bubble { --bubble-pad: var(--space-5); padding: var(--space-3) var(--bubble-pad); box-shadow: var(--shadow-elevation-2); }
-.ask .bubble--answer { max-width: min(100%, 19.5rem); padding-block: var(--space-4); background: var(--color-surface-selected); }
+.ask .bubble--answer { max-width: min(100%, 19.5rem); padding-block: var(--space-4); }
 @media (min-width: 40em) { .ask .bubble--answer { max-width: 100%; } }
 .ask .bubble--answer span > b { display: block; margin-bottom: var(--space-1); font: var(--text-heading-s); }
 /* With movement (browser/questions.js): three bubbles on screen, and the script says which place each one has. */
@@ -234,16 +240,14 @@ h1 em { font-style: normal; color: var(--color-text-brand); }
 .net, .help { scroll-margin-top: calc(var(--space-6) - var(--section)); }
 .net-intro { margin-bottom: var(--space-10); text-align: center; }
 .net-intro p { max-width: 27rem; margin: var(--space-3) auto 0; font: var(--text-body-l); color: var(--color-text-secondary); text-wrap: balance; }
-/* AimHarder's logo: each file has its own margins, so the box shows only the drawing. The one of the other theme is not loaded. */
-.net-from { position: relative; overflow: hidden; width: var(--logo); height: calc(var(--logo) * .24); }
-.net-from img { position: absolute; max-width: none; }
-.net-from-light { left: calc(var(--logo) * -12 / 415.75); top: calc(var(--logo) * (.12 - 150.4 / 415.75)); width: calc(var(--logo) * 450 / 415.75); }
-.net-from-dark { display: none; left: calc(var(--logo) * -32.25 / 294.25); top: calc(var(--logo) * (.12 - 77.25 / 294.25)); width: calc(var(--logo) * 404 / 294.25); }
-:root[data-theme=dark] .net-from-light { display: none; }
-:root[data-theme=dark] .net-from-dark { display: block; }
+/* AimHarder's logo: one file for each theme, and the browser loads only the one that shows. */
+.net-from img { display: block; width: var(--logo); height: auto; }
+.net-from .net-from-dark { display: none; }
+:root[data-theme=dark] .net-from .net-from-light { display: none; }
+:root[data-theme=dark] .net-from .net-from-dark { display: block; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme=light]) .net-from-light { display: none; }
-  :root:not([data-theme=light]) .net-from-dark { display: block; }
+  :root:not([data-theme=light]) .net-from .net-from-light { display: none; }
+  :root:not([data-theme=light]) .net-from .net-from-dark { display: block; }
 }
 .net-app { display: flex; align-items: center; gap: var(--space-3); white-space: nowrap; }
 .net-app .mark { width: 40px; height: 40px; color: inherit; }
@@ -296,7 +300,7 @@ h1 em { font-style: normal; color: var(--color-text-brand); }
   .net-intro { grid-column: 1 / 5; margin: 0; padding-top: 12px; text-align: left; }
   .net-intro h2 { text-align: left; }
   .net-intro p { margin-inline: 0; }
-  .net-from { grid-column: 1; margin-top: calc(var(--axis) - var(--logo) * .12); }
+  .net-from { grid-column: 1; margin-top: calc(var(--axis) - var(--logo) * .125); }
   .net-leg {
     grid-column: 2; width: auto; height: 3px; margin: calc(var(--axis) - 1px) -10px 0 var(--space-3); --end: 13px;
     mask-image: linear-gradient(90deg, transparent, var(--ease-0) calc(var(--fade) * .25), var(--ease-1) calc(var(--fade) * .5), var(--ease-2) calc(var(--fade) * .75), black var(--fade) calc(100% - var(--end) - var(--fade)), var(--ease-2) calc(100% - var(--end) - var(--fade) * .75), var(--ease-1) calc(100% - var(--end) - var(--fade) * .5), var(--ease-0) calc(100% - var(--end) - var(--fade) * .25), transparent calc(100% - var(--end)));
@@ -334,11 +338,12 @@ h1 em { font-style: normal; color: var(--color-text-brand); }
 }
 
 /* Closing and footer: one dark container, with the margin and the corners of the hero, so the page ends as it starts. */
-.end { margin: 0 var(--edge) var(--edge); padding: var(--space-16) calc(var(--gutter) - var(--edge)) var(--space-6); border-radius: var(--hero-radius); background: var(--color-closing-bg); }
+.end { --living-from: var(--color-closing-bg); --living-to: var(--closing-glow); margin: 0 var(--edge) var(--edge); padding: var(--space-16) calc(var(--gutter) - var(--edge)) var(--space-6); border-radius: var(--hero-radius); background: var(--color-closing-bg); }
 .end-closing { display: flex; flex-direction: column; gap: var(--space-8); color: var(--color-text-primary); }
 .end-closing h2 { padding: 0; text-align: left; color: var(--color-text-secondary); }
 .end-closing h2 span { display: block; color: var(--color-text-primary); }
 .end-closing .button { align-self: flex-start; }
+.end .motion-pause { top: var(--space-2); bottom: auto; right: calc(var(--gutter) - var(--edge) - var(--space-4)); }
 .end-footer { display: flex; flex-direction: column; gap: var(--space-4); margin-top: var(--space-16); color: var(--color-text-secondary); }
 .end-links { display: flex; flex-wrap: wrap; gap: 0 var(--space-6); font: var(--text-label-s); }
 .end-links a { display: flex; align-items: center; min-height: var(--size-control-compact); color: var(--color-text-primary); overflow-wrap: anywhere; }

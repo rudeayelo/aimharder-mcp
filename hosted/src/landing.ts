@@ -9,7 +9,7 @@ import { brand } from './brand.js';
 import { halfRowsFromMiddle, networkFans } from './landing-network.js';
 import { common } from './messages/common.js';
 import { landing } from './messages/landing.js';
-import { button, faq, icon, iconMark, mark } from './ui/components.js';
+import { button, faq, icon, mark } from './ui/components.js';
 import { attributes, escape } from './ui/html.js';
 import type { Locale } from './ui/i18n.js';
 import type { MarkName } from './ui/icons.js';
@@ -19,21 +19,19 @@ import { assets, contentSecurityPolicy, languageMenu, logo, pageHeaders, themeTo
 /**
  * The AI apps of the landing, in this order. The drawing shows them all, from
  * two to six. `tested`: a real connection from it to the hosted service is on
- * record (docs/hosted-test-environment.md); only those are under «Works with»,
- * and the FAQ says which are not. Muse has no mark: the right to show it is not
- * settled.
+ * record (docs/hosted-test-environment.md); only those can be under «Works
+ * with», which names the first three, and the FAQ says which are not.
  */
-const apps: readonly { name: string; mark: MarkName | null; tested: boolean }[] = [
+const apps: readonly { name: string; mark: MarkName; tested: boolean }[] = [
   { name: aiAppClients.chatgpt.name, mark: 'chatgpt', tested: true },
   { name: 'Claude', mark: 'claude', tested: true },
   { name: aiAppClients.hermes.name, mark: 'hermes', tested: true },
-  { name: 'Muse', mark: null, tested: false },
+  { name: 'Muse', mark: 'muse', tested: false },
   { name: 'OpenClaw', mark: 'openclaw', tested: false },
   { name: 'Raycast', mark: 'raycast', tested: true },
 ];
 const tested = apps.filter(app => app.tested), untested = apps.filter(app => !app.tested);
 const names = (locale: Locale, list: typeof apps) => new Intl.ListFormat(locale === 'es' ? 'es-ES' : 'en-GB').format(list.map(app => app.name));
-const appMark = (app: (typeof apps)[number]) => app.mark ? mark(app.mark) : iconMark('message-circle');
 
 /** The open-source package, also linked from the portal's FAQ. */
 export const repository = 'https://github.com/rudeayelo/aimharder-mcp';
@@ -46,11 +44,11 @@ const prose = (text: string) => escape(text)
   .replace(/× (\d)/g, '×\u00a0$1');
 
 const signIn = (locale: Locale, compact = false) => button({ label: common(locale).signIn, href: '/sign-in', compact });
-/** Stops the movement of its section. The script shows it: without script nothing moves. */
-const pause = ({ pause, resume }: { pause: string; resume: string }) => `<button class="motion-pause" type="button" hidden${attributes({ 'aria-label': pause, 'data-pause': pause, 'data-resume': resume })}>${icon('pause', 'sm')}${icon('play', 'sm')}</button>`;
+/** Stops the movement of its section, and resumes it. The script shows it: without script nothing moves. `stop`: its name while the hero's conversation plays. */
+const pause = ({ pause, resume, stop }: { pause: string; resume: string; stop?: string }) => `<button class="motion-pause" type="button" hidden${attributes({ 'aria-label': stop ?? pause, 'data-stop': stop, 'data-pause': pause, 'data-resume': resume })}>${icon('pause', 'sm')}${icon('play', 'sm')}</button>`;
 
 type Picture = { file: string; width: number; height: number };
-/** A picture with one file per layout; the browser loads only the one that shows. */
+/** The drawing's Kettle has one file per layout; the browser loads only the one that shows. */
 function picture(options: { from: string; wide: Picture; narrow: Picture; lazy?: boolean }): string {
   const { wide, narrow } = options;
   return `<picture><source${attributes({ media: `(min-width:${options.from})`, srcset: asset(wide.file), width: wide.width, height: wide.height })}><img${attributes({ src: asset(narrow.file), width: narrow.width, height: narrow.height, alt: '', draggable: 'false', loading: options.lazy ? 'lazy' : undefined })}></picture>`;
@@ -62,18 +60,19 @@ function header(locale: Locale, t: Text): string {
 
 /**
  * The hero. Its conversation is written finished; the script plays it once.
- * The Kettle is a picture; the script replaces it with the live one, drawn in
- * `hero-live`, a stage larger than the body so that a hop is not cut.
+ * The Kettle, who gives the answers, is a picture; the script replaces it with
+ * the live one, drawn in `hero-live`, a stage larger than the body so that a hop
+ * is not cut.
  */
 function hero(locale: Locale, t: Text): string {
   const headline = [...t.headline.first.map(escape), `<em>${t.headline.then.map(escape).join('<br>')}</em>`].join('<br>');
   const { ask, offer, confirm, done } = t.conversation;
   return `<section class="hero"><div class="hero-copy"><div class="hero-message"><h1>${headline}</h1><p class="hero-lead">${escape(t.lead)}</p></div>
 <div class="hero-act">${signIn(locale)}</div>
-<p class="hero-works">${escape(t.worksWith)} ${tested.map(app => `<span>${appMark(app)}${escape(app.name)}</span>`).join(' ')}</p></div>
-<div class="hero-stage"><div class="hero-kettle"${attributes({ 'data-script': asset('landing-kettle.js'), 'data-body': asset('kettle/kettle-body-32k.sog') })}>${picture({ from: '40em', wide: { file: 'kettle/kettle-poster-hero-wide.webp', width: 759, height: 880 }, narrow: { file: 'kettle/kettle-poster-hero-narrow.webp', width: 594, height: 696 } })}<div class="hero-live"></div></div>
-<div class="hero-talk"><p class="bubble bubble--person">${prose(ask)}</p><p class="bubble bubble--answer"><span>${prose(offer)}</span></p><p class="bubble bubble--person hero-confirm">${prose(confirm)}</p><p class="bubble bubble--answer hero-done">${icon('check')}<span>${prose(done)}</span></p></div>
-<button class="motion-pause" type="button" hidden aria-label="${escape(t.stopConversation)}">${icon('pause', 'sm')}</button></div></section>`;
+<p class="hero-works">${escape(t.worksWith)} ${tested.slice(0, 3).map(app => `<span>${mark(app.mark)}${escape(app.name)}</span>`).join(' ')} <span>${escape(t.andMore)}</span></p></div>
+<div class="hero-stage"><div class="hero-kettle"${attributes({ 'data-script': asset('landing-kettle.js'), 'data-body': asset('kettle/kettle-body-32k.sog') })}><img${attributes({ src: asset('kettle/kettle-poster-hero.webp'), width: 570, height: 661, alt: '', draggable: 'false' })}><div class="hero-live"></div></div>
+<div class="hero-chat"><p class="hero-chat-name">${escape(brand.name)}</p><div class="hero-talk"><p class="bubble bubble--person">${prose(ask)}</p><p class="bubble bubble--answer"><span>${prose(offer)}</span></p><p class="bubble bubble--person hero-confirm">${prose(confirm)}</p><p class="bubble bubble--answer hero-done">${icon('check')}<span>${prose(done)}</span></p></div></div>
+${pause({ ...t.backgroundMovement, stop: t.stopConversation })}</div></section>`;
 }
 
 function questions(t: Text): string {
@@ -84,10 +83,10 @@ function questions(t: Text): string {
 }
 
 function network(locale: Locale, t: Text): string {
-  const nodes = apps.map((app, i) => `<span class="net-app net-app--${halfRowsFromMiddle(i, apps.length)}">${appMark(app)}<span class="net-name">${escape(app.name)}</span></span>`).join('');
+  const nodes = apps.map((app, i) => `<span class="net-app net-app--${halfRowsFromMiddle(i, apps.length)}">${mark(app.mark)}<span class="net-name">${escape(app.name)}</span></span>`).join('');
   return `<section class="net" id="how-it-works" aria-labelledby="net-title"><div class="net-flow">
 <div class="net-intro"><h2 id="net-title">${escape(t.startTitle)}</h2><p>${escape(t.startText(brand.name))}</p></div>
-<span class="net-from" aria-hidden="true">${(['light', 'dark'] as const).map(theme => `<img${attributes({ class: `net-from-${theme}`, src: asset(`aimharder/logo-${theme}.svg`), alt: '', loading: 'lazy' })}>`).join('')}</span>
+<span class="net-from" aria-hidden="true">${(['light', 'dark'] as const).map(theme => `<img${attributes({ class: `net-from-${theme}`, src: asset(`aimharder/logo-${theme}.png`), width: 600, height: 150, alt: '', loading: 'lazy' })}>`).join('')}</span>
 <span class="net-leg" aria-hidden="true"><i class="net-wire"></i><i class="net-run"><i class="net-pulse"></i><i class="net-pulse"></i></i></span>
 <span class="net-kettle" aria-hidden="true">${picture({ from: '70em', wide: { file: 'kettle/kettle-network-wide.webp', width: 3136, height: 2016 }, narrow: { file: 'kettle/kettle-network-narrow.webp', width: 3136, height: 2080 }, lazy: true })}</span>
 <span class="net-fans" aria-hidden="true">${networkFans(apps.length)}</span>
@@ -104,7 +103,7 @@ function frequentQuestions(locale: Locale, t: Text): string {
 function end(request: Request, t: Text): string {
   const preferences = preferencesOf(request);
   const c = common(preferences.locale);
-  return `<div class="end"><section class="end-closing" aria-labelledby="closing-title"><h2 id="closing-title">${escape(t.closing.first)} <span>${escape(t.closing.then)}</span></h2>${signIn(preferences.locale)}</section>
+  return `<div class="end"><section class="end-closing" aria-labelledby="closing-title"><h2 id="closing-title">${escape(t.closing.first)} <span>${escape(t.closing.then)}</span></h2>${signIn(preferences.locale)}${pause(t.backgroundMovement)}</section>
 <footer class="end-footer"><nav class="end-links" aria-label="${escape(t.footer)}"><a href="${repository}" rel="noreferrer">GitHub</a><a href="/privacy">${escape(c.privacy)}</a><a href="mailto:${escape(brand.supportEmail)}">${escape(brand.supportEmail)}</a></nav><p class="footer-disclosure">${escape(c.disclosure)}</p><div class="footer-bottom"><p>${escape(c.copyright(brand.name, new Date().getUTCFullYear()))}</p><div class="footer-preferences">${languageMenu(preferences.locale, '/')}${themeToggle(preferences, '/')}</div></div></footer></div>`;
 }
 

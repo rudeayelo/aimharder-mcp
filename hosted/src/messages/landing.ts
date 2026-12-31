@@ -13,6 +13,7 @@ export const landing = messages({
     pageNavigation: 'Page',
     howItWorks: 'How it works',
     worksWith: 'Works with',
+    andMore: 'and more',
     /** The hero's conversation: question, answer, question, answer. */
     conversation: { ask: 'Book me into tomorrow’s 19:00 class.', offer: 'WOD, tomorrow at 19:00. Shall I book it?', confirm: 'Yes.', done: 'Booked. See you there.' },
     questionsTitle: 'Your classes, workouts and records, one question away',
@@ -39,7 +40,9 @@ export const landing = messages({
       ['What load do I use for today’s deadlift?', 'What classes are on next Monday?', 'Is my back squat going up?', 'How many burpees are there today?', 'What did I log last weekend?', 'How many places does the 7:30 class have?', 'What’s my 10RM for strict press?', 'Book me into Tuesday at 18:00.'],
       ['Is there a 12:00 class tomorrow?', 'When was my last snatch record?', 'What’s Friday’s strength block?', 'Compare my 1RM and 5RM back squat.', 'Book me into tomorrow’s first class.', 'Show my entries from 1 to 15 November.', 'Which kettlebell weights are there today?', 'When did I set my deadlift 1RM?'],
     ],
-    stopConversation: 'Stop and show the whole conversation',
+    /** The hero's button: while the conversation plays, and afterwards. The closing has the last two. */
+    stopConversation: 'Stop the conversation and the background',
+    backgroundMovement: { pause: 'Pause the background', resume: 'Resume the background' },
     questionsMovement: { pause: 'Pause the questions', resume: 'Resume the questions' },
     diagramMovement: { pause: 'Pause the diagram', resume: 'Resume the diagram' },
     diagramApps: (apps: string) => `AI apps in the diagram: ${apps}.`,
@@ -64,6 +67,7 @@ export const landing = messages({
     pageNavigation: 'Página',
     howItWorks: 'Cómo funciona',
     worksWith: 'Funciona con',
+    andMore: 'y más',
     conversation: { ask: 'Apúntame a la clase de mañana a las 19:00.', offer: 'WOD, mañana a las 19:00. ¿Te la reservo?', confirm: 'Sí.', done: 'Reservada. ¡A por ella!' },
     questionsTitle: 'Tus clases, entrenos y marcas, a solo una pregunta',
     exchanges: [
@@ -87,7 +91,8 @@ export const landing = messages({
       ['¿Qué carga uso hoy en peso muerto?', '¿Qué clases hay el lunes que viene?', '¿Estoy mejorando en back squat?', '¿Cuántos burpees hay hoy?', '¿Qué registré el fin de semana pasado?', '¿Cuántas plazas tiene la clase de las 7:30?', '¿Cuál es mi 10RM de press estricto?', 'Resérvame el martes a las 18:00.'],
       ['¿Hay clase mañana a las 12:00?', '¿Cuándo fue mi última marca de snatch?', '¿Qué fuerza toca el viernes?', 'Compara mi 1RM y mi 5RM de back squat.', 'Resérvame la primera clase de mañana.', 'Enséñame lo que registré del 1 al 15 de noviembre.', '¿Qué pesos de kettlebell hay hoy?', '¿Cuándo hice mi 1RM de peso muerto?'],
     ],
-    stopConversation: 'Parar y mostrar la conversación completa',
+    stopConversation: 'Parar la conversación y el fondo',
+    backgroundMovement: { pause: 'Pausar el fondo', resume: 'Reanudar el fondo' },
     questionsMovement: { pause: 'Pausar las preguntas', resume: 'Reanudar las preguntas' },
     diagramMovement: { pause: 'Pausar el diagrama', resume: 'Reanudar el diagrama' },
     diagramApps: (apps: string) => `Apps de IA del diagrama: ${apps}.`,

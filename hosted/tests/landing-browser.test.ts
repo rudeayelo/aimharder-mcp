@@ -23,8 +23,8 @@ beforeAll(async () => {
 afterAll(async () => { await browser?.close(); await portal?.dispose(); expect(upstream.unexpected).toEqual([]); });
 
 type Options = { /** Runs before the page opens: what its requests get, or what the browser has. */ before?: (context: BrowserContext) => Promise<unknown>; width?: number; height?: number; locale?: 'en' | 'es'; theme?: 'light' | 'dark'; textScale?: number; context?: BrowserContextOptions };
-/** `frames`: how many frames the Kettle has drawn, each with several draw calls. */
-type Watch = { violations: string[]; draws: number; frames: number; framesAtStop?: number };
+/** `frames`: how many frames the Kettle has drawn, each with several draw calls. `background`: how many the living backgrounds have, together. */
+type Watch = { violations: string[]; draws: number; frames: number; background: number; framesAtStop?: number };
 async function open(options: Options = {}) {
   const width = options.width ?? 1280;
   const context = await browser.newContext({ viewport: { width, height: options.height ?? (width < 600 ? 844 : 900) }, ...options.context });
@@ -42,12 +42,14 @@ async function open(options: Options = {}) {
     ...(options.theme ? [{ name: 'portal_theme', value: options.theme, url: origin }] : []),
   ]);
   await context.addInitScript(() => {
-    const watch = { violations: [] as string[], draws: 0, frames: 0 };
+    const watch = { violations: [] as string[], draws: 0, frames: 0, background: 0 };
     let frame: unknown;
     const drawn = () => { watch.draws++; if (frame !== document.timeline.currentTime) { frame = document.timeline.currentTime; watch.frames++; } };
     Object.assign(window, { watch });
     addEventListener('securitypolicyviolation', event => watch.violations.push(`${event.violatedDirective} ${event.blockedURI}`));
     const draw = WebGL2RenderingContext.prototype.drawElementsInstanced, plain = WebGL2RenderingContext.prototype.drawElements;
+    const triangles = WebGLRenderingContext.prototype.drawArrays;
+    WebGLRenderingContext.prototype.drawArrays = function (...args) { watch.background++; return triangles.apply(this, args); };
     WebGL2RenderingContext.prototype.drawElementsInstanced = function (...args) { drawn(); return draw.apply(this, args); };
     WebGL2RenderingContext.prototype.drawElements = function (...args) { drawn(); return plain.apply(this, args); };
   });
@@ -92,8 +94,7 @@ test('the hero plays once and rests as it was written, with the live Kettle in t
   expect((await watch(page)).draws).toBeGreaterThan(0);
   expect((await watch(page)).violations).toEqual([]);
   expect(errors).toEqual([]);
-  // One picture of the hero and none of the drawing's yet: only what shows is loaded.
-  expect(requested.filter(path => path.includes('kettle-poster-hero'))).toEqual([expect.stringContaining('hero-wide')]);
+  // The drawing's Kettle has a file for each layout, and only the one that shows is loaded.
   await center(page, '.net-flow');
   await page.waitForFunction(() => (document.querySelector('.net-kettle img') as HTMLImageElement).complete);
   expect(requested.filter(path => path.includes('kettle-network'))).toEqual([expect.stringContaining('network-wide')]);
@@ -104,8 +105,26 @@ test('the hero plays once and rests as it was written, with the live Kettle in t
 /** The hero's conversation as it reads now: whether it plays, how many of its bubbles are being written and how many show. */
 const heroTalk = (page: Page) => page.locator('.hero-talk').evaluate(talk => ({ state: (talk as HTMLElement).dataset.talk, writing: talk.querySelectorAll('.writing').length, shown: [...talk.children].filter(bubble => getComputedStyle(bubble).opacity === '1').length }));
 const finished = { state: 'done', writing: 0, shown: 4 };
-/** A window so low that the top of the Kettle is on screen and the conversation, which starts lower, is not. */
-const kettleOnly = 200;
+/** A window so low that the conversation starts under it. */
+const beforeTheTalk = 160;
+/** The hero with its live Kettle and its conversation still to begin: first only the part of the Kettle that stands under the chat is on screen. */
+async function openKettleFirst() {
+  const opened = await open({ height: beforeTheTalk }), { page } = opened;
+  await page.waitForSelector('.hero-talk[data-talk=playing]');
+  await page.locator('.hero-chat').evaluate(chat => scrollTo({ top: scrollY + chat.getBoundingClientRect().bottom + 4, behavior: 'instant' }));
+  await page.waitForSelector('.hero-kettle.is-live', { timeout: 30_000 });
+  expect(await page.locator('.hero-talk .is-said, .hero-talk .writing').count()).toBe(0);
+  return { ...opened, begin: async () => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  } };
+}
+const background = async (page: Page) => (await watch(page)).background;
+const moves = async (page: Page, message: string) => { const now = await background(page); await expect.poll(() => background(page), { message, timeout: 10_000 }).toBeGreaterThan(now + 2); };
+/** After the frame that may be on its way. */
+const isStill = async (page: Page, message: string) => { await page.waitForTimeout(500); const now = await background(page); await page.waitForTimeout(1000); expect(await background(page), message).toBe(now); };
+/** Headless Chromium has no tab to hide: the page is told what a browser would tell it. */
+const hide = (page: Page, hidden: boolean) => page.evaluate(hidden => { Object.defineProperty(document, 'hidden', { configurable: true, value: hidden }); document.dispatchEvent(new Event('visibilitychange')); }, hidden);
 /** Whether the page still listens to the mouse for the Kettle. */
 async function followsMouse(page: Page) {
   const cdp = await page.context().newCDPSession(page);
@@ -116,12 +135,10 @@ async function followsMouse(page: Page) {
 }
 
 test('the Kettle has an emote for each answer: one while the first is on its way, one when the second is written', async () => {
-  // The conversation waits below the fold until the Kettle is there.
-  const { page, context } = await open({ height: kettleOnly });
-  await page.waitForSelector('.hero-kettle.is-live', { timeout: 30_000 });
+  const { page, context, begin } = await openKettleFirst();
   const frames = async () => (await watch(page)).frames;
   const resting = await frames();
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await begin();
   const answers = page.locator('.hero-talk > .bubble--answer:not(.writing)');
   await expect.poll(() => answers.first().evaluate(answer => answer.classList.contains('is-said')), { timeout: 15_000 }).toBe(true);
   expect(await frames() - resting).toBeGreaterThan(5);
@@ -133,14 +150,14 @@ test('the Kettle has an emote for each answer: one while the first is on its way
   await context.close();
 }, 60_000);
 
-test('the hero can be stopped: the conversation is finished at once, the Kettle stops its emote, and the keyboard keeps its place', async () => {
-  const { page, context } = await open({ height: kettleOnly });
-  const stop = page.locator('.hero .motion-pause');
-  await page.waitForSelector('.hero-kettle.is-live', { timeout: 30_000 });
-  expect(await stop.isVisible()).toBe(false);
+test('one button stops all that moves in the hero, and it or the closing’s resumes the background of both, which runs only where it can be seen', async () => {
+  const { page, context, begin } = await openKettleFirst();
+  const stop = page.locator('.hero .motion-pause'), name = (button: typeof stop) => button.getAttribute('aria-label');
   const resting = (await watch(page)).frames;
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await stop.waitFor();
+  await begin();
+  await page.waitForSelector('.hero .living.is-live', { timeout: 30_000 });
+  await moves(page, 'the hero');
+  await expect.poll(() => name(stop)).toBe('Stop the conversation and the background');
   const { width, height } = (await stop.boundingBox())!;
   expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
   // The first question has been asked: the Kettle draws because it looks around.
@@ -149,15 +166,29 @@ test('the hero can be stopped: the conversation is finished at once, the Kettle 
   await stop.evaluate(button => button.addEventListener('click', () => { const { watch } = window as unknown as { watch: Watch }; watch.framesAtStop = watch.frames; }, { capture: true, once: true }));
   await stop.press('Enter');
   expect(await heroTalk(page)).toEqual(finished);
-  expect(await stop.isVisible()).toBe(false);
-  expect(await page.evaluate(() => document.activeElement!.className)).toBe('hero-talk');
+  expect(await name(stop)).toBe('Resume the background');
+  expect(await stop.evaluate(button => button === document.activeElement)).toBe(true);
   // One frame at most, the Kettle back at rest, however late a slow machine draws it. What is left of its emote is many more.
   await page.waitForTimeout(2500);
   const { frames, framesAtStop } = await watch(page);
   expect(frames - framesAtStop!).toBeLessThanOrEqual(1);
   expect(await heroTalk(page)).toEqual(finished);
-  await page.keyboard.press('Tab');
-  expect(await page.evaluate(() => document.activeElement!.closest('section')!.className)).toBe('ask');
+  await isStill(page, 'stopped');
+  // The closing was stopped too, and its button starts both.
+  await center(page, '.end-footer');
+  const closing = page.locator('.end .motion-pause');
+  await closing.waitFor();
+  expect(await name(closing)).toBe('Resume the background');
+  await isStill(page, 'the closing');
+  await closing.click();
+  expect([await name(closing), await name(stop)]).toEqual(Array(2).fill('Pause the background'));
+  await moves(page, 'the closing');
+  await hide(page, true);
+  await isStill(page, 'a hidden tab');
+  await hide(page, false);
+  await moves(page, 'the tab again');
+  await center(page, '.net-flow');
+  await isStill(page, 'off-screen');
   await context.close();
 }, 60_000);
 
@@ -179,7 +210,7 @@ test('the hero is finished at once when it leaves the screen or reduced motion i
   await turnsOn.context.close();
 
   // Turned on before the conversation has come into view.
-  const waits = await open({ height: kettleOnly });
+  const waits = await open({ height: beforeTheTalk });
   await waits.page.waitForSelector('.hero-talk[data-talk=playing]');
   await waits.page.emulateMedia({ reducedMotion: 'reduce' });
   await waits.page.setViewportSize({ width: 1280, height: 900 });
@@ -191,7 +222,7 @@ test('the hero is finished at once when it leaves the screen or reduced motion i
 test('a Kettle that cannot be drawn leaves its picture and nothing running, and its body is not loaded for a hero nobody sees or who asked for less motion', async () => {
   const noWebGL = (context: BrowserContext) => context.addInitScript(() => {
     const get = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) { return kind === 'webgl2' ? null : get.call(this, kind, ...rest); } as typeof get;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) { return kind.startsWith('webgl') ? null : get.call(this, kind, ...rest); } as typeof get;
   });
   const noBody = (context: BrowserContext) => context.route('**/*.sog', route => route.fulfill({ status: 503 }));
   for (const [name, before] of [['no WebGL', noWebGL], ['no body', noBody], ['WebGL lost', undefined]] as const) {
@@ -206,6 +237,14 @@ test('a Kettle that cannot be drawn leaves its picture and nothing running, and 
     await expect.poll(() => followsMouse(page), { message: name }).toBe(false);
     expect(await page.locator('.hero-live canvas').count(), name).toBe(0);
     expect(await page.locator('.hero-kettle img').evaluate(image => getComputedStyle(image).visibility), name).toBe('visible');
+    if (name === 'no WebGL') {
+      // The background is the styles' own, and still: the button is there only for the conversation, and gives it the focus when it goes.
+      expect(await page.locator('.living').count()).toBe(0);
+      await page.locator('.hero .motion-pause').press('Enter');
+      expect(await heroTalk(page)).toEqual(finished);
+      expect(await page.locator('.hero .motion-pause').isVisible()).toBe(false);
+      expect(await page.evaluate(() => document.activeElement!.className)).toBe('hero-talk');
+    }
     expect(errors, name).toEqual([]);
     await context.close();
   }
@@ -231,8 +270,6 @@ test('a Kettle that cannot be drawn leaves its picture and nothing running, and 
 test('the questions and the drawing move on screen, stop with their own pause, and nothing runs off-screen or in a hidden tab', async () => {
   const { page, context } = await open({ width: 390 });
   await page.waitForSelector('.hero-kettle.is-live', { timeout: 30_000 });
-  // Headless Chromium has no tab to hide: the page is told what a browser would tell it.
-  const hide = (hidden: boolean) => page.evaluate(hidden => { Object.defineProperty(document, 'hidden', { configurable: true, value: hidden }); document.dispatchEvent(new Event('visibilitychange')); }, hidden);
   for (const [section, stage, what] of [['.ask', '.ask-stage', 'the questions'], ['.net', '.net-flow', 'the diagram']] as const) {
     await center(page, stage);
     await page.waitForSelector(`${section} [data-motion=running], ${section}[data-motion=running]`);
@@ -246,9 +283,9 @@ test('the questions and the drawing move on screen, stop with their own pause, a
     if (section === '.ask') { const still = await slots(page); await page.waitForTimeout(4000); expect(await slots(page)).toBe(still); }
     await pause.click();
     await expect.poll(() => running(page, section)).toBeGreaterThan(0);
-    await hide(true);
+    await hide(page, true);
     await expect.poll(() => running(page, section), { message: `${section} hidden` }).toBe(0);
-    await hide(false);
+    await hide(page, false);
     await expect.poll(() => running(page, section)).toBeGreaterThan(0);
   }
   // At the end of the page all of it is off-screen: no animation, no conversation, no WebGL.
@@ -262,7 +299,7 @@ test('the questions and the drawing move on screen, stop with their own pause, a
   await context.close();
 }, 90_000);
 
-test('without JavaScript, and with reduced motion, the page is still, complete and readable, without a pause or a live Kettle', async () => {
+test('without JavaScript, and with reduced motion, the page is still, complete and readable, without a pause, a live Kettle or a living background', async () => {
   for (const [name, context] of [['no script', { javaScriptEnabled: false }], ['reduced motion', { reducedMotion: 'reduce' }]] as const) {
     const opened = await open({ width: 390, context });
     const { page, requested } = opened;
@@ -273,7 +310,7 @@ test('without JavaScript, and with reduced motion, the page is still, complete a
     const exchanges = await page.locator('.ask-talk li').evaluateAll(items => items.map(item => item.getBoundingClientRect().height > 1));
     expect(exchanges, name).toEqual([true, true, false, false, false, false]);
     expect(await page.locator('.net-app').first().isVisible(), name).toBe(true);
-    expect(await page.locator('.motion-pause:visible').count(), name).toBe(0);
+    expect(await page.locator('.motion-pause:visible, .living').count(), name).toBe(0);
     expect(await page.evaluate(() => document.getAnimations().filter(animation => animation.playState === 'running').length), name).toBe(0);
     expect(requested.filter(path => /landing-kettle|\.sog/.test(path)), name).toEqual([]);
     const answer = page.locator('#faq .faq-answer').first();
@@ -287,11 +324,15 @@ test('without JavaScript, and with reduced motion, the page is still, complete a
 test('the keyboard goes through the page in reading order with a visible focus, and the text has AA contrast in both themes', async () => {
   const { page, context } = await open();
   await page.waitForSelector('.hero-talk[data-talk=done]', { timeout: 30_000 });
+  // The closing's button comes with its background, when it is first seen.
+  await center(page, '.end-footer');
+  await page.locator('.end .motion-pause').waitFor();
+  await center(page, '.top');
   const seen = await focusWalk(page);
   expect(seen.filter(({ indicator }) => !indicator)).toEqual([]);
   expect(seen.map(({ key }) => /\[(.*)\]$/.exec(key)![1])).toEqual([
-    '/', '#how-it-works', '#faq', '/sign-in', '/sign-in', expect.anything(), expect.anything(), `mailto:${brand.supportEmail}`,
-    ...Array(5).fill(expect.anything()), '/sign-in', 'https://github.com/rudeayelo/aimharder-mcp', '/privacy', `mailto:${brand.supportEmail}`, expect.anything(), expect.anything(),
+    '/', '#how-it-works', '#faq', '/sign-in', '/sign-in', expect.anything(), expect.anything(), expect.anything(), `mailto:${brand.supportEmail}`,
+    ...Array(5).fill(expect.anything()), '/sign-in', expect.anything(), 'https://github.com/rudeayelo/aimharder-mcp', '/privacy', `mailto:${brand.supportEmail}`, expect.anything(), expect.anything(),
   ]);
   await context.close();
   for (const theme of ['light', 'dark'] as const) for (const width of [1280, 390]) {

@@ -9,7 +9,7 @@ const hashed = (path, bytes) => `${path.slice(0, -extname(path).length)}.${hash(
 const published = /\.(woff2|txt|svg|png|js)$/;
 const kettleAssets = '../design/assets/kettle';
 const kettleFiles = ['kettle-body-32k.sog', 'kettle-poster-celebration.webp',
-  'kettle-poster-hero-wide.webp', 'kettle-poster-hero-narrow.webp', 'kettle-network-wide.webp', 'kettle-network-narrow.webp'];
+  'kettle-poster-hero.webp', 'kettle-network-wide.webp', 'kettle-network-narrow.webp'];
 
 /** Long-lived caching is safe because every published name carries its content hash. */
 const headers = `/assets/*

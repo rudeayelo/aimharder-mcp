@@ -4,19 +4,14 @@
 import { createKettle } from '../../kettle/src/index.ts';
 
 /**
- * The camera and the look of the two pictures (design/assets/kettle/README.md),
- * so that the live Kettle takes their place without a jump. The pictures are
- * 700 px squares seen with a 32° lens and trimmed to the body; the live stage
- * is 920 px tall around the same middle, which is a wider lens.
+ * The camera and the look of the picture (design/assets/kettle/README.md), so
+ * that the live Kettle takes its place without a jump. The picture is a 700 px
+ * square seen with a 32° lens and trimmed to the body; the live stage is 1168 px
+ * tall around the same middle, which is a wider lens, so a jump fits above it.
  */
-const fov = (Math.atan(920 / 700 * Math.tan(16 * Math.PI / 180)) * 360) / Math.PI;
-const views = {
-  wide: { camera: { azimuth: 16, elevation: 6, distance: 2.7, targetY: 0.6, fov }, gaze: { x: 0.7, y: 0.3 } },
-  narrow: { camera: { azimuth: 14, elevation: 6, distance: 2.7, targetY: 0.6, fov }, gaze: { x: 0.6, y: 0.65 } },
-};
-
-/** Lower jumps than elsewhere: at their own height the handle leaves the hero through the top. */
-const tuning = { 'little-hop': { amount: { height: 0.24, stretch: 0.18 } }, 'tilted-spin': { amount: { height: 0.1 } } };
+const camera = { azimuth: 16, elevation: 6, distance: 2.7, targetY: 0.6, fov: (Math.atan(1168 / 700 * Math.tan(16 * Math.PI / 180)) * 360) / Math.PI };
+/** Towards the conversation. */
+const look = { x: 0.7, y: 0.3 };
 
 /**
  * Resolves when the Kettle has taken the picture's place. It looks at the
@@ -25,15 +20,10 @@ const tuning = { 'little-hop': { amount: { height: 0.24, stretch: 0.18 } }, 'til
  * nothing of the Kettle is left running.
  */
 export function liveKettle(stage) {
-  const wide = matchMedia('(min-width: 40em)'), view = () => (wide.matches ? views.wide : views.narrow);
-  const kettle = createKettle({ container: stage.querySelector('.hero-live'), asset: stage.dataset.body, surface: 'landing', camera: view().camera, tuning });
+  const kettle = createKettle({ container: stage.querySelector('.hero-live'), asset: stage.dataset.body, surface: 'landing', camera });
   const released = new AbortController();
   let aimed = true;
-  kettle.setGaze(view().gaze);
-  wide.addEventListener('change', () => {
-    kettle.setCamera(view().camera);
-    if (aimed) kettle.setGaze(view().gaze);
-  }, { signal: released.signal });
+  kettle.setGaze(look);
   addEventListener('pointermove', event => {
     if (!aimed || event.pointerType === 'touch') return;
     aimed = false;
@@ -48,8 +38,7 @@ export function liveKettle(stage) {
         kettle.destroy();
         return reject(new Error('The Kettle cannot be drawn'));
       }
-      const { x, y } = view().gaze;
-      drawn ||= status === 'ready' && (!aimed || Math.hypot(gaze.x - x, gaze.y - y) < 0.01);
+      drawn ||= status === 'ready' && (!aimed || Math.hypot(gaze.x - look.x, gaze.y - look.y) < 0.01);
       stage.classList.toggle('is-live', drawn);
       if (drawn) resolve(kettle);
     };

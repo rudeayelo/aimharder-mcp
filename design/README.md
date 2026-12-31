@@ -48,3 +48,14 @@ Assets that ship in the product live under `assets/`, each with its provenance a
 ## Iteration 1 archive
 
 The pen.dev file, HTML prototypes, identity and motion studies, generated videos, the source PLY and the vendored renderers live only at tag [`archive/95-iteration-1`](https://github.com/rudeayelo/aimharder-mcp/tree/archive/95-iteration-1). Read them with `git show archive/95-iteration-1:<path>`; never merge the tag.
+
+## Variables ahead of Figma
+
+`hosted/src/ui/figma-tokens.json` is the export of the design file, with these changes made in the browser for the landing ([#106](https://github.com/rudeayelo/aimharder-mcp/issues/106)). Until Figma has them, a new export would undo them:
+
+| Variable | Light | Dark | Before |
+| --- | --- | --- | --- |
+| `chat/person-bg`, `chat/person-text` | neutral/100, neutral/ink | neutral/700, neutral/0 | ink and white; primary-700 and white |
+| `chat/kettle-bg`, `chat/kettle-text` | primary-400, neutral/ink | primary-700, neutral/0 | New |
+| `closing/bg` | the same | neutral/800 | neutral/850 |
+| `closing/glow` | primary-900 | primary-900 | New |
