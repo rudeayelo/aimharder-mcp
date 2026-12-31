@@ -1,6 +1,6 @@
 # Kettle module and lab
 
-The 3D Kettle character as one framework-free module (renderer, body, eye rig, clips, interaction), plus a local lab to review, tune and place its animations. It is written to be the module the product surfaces (landing, footer, portal onboarding) will import, so a value tuned in the lab becomes the production value. Its product consumer is the portal's celebration over Settings (D15), which `hosted/build.mjs` bundles from `hosted/browser/celebration.js` with the `celebration` camera; the lab and its tooling (tests, recorder, poster renderer) use it too.
+The 3D Kettle character as one framework-free module (renderer, body, eye rig, clips, interaction), plus a local lab to review, tune and place its animations. It is written to be the module the product surfaces (landing, portal) import, so a value tuned in the lab becomes the production value. Its product consumers are the hero of the public landing (`hosted/browser/landing-kettle.js`) and the portal's celebration over Settings (D15, `hosted/browser/celebration.js`, with the `celebration` camera), both bundled by `hosted/build.mjs`; the lab and its tooling (tests, recorder, poster renderer) use it too.
 
 This package is private: it is not published to npm, not part of the root package and not versioned with changesets. The lab is a development tool and is never deployed or linked from the product. Design context: [Product experience § 3D Kettle](../docs/product-experience.md#3d-kettle). Renderer decision: [own splat renderer ADR](../docs/adr/2026-11-24-kettle-own-splat-renderer.md).
 
@@ -55,7 +55,7 @@ kettle.setGaze({ x: 0.8, y: 0.3 }); // look at something (portal guide); null re
 | `setEyes({ color, minLight })` | Eye floor colour (`#rrggbb`, default the brand accent `BRAND_COLORS.accent`) and its minimum light (default 0.8). The floor is shaded in OKLCH lightness only, so it keeps its hue and chroma instead of going brown; very saturated colours at a low minimum light lose some chroma to fit sRGB. Also the `eyes` option of `createKettle`. |
 | `setTuning(tuning)`, `setCamera(preset \| view)`, `subscribe(listener)`, `state`, `destroy()` | Live tuning, camera, observation and teardown. The `camera` option and `setCamera` take a preset from `CAMERA_PRESETS` in [`src/kettle.ts`](src/kettle.ts); `celebration` frames the neutral body low in a 3:4 stage with room above it for every exposure of `tilted-spin`. |
 
-Defaults by surface, from `SURFACES` in [`src/kettle.ts`](src/kettle.ts). `surface` sets them; the `interactions`, `timing`, `pokeClips` and `entrance` options override them. They are **provisional** ([motion spec](../docs/product-experience.md#kettle-motion-spec)).
+Defaults by surface, from `SURFACES` in [`src/kettle.ts`](src/kettle.ts). `surface` sets them; the `interactions`, `timing`, `pokeClips` and `entrance` options override them. The product uses `landing` and `portal` ([motion spec](../docs/product-experience.md#kettle-motion-spec)).
 
 | Surface | Gaze follows the cursor | Click or tap | Drag to turn | Entrance |
 | --- | --- | --- | --- | --- |

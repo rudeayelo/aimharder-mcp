@@ -225,7 +225,8 @@ test('opening the address of any form leads to its page, never to a blank one, s
       for (let hop = 0; hop < 5 && response.status === 303; hop++) response = await get(response.headers.get('location')!, cookie ? { cookie } : {});
       // The page's own rules apply: Sign in first, and «No access» for a participant who is not an administrator.
       expect(response.status, `${address} ${cookie ? 'signed in' : 'signed out'}`).toBe(cookie && home.startsWith('/admin/') ? 403 : 200);
-      expect(await response.text(), address).toContain('<h1 class="page-title');
+      // `/` without a session is the landing, whose title is its headline.
+      expect(await response.text(), address).toContain(home === '/' && !cookie ? '<section class="hero">' : '<h1 class="page-title');
     }
   }
   // The JSON API keeps its answers.
@@ -252,6 +253,9 @@ test('a portal page that fails in the production Worker shows «Something went w
   try {
     const request = (path: string, init: RequestInit = {}) => production.dispatchFetch(origin + path, { redirect: 'manual', ...init } as never);
     for (const [path, init, back] of [
+      // `/` is the public landing for a visitor and Settings for a signed-in person.
+      ['/', {}, 'href="/sign-in">Back to Sign in'],
+      ['/', { headers: { cookie: 'better-auth.session_token=synthetic.invalid' } }, 'href="/account">Back to Settings'],
       ['/sign-in', {}, 'href="/sign-in">Back to Sign in'],
       ['/account', {}, 'href="/account">Back to Settings'],
       // A form's address opened directly waits for recovery like any other request.

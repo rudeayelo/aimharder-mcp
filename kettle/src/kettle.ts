@@ -170,8 +170,8 @@ export interface SurfaceDefaults {
 const TIMING: MotionTiming = { gaze: 'stepped', drag: 'stepped' };
 
 /**
- * Defaults per product surface. Provisional (#134): proposed, not yet confirmed
- * by the maintainer, and kept here as configuration so they are cheap to change.
+ * Defaults per product surface, kept here as configuration so they are cheap
+ * to change. No product surface uses `footer`.
  */
 export const SURFACES: Readonly<Record<Surface, Readonly<SurfaceDefaults>>> = {
   // Landing hero: the only surface that drags to turn.

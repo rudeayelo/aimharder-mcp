@@ -31,7 +31,8 @@ function redirectsTo(response: Response, label: string): URL {
   return url;
 }
 
-if (redirectsTo((await check('/', 303)).response, 'GET /').pathname !== '/sign-in') fail('GET /', 'does not redirect to /sign-in');
+// The public landing, with its way in.
+await check('/', 200, 'href="/sign-in"');
 const signIn = await check('/sign-in', 200, 'AimHarder password');
 // Sign-in pages and endpoints that no longer exist.
 for (const path of ['/recover', '/aimharder']) await check(path, 404);

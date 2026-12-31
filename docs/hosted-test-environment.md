@@ -440,7 +440,7 @@ pnpm smoke:test-environment
 
 It uses no credentials, cookies or real recipient data, sends no mail and prints only check labels and statuses, never a body or a query string. It checks that:
 
-- `/` redirects to `/sign-in`, `/sign-in` renders the AimHarder form, a signed-out `/admin/invitations` redirects to `/sign-in?next=/admin/invitations` and the portal API answers 401;
+- `/` answers the landing with its link to `/sign-in`, `/sign-in` renders the AimHarder form, a signed-out `/admin/invitations` redirects to `/sign-in?next=/admin/invitations` and the portal API answers 401;
 - pages and endpoints of the earlier sign-in (`/recover`, `/aimharder`, `POST /api/auth/sign-in/email`) answer 404;
 - the fixture and bootstrap routes are absent;
 - one hashed file under `/assets/` that `/sign-in` links answers 200 with a one-year `immutable` cache;

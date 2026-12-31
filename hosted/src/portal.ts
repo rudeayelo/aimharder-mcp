@@ -1,6 +1,7 @@
 /**
- * Access area: the invitation, sign in and FAQ. The signed-in landing, `/`,
- * is the Settings index in `first-setup.ts`.
+ * Access area: the invitation, sign in and FAQ. `/` is the public landing
+ * (`landing.ts`) without a session and the Settings index (`first-setup.ts`)
+ * with one.
  *
  * People sign in with their AimHarder account (`aimharder-sign-in.ts`); the
  * invitation, Sign in and the saved password AimHarder rejected are one form
@@ -19,13 +20,13 @@ import { escape, hiddenFields } from './ui/html.js';
 import { button, faq, form, link, message, pageHead, textField } from './ui/components.js';
 import { privacyPage } from './privacy.js';
 import { page, somethingWentWrong } from './ui/shell.js';
+import { landingPage, repository } from './landing.js';
 import { preferencesOf, returnPathOf, safeReturnPath } from './ui/preferences.js';
-import { pageArea } from './pages.js';
+import { pageArea, sessionCookie } from './pages.js';
 import { celebrationCookieHeader } from './celebration-cookie.js';
 
 /** Where a person recovers their AimHarder password. AimHarder's page, not ours. */
 const aimharderPasswordReset = 'https://login.aimharder.com/forgot';
-const repository = 'https://github.com/rudeayelo/aimharder-mcp';
 type Text = ReturnType<typeof access>;
 const text = (request: Request): Text => access(preferencesOf(request).locale);
 const redirect = (location: string) => new Response(null, { status: 303, headers: { location, 'cache-control': 'no-store' } });
@@ -206,8 +207,6 @@ async function faqPage(request: Request, env: HostedEnvironment, auth: ReturnTyp
   });
 }
 
-const sessionCookie = /(?:^|;\s*)(?:__Secure-)?better-auth\.session_token=/;
-
 /**
  * Consent without a session, for the page (GET) and for a decision pressed
  * after the session ended (POST): Sign in with the AI app's request, which
@@ -232,6 +231,8 @@ export async function signInFirst(request: Request, env: HostedEnvironment, auth
   const consent = url.pathname === '/consent';
   if (!consent && pageArea(request) !== 'settings') return null;
   const session = await auth.api.getSession({ headers: request.headers });
+  // Without a session, expired or never there, `/` is the public landing.
+  if (!session && url.pathname === '/') return landingPage(request, env);
   const current = session && await participant(env, session.user.id);
   if (current && await env.AUTH_DB.prepare('SELECT 1 FROM portal_aimharder_connection WHERE userId=?').bind(current.userId).first()) return null;
   if (consent) return consentSignIn(url.search.slice(1));

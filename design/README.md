@@ -26,9 +26,8 @@ Figma is the design source of truth for AimDeeper ([decision](../docs/adr/2026-1
 | [Portal · Round 11 · AimHarder sign-in](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=376-5) | Sign in and its results, invitation, saved password rejected, Account, first setup's gym step, Participants and the invitation email, on mobile and desktop. Its choice of AI app in first setup is replaced by Round 13. |
 | [Privacy · Round 12](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=400-5) | The Privacy page on mobile and desktop, in Light and Dark, with the Spanish text. The text's source is `hosted/src/messages/privacy.ts`. |
 | [Portal · Round 13 · Published portal](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=421-20218) | The generic guide «Connect an app», the ChatGPT and Hermes guides without a client ID, the three versions of the consent page, «This app can't connect», the AI apps list with several apps, revoking an app, the results of saving on Account, account deletion refused without the tick, account deleted, and the Participants states that name people by their address. It replaces those screens in Rounds 3, 6, 7, 8, 10 and 11. |
+| [Landing · Approved](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=407-11990) | The public landing, desktop and mobile, Light, Dark and Spanish, and its header on scroll. The pages of rounds 11 to 17 about it are superseded. |
 | [Archive · Discarded directions](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=78-8227) | Directions the maintainer rejected. Not a design. |
-
-The landing is not designed yet ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)).
 
 The brand variables (product name, domain, support email, brand colors) are the single place the brand is defined in design. See the [brand seam rule](../docs/product-experience.md#brand-seam-rule).
 
@@ -49,3 +48,16 @@ Assets that ship in the product live under `assets/`, each with its provenance a
 ## Iteration 1 archive
 
 The pen.dev file, HTML prototypes, identity and motion studies, generated videos, the source PLY and the vendored renderers live only at tag [`archive/95-iteration-1`](https://github.com/rudeayelo/aimharder-mcp/tree/archive/95-iteration-1). Read them with `git show archive/95-iteration-1:<path>`; never merge the tag.
+
+## Variables ahead of Figma
+
+`hosted/src/ui/figma-tokens.json` is the export of the design file, with these changes made in the browser for the landing ([#106](https://github.com/rudeayelo/aimharder-mcp/issues/106)). Until Figma has them, a new export would undo them:
+
+| Variable | Light | Dark | Before |
+| --- | --- | --- | --- |
+| `chat/person-bg`, `chat/person-text` | neutral/100, neutral/ink | neutral/700, neutral/0 | ink and white; primary-700 and white |
+| `chat/kettle-bg`, `chat/kettle-text` | primary-400, neutral/ink | primary-700, neutral/0 | New |
+| `closing/bg` | the same | neutral/800 | neutral/850 |
+| `closing/glow` | primary-900 | primary-900 | New |
+
+The page itself is also ahead: the hero (its chat, which fades towards the Kettle and has a field at the bottom, the Kettle's size and the living background), the bubbles, the closing, and no pause buttons anywhere. [Product experience](../docs/product-experience.md#landing) describes it.

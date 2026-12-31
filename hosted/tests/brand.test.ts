@@ -138,10 +138,7 @@ async function renderSurfaces(variant: string, brandModule?: string): Promise<Su
   expect((await fetch(origin + '/__fixture')).status).toBe(200);
   const cookie = await enter(worker, origin, person);
   const pages: Record<string, string> = {};
-  // There is no public home: signed out, the portal starts at Sign in.
-  const signedOutHome = await fetch(origin + '/', { redirect: 'manual' });
-  expect([signedOutHome.status, signedOutHome.headers.get('location')], '/ signed out').toEqual([303, '/sign-in']);
-  for (const [path, signedIn] of [['/sign-in', false], ['/accept-invitation?token=synthetic', false],
+  for (const [path, signedIn] of [['/', false], ['/sign-in', false], ['/accept-invitation?token=synthetic', false],
     ['/account', true], ['/connections', true], ['/connect-clients', true],
     ['/connect-clients/chatgpt', true], ['/connect-clients/hermes', true]] as const) {
     const response = await fetch(origin + path, signedIn ? { headers: { cookie } } : {});
