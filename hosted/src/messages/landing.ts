@@ -42,6 +42,7 @@ export const landing = messages({
     stopConversation: 'Stop and show the whole conversation',
     questionsMovement: { pause: 'Pause the questions', resume: 'Resume the questions' },
     diagramMovement: { pause: 'Pause the diagram', resume: 'Resume the diagram' },
+    diagramApps: (apps: string) => `AI apps in the diagram: ${apps}.`,
     startTitle: 'Two steps to get started',
     startText: (name: string) => `Connect with your AimHarder account and add ${name} to your AI apps. Ready in 2 minutes.`,
     faqTitle: 'Frequently asked questions',
@@ -49,7 +50,7 @@ export const landing = messages({
     writeToUs: 'Drop us a line.',
     questions: {
       access: { question: 'How do I get access?', answer: () => 'For now it is a pilot, by invitation only. If you have an invitation, open its link and sign in with the AimHarder account you already have. If you would like to join, email support and we will reply.' },
-      chats: { question: 'Which AI chats can I use?', answer: (apps: string) => `${apps}. Connect ChatGPT on a computer, in ChatGPT on the web: its phone app can’t add custom servers.` },
+      chats: { question: 'Which AI chats can I use?', answer: (tested: string, untested: string) => `${tested}. ${untested} should work too, but we have not tested them with our service yet. Connect ChatGPT on a computer, in ChatGPT on the web: its phone app can’t add custom servers.` },
       password: { question: 'What happens to my AimHarder password?', answer: () => 'You type it on our site and we store it encrypted. Our service can decrypt it to sign in to AimHarder for you. It never enters the chat, and your AI app never sees it.' },
       disconnect: { question: 'How do I disconnect it?', answer: () => 'In Settings, open AI apps and revoke the app: it can no longer use your account. To leave completely, delete your account there. That removes your saved password and every authorization. Your bookings and activity stay in AimHarder. Encrypted backups normally expire after 30 days, and after 60 days at most.' },
       official: { question: 'Is this an official AimHarder product?', answer: () => 'No. It is an independent project, not affiliated with or endorsed by AimHarder.' },
@@ -89,6 +90,7 @@ export const landing = messages({
     stopConversation: 'Parar y mostrar la conversación completa',
     questionsMovement: { pause: 'Pausar las preguntas', resume: 'Reanudar las preguntas' },
     diagramMovement: { pause: 'Pausar el diagrama', resume: 'Reanudar el diagrama' },
+    diagramApps: (apps: string) => `Apps de IA del diagrama: ${apps}.`,
     startTitle: 'Empieza en dos pasos',
     startText: (name: string) => `Conecta con tu cuenta de AimHarder y añade ${name} a tus apps de IA. Listo en 2 minutos.`,
     faqTitle: 'Preguntas frecuentes',
@@ -96,7 +98,7 @@ export const landing = messages({
     writeToUs: 'Escríbenos.',
     questions: {
       access: { question: '¿Cómo consigo acceso?', answer: () => 'De momento es un piloto, solo con invitación. Si tienes una, abre su enlace e inicia sesión con la cuenta de AimHarder que ya tienes. Si quieres unirte, escribe a soporte y te responderemos.' },
-      chats: { question: '¿Qué chats de IA puedo usar?', answer: (apps: string) => `${apps}. Conecta ChatGPT en un ordenador, en ChatGPT en la web: su app para el móvil no puede añadir servidores personalizados.` },
+      chats: { question: '¿Qué chats de IA puedo usar?', answer: (tested: string, untested: string) => `${tested}. ${untested} también deberían funcionar, pero todavía no los hemos probado con nuestro servicio. Conecta ChatGPT en un ordenador, en ChatGPT en la web: su app para el móvil no puede añadir servidores personalizados.` },
       password: { question: '¿Qué pasa con mi contraseña de AimHarder?', answer: () => 'La escribes en nuestra web y la guardamos cifrada. Nuestro servicio puede descifrarla para iniciar sesión en AimHarder por ti. Nunca entra en el chat, y tu app de IA nunca la ve.' },
       disconnect: { question: '¿Cómo lo desconecto?', answer: () => 'En Ajustes, abre Apps de IA y revoca la app: ya no podrá usar tu cuenta. Para dejarlo del todo, elimina allí tu cuenta. Eso borra tu contraseña guardada y todas las autorizaciones. Tus reservas y tu actividad se quedan en AimHarder. Las copias de seguridad cifradas caducan normalmente a los 30 días y, como máximo, a los 60.' },
       official: { question: '¿Es un producto oficial de AimHarder?', answer: () => 'No. Es un proyecto independiente. No está afiliado a AimHarder ni cuenta con su respaldo.' },

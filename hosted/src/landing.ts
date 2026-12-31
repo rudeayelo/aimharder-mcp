@@ -9,7 +9,7 @@ import { brand } from './brand.js';
 import { halfRowsFromMiddle, networkFans } from './landing-network.js';
 import { common } from './messages/common.js';
 import { landing } from './messages/landing.js';
-import { button, faq, icon, mark } from './ui/components.js';
+import { button, faq, icon, iconMark, mark } from './ui/components.js';
 import { attributes, escape } from './ui/html.js';
 import type { Locale } from './ui/i18n.js';
 import type { MarkName } from './ui/icons.js';
@@ -17,16 +17,23 @@ import { preferencesOf } from './ui/preferences.js';
 import { assets, contentSecurityPolicy, languageMenu, logo, pageHeaders, themeToggle } from './ui/shell.js';
 
 /**
- * The AI apps the landing names, in the hero, the drawing and the FAQ, in this
- * order. An app is here only when a real connection from it to the hosted
- * service is on record (docs/hosted-pilot-acceptance.md, docs/validation.md).
- * The drawing holds from two to six.
+ * The AI apps of the landing, in this order. The drawing shows them all, from
+ * two to six. `tested`: a real connection from it to the hosted service is on
+ * record (docs/hosted-test-environment.md); only those are under «Works with»,
+ * and the FAQ says which are not. Muse has no mark: the right to show it is not
+ * settled.
  */
-const apps: readonly { name: string; mark: MarkName }[] = [
-  { name: aiAppClients.chatgpt.name, mark: 'chatgpt' },
-  { name: aiAppClients.hermes.name, mark: 'hermes' },
+const apps: readonly { name: string; mark: MarkName | null; tested: boolean }[] = [
+  { name: aiAppClients.chatgpt.name, mark: 'chatgpt', tested: true },
+  { name: 'Claude', mark: 'claude', tested: true },
+  { name: aiAppClients.hermes.name, mark: 'hermes', tested: true },
+  { name: 'Muse', mark: null, tested: false },
+  { name: 'OpenClaw', mark: 'openclaw', tested: false },
+  { name: 'Raycast', mark: 'raycast', tested: true },
 ];
-const appNames = (locale: Locale) => new Intl.ListFormat(locale === 'es' ? 'es-ES' : 'en-GB').format(apps.map(app => app.name));
+const tested = apps.filter(app => app.tested), untested = apps.filter(app => !app.tested);
+const names = (locale: Locale, list: typeof apps) => new Intl.ListFormat(locale === 'es' ? 'es-ES' : 'en-GB').format(list.map(app => app.name));
+const appMark = (app: (typeof apps)[number]) => app.mark ? mark(app.mark) : iconMark('message-circle');
 
 /** The open-source package, also linked from the portal's FAQ. */
 export const repository = 'https://github.com/rudeayelo/aimharder-mcp';
@@ -63,7 +70,7 @@ function hero(locale: Locale, t: Text): string {
   const { ask, offer, confirm, done } = t.conversation;
   return `<section class="hero"><div class="hero-copy"><div class="hero-message"><h1>${headline}</h1><p class="hero-lead">${escape(t.lead)}</p></div>
 <div class="hero-act">${signIn(locale)}</div>
-<p class="hero-works">${escape(t.worksWith)} ${apps.map(app => `<span>${mark(app.mark)}${escape(app.name)}</span>`).join(' ')}</p></div>
+<p class="hero-works">${escape(t.worksWith)} ${tested.map(app => `<span>${appMark(app)}${escape(app.name)}</span>`).join(' ')}</p></div>
 <div class="hero-stage"><div class="hero-kettle"${attributes({ 'data-script': asset('landing-kettle.js'), 'data-body': asset('kettle/kettle-body-32k.sog') })}>${picture({ from: '40em', wide: { file: 'kettle/kettle-poster-hero-wide.webp', width: 759, height: 880 }, narrow: { file: 'kettle/kettle-poster-hero-narrow.webp', width: 594, height: 696 } })}<div class="hero-live"></div></div>
 <div class="hero-talk"><p class="bubble bubble--person">${prose(ask)}</p><p class="bubble bubble--answer"><span>${prose(offer)}</span></p><p class="bubble bubble--person hero-confirm">${prose(confirm)}</p><p class="bubble bubble--answer hero-done">${icon('check')}<span>${prose(done)}</span></p></div>
 <button class="motion-pause" type="button" hidden aria-label="${escape(t.stopConversation)}">${icon('pause', 'sm')}</button></div></section>`;
@@ -77,19 +84,19 @@ function questions(t: Text): string {
 }
 
 function network(locale: Locale, t: Text): string {
-  const names = apps.map((app, i) => `<span class="net-app net-app--${halfRowsFromMiddle(i, apps.length)}">${mark(app.mark)}<span class="net-name">${escape(app.name)}</span></span>`).join('');
+  const nodes = apps.map((app, i) => `<span class="net-app net-app--${halfRowsFromMiddle(i, apps.length)}">${appMark(app)}<span class="net-name">${escape(app.name)}</span></span>`).join('');
   return `<section class="net" id="how-it-works" aria-labelledby="net-title"><div class="net-flow">
 <div class="net-intro"><h2 id="net-title">${escape(t.startTitle)}</h2><p>${escape(t.startText(brand.name))}</p></div>
 <span class="net-from" aria-hidden="true">${(['light', 'dark'] as const).map(theme => `<img${attributes({ class: `net-from-${theme}`, src: asset(`aimharder/logo-${theme}.svg`), alt: '', loading: 'lazy' })}>`).join('')}</span>
 <span class="net-leg" aria-hidden="true"><i class="net-wire"></i><i class="net-run"><i class="net-pulse"></i><i class="net-pulse"></i></i></span>
 <span class="net-kettle" aria-hidden="true">${picture({ from: '70em', wide: { file: 'kettle/kettle-network-wide.webp', width: 3136, height: 2016 }, narrow: { file: 'kettle/kettle-network-narrow.webp', width: 3136, height: 2080 }, lazy: true })}</span>
 <span class="net-fans" aria-hidden="true">${networkFans(apps.length)}</span>
-<span class="net-apps" aria-hidden="true">${names}</span></div>
-<p class="visually-hidden">${escape(`${t.worksWith} ${appNames(locale)}.`)}</p>${pause(t.diagramMovement)}</section>`;
+<span class="net-apps" aria-hidden="true">${nodes}</span></div>
+<p class="visually-hidden">${escape(t.diagramApps(names(locale, apps)))}</p>${pause(t.diagramMovement)}</section>`;
 }
 
 function frequentQuestions(locale: Locale, t: Text): string {
-  const items = Object.values(t.questions).map(({ question, answer }) => ({ question, answer: answer(appNames(locale)) }));
+  const items = Object.values(t.questions).map(({ question, answer }) => ({ question, answer: answer(names(locale, tested), names(locale, untested)) }));
   return `<section class="help" id="faq" aria-labelledby="faq-title"><div><h2 id="faq-title">${escape(t.faqTitle)}</h2><p class="help-write">${escape(t.noAnswer)} <a href="mailto:${escape(brand.supportEmail)}">${escape(t.writeToUs)}</a></p></div>${faq(items)}</section>`;
 }
 
@@ -97,9 +104,8 @@ function frequentQuestions(locale: Locale, t: Text): string {
 function end(request: Request, t: Text): string {
   const preferences = preferencesOf(request);
   const c = common(preferences.locale);
-  // Privacy joins these links once its page exists (#139); no link may lead to a missing page.
   return `<div class="end"><section class="end-closing" aria-labelledby="closing-title"><h2 id="closing-title">${escape(t.closing.first)} <span>${escape(t.closing.then)}</span></h2>${signIn(preferences.locale)}</section>
-<footer class="end-footer"><nav class="end-links" aria-label="${escape(t.footer)}"><a href="${repository}" rel="noreferrer">GitHub</a><a href="mailto:${escape(brand.supportEmail)}">${escape(brand.supportEmail)}</a></nav><p class="footer-disclosure">${escape(c.disclosure)}</p><div class="footer-bottom"><p>${escape(c.copyright(brand.name, new Date().getUTCFullYear()))}</p><div class="footer-preferences">${languageMenu(preferences.locale, '/')}${themeToggle(preferences, '/')}</div></div></footer></div>`;
+<footer class="end-footer"><nav class="end-links" aria-label="${escape(t.footer)}"><a href="${repository}" rel="noreferrer">GitHub</a><a href="/privacy">${escape(c.privacy)}</a><a href="mailto:${escape(brand.supportEmail)}">${escape(brand.supportEmail)}</a></nav><p class="footer-disclosure">${escape(c.disclosure)}</p><div class="footer-bottom"><p>${escape(c.copyright(brand.name, new Date().getUTCFullYear()))}</p><div class="footer-preferences">${languageMenu(preferences.locale, '/')}${themeToggle(preferences, '/')}</div></div></footer></div>`;
 }
 
 export function landingPage(request: Request, env: HostedEnvironment): Response {

@@ -291,7 +291,7 @@ test('the keyboard goes through the page in reading order with a visible focus, 
   expect(seen.filter(({ indicator }) => !indicator)).toEqual([]);
   expect(seen.map(({ key }) => /\[(.*)\]$/.exec(key)![1])).toEqual([
     '/', '#how-it-works', '#faq', '/sign-in', '/sign-in', expect.anything(), expect.anything(), `mailto:${brand.supportEmail}`,
-    ...Array(5).fill(expect.anything()), '/sign-in', 'https://github.com/rudeayelo/aimharder-mcp', `mailto:${brand.supportEmail}`, expect.anything(), expect.anything(),
+    ...Array(5).fill(expect.anything()), '/sign-in', 'https://github.com/rudeayelo/aimharder-mcp', '/privacy', `mailto:${brand.supportEmail}`, expect.anything(), expect.anything(),
   ]);
   await context.close();
   for (const theme of ['light', 'dark'] as const) for (const width of [1280, 390]) {

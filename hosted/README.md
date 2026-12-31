@@ -44,7 +44,7 @@ Pages are server-rendered strings: `src/ui/components.ts` holds the components, 
 
 ### The landing
 
-`src/landing.ts` renders what `/` answers without a session, and holds the one list of AI apps that the hero, the drawing and the FAQ name (add an app there only when a real connection from it to the hosted service is on record). `src/landing-network.ts` computes the drawing for two to six apps, and `src/messages/landing.ts` has the texts. The page takes the logo, the footer controls and the response headers from the shell, and links `portal.css` and then its own `landing.css`, built from the rules in `src/ui/landing.css`.
+`src/landing.ts` renders what `/` answers without a session, and holds the one list of AI apps that the hero, the drawing and the FAQ name (mark an app as `tested` only when a real connection from it to the hosted service is on record). `src/landing-network.ts` computes the drawing for two to six apps, and `src/messages/landing.ts` has the texts. The page takes the logo, the footer controls and the response headers from the shell, and links `portal.css` and then its own `landing.css`, built from the rules in `src/ui/landing.css`.
 
 It is complete without a script. `browser/landing.js` adds the movement: `hero.js`, `questions.js` and `network.js`, with `writing.js` for how an answer is written. It imports `browser/landing-kettle.js`, the hero's live Kettle with three.js, only once the page is usable. `tests/landing.test.ts` checks who gets the page, its CSP and the apps; `tests/landing-browser.test.ts` checks it in Chromium. Decision: [the public landing at `/`](../docs/adr/2026-12-29-public-landing-at-the-root.md). What it says and why: [Product experience](../docs/product-experience.md#landing).
 

@@ -55,7 +55,7 @@ test('`/` is the landing without a session, expired or never there, and with one
   expect(isLanding(await expired.text())).toBe(true);
 });
 
-test('the hero, the drawing and the FAQ name the same AI apps, and only the FAQ says it is by invitation', async () => {
+test('«Works with» names only tested AI apps, the FAQ names those and says which are not tested, and only the FAQ says it is by invitation', async () => {
   for (const [locale, invitation, and] of [['en', /invitation/i, 'and'], ['es', /invitaci[oó]n/i, 'y']] as const) {
     const html = await (await home({ cookie: `portal_lang=${locale}` })).text();
     expect(html).toContain(`<html lang="${locale}"`);
@@ -64,10 +64,15 @@ test('the hero, the drawing and the FAQ name the same AI apps, and only the FAQ 
     const hero = text(part('<p class="hero-works">', '</p>')).slice(1);
     const drawing = text(part('<span class="net-apps"', '</div>'));
     expect(hero.length, locale).toBeGreaterThan(0);
-    expect(drawing, locale).toEqual(hero);
-    const list = `${hero.slice(0, -1).join(', ')} ${and} ${hero.at(-1)}`;
+    const untested = drawing.filter(app => !hero.includes(app));
+    expect(drawing.filter(app => hero.includes(app)), locale).toEqual(hero);
+    // Update with docs/hosted-test-environment.md: a claim that an app works needs its record.
+    expect(untested, locale).toEqual(['Muse', 'OpenClaw']);
+    const listed = (apps: string[]) => `${apps.slice(0, -1).join(', ')} ${and} ${apps.at(-1)}`;
     const faq = part('<section class="help"', '</section>');
-    expect(faq, locale).toContain(`<p>${list}.`);
+    expect(faq, locale).toContain(`<p>${listed(hero)}. ${listed(untested)} `);
+    expect(faq, locale).toMatch(/not tested|no los hemos probado/);
+    expect(html, locale).toContain('<a href="/privacy">');
     expect(faq, locale).toMatch(invitation);
     // Leaving says the same about the backups here and where the account is deleted.
     const backups = account(locale).accountDeletedBody.split('. ').at(-1)!;
