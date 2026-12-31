@@ -88,9 +88,9 @@ test('the hero plays once and rests as it was written, with the live Kettle in t
   expect(await talk.boundingBox()).toEqual(before);
   // A written answer has its final lines from the first word: nothing on the page shifts, by the browser's own measure.
   expect(await page.evaluate(after => new Promise(resolve => {
-    new PerformanceObserver(list => resolve(list.getEntries().filter(shift => shift.startTime > after).length)).observe({ type: 'layout-shift', buffered: true });
-    setTimeout(resolve, 500, 0);
-  }), fontsReady)).toBe(0);
+    new PerformanceObserver(list => resolve((list.getEntries() as (PerformanceEntry & { sources: { node: Element | null }[] })[]).filter(shift => shift.startTime > after).map(shift => [Math.round(shift.startTime - after), ...shift.sources.map(({ node }) => node?.className || node?.nodeName)]))).observe({ type: 'layout-shift', buffered: true });
+    setTimeout(resolve, 500, []);
+  }), fontsReady)).toEqual([]);
   expect((await watch(page)).draws).toBeGreaterThan(0);
   expect((await watch(page)).violations).toEqual([]);
   expect(errors).toEqual([]);
@@ -105,12 +105,12 @@ test('the hero plays once and rests as it was written, with the live Kettle in t
 /** The hero's conversation as it reads now: whether it plays, how many of its bubbles are being written and how many show. */
 const heroTalk = (page: Page) => page.locator('.hero-talk').evaluate(talk => ({ state: (talk as HTMLElement).dataset.talk, writing: talk.querySelectorAll('.writing').length, shown: [...talk.children].filter(bubble => getComputedStyle(bubble).opacity === '1').length }));
 const finished = { state: 'done', writing: 0, shown: 4 };
-test('on a phone, where the Kettle leaves little room, an answer is written on the same lines it rests on', async () => {
+test('on a phone, where the Kettle leaves little room, an answer is written on the same lines it rests on, and its dots stay where they are', async () => {
   const { page, context } = await open({ width: 390, locale: 'es' });
   await center(page, '.hero-talk');
-  // [lines while it is written, lines at rest] of each answer.
+  // [lines while it is written, lines at rest, places its dots have had] of each answer.
   const lines = await page.locator('.hero-talk').evaluate(talk => new Promise<number[][]>(resolve => {
-    const seen: number[][] = [], rows = (words: Element[]) => new Set(words.map(word => Math.round(word.getBoundingClientRect().top))).size;
+    const seen: number[][] = [], dots = [new Set<number>(), new Set<number>()], rows = (words: Element[]) => new Set(words.map(word => Math.round(word.getBoundingClientRect().top))).size;
     const look = () => {
       const copy = talk.querySelector('.writing');
       const answers = [...talk.querySelectorAll('.bubble--answer:not(.writing)')], bubble = answers.find(answer => !answer.classList.contains('is-said'));
@@ -118,14 +118,17 @@ test('on a phone, where the Kettle leaves little room, an answer is written on t
         const range = document.createRange();
         range.selectNodeContents(bubble.querySelector('span')!);
         const rest = new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size;
-        seen[answers.indexOf(bubble)] = [rows([...copy.querySelectorAll('i')]), rest];
+        const answer = answers.indexOf(bubble);
+        // Inside the bubble, which itself comes in from below.
+        dots[answer]!.add(Math.round(copy.querySelector('.dots b')!.getBoundingClientRect().top - copy.getBoundingClientRect().top));
+        seen[answer] = [rows([...copy.querySelectorAll('i')]), rest, dots[answer]!.size];
       }
       if ((talk as HTMLElement).dataset.talk === 'done') resolve(seen); else requestAnimationFrame(look);
     };
     look();
   }));
   expect(lines).toHaveLength(2);
-  for (const [written, rests] of lines) expect(written).toBe(rests);
+  for (const [written, rests, places] of lines) expect([written, places]).toEqual([rests, 1]);
   await context.close();
 }, 60_000);
 
@@ -164,18 +167,16 @@ async function followsMouse(page: Page) {
 }
 
 test('the Kettle has an emote for each answer: one while the first is on its way, one when the second is written', async () => {
-  const { page, context, begin } = await openKettleFirst();
-  const frames = async () => (await watch(page)).frames;
-  const resting = await frames();
+  // A Kettle that only takes note, and of how many bubbles had been said: the frames an emote draws depend on the machine.
+  const { page, context, begin } = await openKettleFirst(context => context.route('**/landing-kettle.*.js', route => route.fulfill({ contentType: 'text/javascript', body: `
+    window.played = [];
+    export const liveKettle = async stage => {
+      stage.classList.add('is-live');
+      return { state: {}, stop() {}, play: clip => window.played.push([clip, document.querySelectorAll('.hero-talk .is-said').length]) };
+    };` })));
   await begin();
-  const answers = page.locator('.hero-talk > .bubble--answer:not(.writing)');
-  await expect.poll(() => answers.first().evaluate(answer => answer.classList.contains('is-said')), { timeout: 15_000 }).toBe(true);
-  expect(await frames() - resting).toBeGreaterThan(5);
-  // The second answer has its place, but no words yet.
-  await page.waitForSelector('.hero-talk .writing', { timeout: 15_000 });
-  const before = await frames();
-  await page.waitForSelector('.hero-talk[data-talk=done]', { timeout: 15_000 });
-  await expect.poll(async () => await frames() - before, { timeout: 5000 }).toBeGreaterThan(8);
+  await page.waitForSelector('.hero-talk[data-talk=done]', { timeout: 30_000 });
+  expect(await page.evaluate(() => (window as unknown as { played: [string, number][] }).played)).toEqual([['look-around', 1], ['tilted-spin', 3]]);
   await context.close();
 }, 60_000);
 

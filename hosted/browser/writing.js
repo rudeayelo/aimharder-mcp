@@ -36,7 +36,7 @@ export function prepare(bubble) {
 
 /** The size of a bubble at each step (with the dots, after each group of words, complete) and the words each step adds. */
 export function measure(bubble) {
-  const text = bubble.querySelector('span'), words = [...bubble.querySelectorAll('i')];
+  const text = bubble.querySelector('span'), dots = bubble.querySelector('.dots'), words = [...bubble.querySelectorAll('i')];
   bubble.style.width = bubble.style.height = text.style.width = text.style.flex = '';
   text.style.display = 'block';
   const { width, height } = bubble.getBoundingClientRect(), full = { width: Math.ceil(width), height };
@@ -45,7 +45,9 @@ export function measure(bubble) {
   text.style.width = `${full.width - before - after}px`;
   // Beside an icon the text is a flex item, and would wrap again while the bubble is narrower than it.
   text.style.flex = 'none';
-  const steps = [{ width: 2 * after + bubble.querySelector('.dots').offsetWidth, height: line + 2 * top, words: [] }];
+  const steps = [{ width: 2 * after + dots.offsetWidth, height: line + 2 * top, words: [] }];
+  // The dots go where they are, whatever lines the bubble grows by.
+  dots.style.height = `${steps[0].height}px`;
   for (let i = 0, right = steps[0].width; i < words.length;) {
     // A group never crosses to the next line.
     const group = words.slice(i, i + some[steps.length % 5]).filter((word, _, [first]) => Math.abs(word.offsetTop - first.offsetTop) < 4), end = group.at(-1);
