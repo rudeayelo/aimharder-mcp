@@ -48,7 +48,7 @@ function brandValue(name: string, mode: Mode, brand: Brand): string | undefined 
     return brand.colors[key];
   }
   const depth = /^button-depth\/primary\/(\w+)$/.exec(name);
-  // A part missing here is an alias of a `brand/*` color in Figma, which resolveToken follows.
+  // A part missing here is an alias of a `brand/*` color in Figma, which resolveToken follows, or has no brand color in it.
   if (depth) return (brand.colors.buttonDepthPrimary[mode === 'Light' ? 'light' : 'dark'] as Record<string, string>)[depth[1]!];
   return undefined;
 }

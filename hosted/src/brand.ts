@@ -22,8 +22,8 @@ export type BrandColors = {
   primary: string; primary50: string; primary300: string; primary400: string; primary700: string;
   primary800: string; primary900: string; primary950: string;
   accent: string; accent100: string; accent900: string;
-  /** The primary button's own values, per theme. The rest of its look (bottom and ring in Light, hover in Dark) is a brand color above; `glow` is `primary` with opacity. */
-  buttonDepthPrimary: { light: { top: string; hover: string; glow: string }; dark: { top: string; bottom: string; ring: string; glow: string } };
+  /** The primary button's own values, per theme. The rest of its look (bottom and ring in Light, hover in Dark) is a brand color above, and its shadow in Dark is black. The Light `shadow` is `primary900` with opacity. */
+  buttonDepthPrimary: { light: { top: string; hover: string; shadow: string }; dark: { top: string; bottom: string; ring: string } };
 };
 export type Brand = {
   name: string;
@@ -54,8 +54,8 @@ export const brand: Brand = {
     accent100: '#fff0e2',
     accent900: '#3a2410',
     buttonDepthPrimary: {
-      light: { top: '#1f70c1', hover: '#2577ca', glow: '#2490f4b2' },
-      dark: { top: '#62b0f8', bottom: '#4ea3f1', ring: '#2f7fca', glow: '#2490f466' },
+      light: { top: '#1f70c1', hover: '#2577ca', shadow: '#0e4274cc' },
+      dark: { top: '#62b0f8', bottom: '#4ea3f1', ring: '#2f7fca' },
     },
   },
 };

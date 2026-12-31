@@ -35,8 +35,8 @@ function figmaBrand(): Brand {
       primary700: value('brand/primary-700'), primary800: value('brand/primary-800'), primary900: value('brand/primary-900'), primary950: value('brand/primary-950'),
       accent: value('brand/accent'), accent100: value('brand/accent-100'), accent900: value('brand/accent-900'),
       buttonDepthPrimary: {
-        light: { top: depth('Light', 'top'), hover: depth('Light', 'hover'), glow: depth('Light', 'glow') },
-        dark: { top: depth('Dark', 'top'), bottom: depth('Dark', 'bottom'), ring: depth('Dark', 'ring'), glow: depth('Dark', 'glow') },
+        light: { top: depth('Light', 'top'), hover: depth('Light', 'hover'), shadow: depth('Light', 'shadow') },
+        dark: { top: depth('Dark', 'top'), bottom: depth('Dark', 'bottom'), ring: depth('Dark', 'ring') },
       },
     },
   };

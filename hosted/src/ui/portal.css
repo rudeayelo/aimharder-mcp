@@ -99,7 +99,7 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
 
 /*
  * The face of every button and of the select trigger: a near-flat gradient, a
- * 1px ring in the same hue, a light line on the top edge and a short glow. The
+ * 1px ring in the same hue, a light line on the top edge and a short dark shadow. The
  * states read the tone's values; nothing moves, resizes or animates. The ring is
  * the border, so forced colors draw it and the gradient stops inside it.
  */

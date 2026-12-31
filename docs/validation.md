@@ -2111,5 +2111,6 @@ Every button and the select's trigger took the look described in the [rules for 
 - The secondary ring against the surface behind it measures 3.43:1 in Light (page and raised surface), and 4.29:1 (page) and 3.93:1 (raised surface) in Dark.
 - Checked by eye in headless Chromium with real pointer and keyboard input: the gallery's buttons and selects in every state, and Sign in, Account, consent, Participants and its confirmation layer at 390 and 1280 px, Light and Dark; Sign in and Participants at 200% text; Account with forced colors, where the ring still draws every button.
 - Checked once in Chromium: in a touch context, the computed background shows the pressed face while the finger is down and returns to rest after a tap (before the hover rule was limited to `@media (hover: hover)`, it kept the hover face). With a mouse, hover and pressed still change it.
+- The maintainer then asked for a darker shadow under the buttons, most of all the blue ones. Three candidates were compared by eye on the page and raised surfaces in both themes. In Dark the shadow is black: any blue or red in it reads as a glow, because the page is darker.
 
 Not verified: browsers without `corner-shape`, which use the plain `radius/md` corner. With forced colors, the focus ring and the switches are not visible; that was already so and is not changed here.
