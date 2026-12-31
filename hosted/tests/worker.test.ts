@@ -79,8 +79,8 @@ afterAll(async () => {
 test('unauthenticated MCP requests advertise maintained OAuth discovery without reaching upstream', async () => {
   const denied = await worker.dispatchFetch('http://localhost:8787/mcp', { method: 'POST' });
   expect(denied.status).toBe(401);
-  await new Promise(resolve => setTimeout(resolve, 50));
-  expect(observations.flatMap(batch => batch.events)).toContainEqual(expect.objectContaining({context: expect.objectContaining({event_type: 'http.completed', path: '/mcp', outcome: 'denied', http_status: 401})}));
+  // Telemetry is sent after the answer: a busy machine takes longer than any fixed wait.
+  await expect.poll(() => observations.flatMap(batch => batch.events), { timeout: 5000 }).toContainEqual(expect.objectContaining({context: expect.objectContaining({event_type: 'http.completed', path: '/mcp', outcome: 'denied', http_status: 401})}));
   expect(denied.headers.get('www-authenticate')).toContain('oauth-protected-resource');
   const metadata = await worker.dispatchFetch(
     'http://localhost:8787/.well-known/oauth-protected-resource/mcp'
