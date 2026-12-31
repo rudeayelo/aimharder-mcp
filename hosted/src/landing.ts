@@ -44,8 +44,6 @@ const prose = (text: string) => escape(text)
   .replace(/× (\d)/g, '×\u00a0$1');
 
 const signIn = (locale: Locale, compact = false) => button({ label: common(locale).signIn, href: '/sign-in', compact });
-/** Stops the movement of its section, and resumes it. The script shows it: without script nothing moves. `stop`: its name while the hero's conversation plays. */
-const pause = ({ pause, resume, stop }: { pause: string; resume: string; stop?: string }) => `<button class="motion-pause" type="button" hidden${attributes({ 'aria-label': stop ?? pause, 'data-stop': stop, 'data-pause': pause, 'data-resume': resume })}>${icon('pause', 'sm')}${icon('play', 'sm')}</button>`;
 
 type Picture = { file: string; width: number; height: number };
 /** The drawing's Kettle has one file per layout; the browser loads only the one that shows. */
@@ -62,7 +60,8 @@ function header(locale: Locale, t: Text): string {
  * The hero. Its conversation is written finished; the script plays it once.
  * The Kettle, who gives the answers, is a picture; the script replaces it with
  * the live one, drawn in `hero-live`, a stage larger than the body so that a hop
- * is not cut.
+ * is not cut. The field is a picture of a field, where the script types the
+ * person's messages; `data-longest` gives it its height from the start.
  */
 function hero(locale: Locale, t: Text): string {
   const headline = [...t.headline.first.map(escape), `<em>${t.headline.then.map(escape).join('<br>')}</em>`].join('<br>');
@@ -71,15 +70,15 @@ function hero(locale: Locale, t: Text): string {
 <div class="hero-act">${signIn(locale)}</div>
 <p class="hero-works">${escape(t.worksWith)} ${tested.slice(0, 3).map(app => `<span>${mark(app.mark)}${escape(app.name)}</span>`).join(' ')} <span>${escape(t.andMore)}</span></p></div>
 <div class="hero-stage"><div class="hero-kettle"${attributes({ 'data-script': asset('landing-kettle.js'), 'data-body': asset('kettle/kettle-body-32k.sog') })}><img${attributes({ src: asset('kettle/kettle-poster-hero.webp'), width: 570, height: 661, alt: '', draggable: 'false' })}><div class="hero-live"></div></div>
-<div class="hero-chat"><div class="hero-talk"><p class="bubble bubble--person">${prose(ask)}</p><p class="bubble bubble--answer"><span>${prose(offer)}</span></p><p class="bubble bubble--person hero-confirm">${prose(confirm)}</p><p class="bubble bubble--answer hero-done">${icon('check')}<span>${prose(done)}</span></p></div></div>
-${pause({ ...t.backgroundMovement, stop: t.stopConversation })}</div></section>`;
+<div class="hero-chat"><div class="hero-surface"></div><div class="hero-talk"><p class="bubble bubble--person">${prose(ask)}</p><p class="bubble bubble--answer"><span>${prose(offer)}</span></p><p class="bubble bubble--person hero-confirm">${prose(confirm)}</p><p class="bubble bubble--answer hero-done">${icon('check')}<span>${prose(done)}</span></p></div>
+<div class="hero-field" aria-hidden="true"><p class="hero-typing"${attributes({ 'data-longest': ask })}><span class="hero-placeholder">${escape(t.yourMessage)}</span></p><span class="hero-send">${icon('arrow-up', 'sm')}</span></div></div></div></section>`;
 }
 
 function questions(t: Text): string {
   const lines = t.questionLines.map(line => `<div class="ask-line"><ul>${line.map(question => `<li>${prose(question)}</li>`).join('')}</ul></div>`).join('');
   const talk = t.exchanges.map(({ question, answer, detail }) => `<li><p class="bubble bubble--person">${prose(question)}</p><p class="bubble bubble--answer"><span><b>${prose(answer)}</b> ${prose(detail)}</span></p></li>`).join('');
   return `<section class="ask" aria-labelledby="ask-title"><h2 id="ask-title">${escape(t.questionsTitle)}</h2>
-<div class="ask-stage"><div class="ask-texture" aria-hidden="true">${lines}</div><ul class="ask-talk" role="list">${talk}</ul>${pause(t.questionsMovement)}</div></section>`;
+<div class="ask-stage"><div class="ask-texture" aria-hidden="true">${lines}</div><ul class="ask-talk" role="list">${talk}</ul></div></section>`;
 }
 
 function network(locale: Locale, t: Text): string {
@@ -91,7 +90,7 @@ function network(locale: Locale, t: Text): string {
 <span class="net-kettle" aria-hidden="true">${picture({ from: '70em', wide: { file: 'kettle/kettle-network-wide.webp', width: 3136, height: 2016 }, narrow: { file: 'kettle/kettle-network-narrow.webp', width: 3136, height: 2080 }, lazy: true })}</span>
 <span class="net-fans" aria-hidden="true">${networkFans(apps.length)}</span>
 <span class="net-apps" aria-hidden="true">${nodes}</span></div>
-<p class="visually-hidden">${escape(t.diagramApps(names(locale, apps)))}</p>${pause(t.diagramMovement)}</section>`;
+<p class="visually-hidden">${escape(t.diagramApps(names(locale, apps)))}</p></section>`;
 }
 
 function frequentQuestions(locale: Locale, t: Text): string {
@@ -103,7 +102,7 @@ function frequentQuestions(locale: Locale, t: Text): string {
 function end(request: Request, t: Text): string {
   const preferences = preferencesOf(request);
   const c = common(preferences.locale);
-  return `<div class="end"><section class="end-closing" aria-labelledby="closing-title"><h2 id="closing-title">${escape(t.closing.first)} <span>${escape(t.closing.then)}</span></h2>${signIn(preferences.locale)}${pause(t.backgroundMovement)}</section>
+  return `<div class="end"><section class="end-closing" aria-labelledby="closing-title"><h2 id="closing-title">${escape(t.closing.first)} <span>${escape(t.closing.then)}</span></h2>${signIn(preferences.locale)}</section>
 <footer class="end-footer"><nav class="end-links" aria-label="${escape(t.footer)}"><a href="${repository}" rel="noreferrer">GitHub</a><a href="/privacy">${escape(c.privacy)}</a><a href="mailto:${escape(brand.supportEmail)}">${escape(brand.supportEmail)}</a></nav><p class="footer-disclosure">${escape(c.disclosure)}</p><div class="footer-bottom"><p>${escape(c.copyright(brand.name, new Date().getUTCFullYear()))}</p><div class="footer-preferences">${languageMenu(preferences.locale, '/')}${themeToggle(preferences, '/')}</div></div></footer></div>`;
 }
 

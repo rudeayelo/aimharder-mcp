@@ -79,10 +79,12 @@ Implements [the public landing at `/`](adr/2026-12-29-public-landing-at-the-root
 ### Local evidence
 
 - `hosted/tests/landing.test.ts`, at the Worker's HTTP boundary: a visitor and an expired session get the landing; a session in first setup, with setup complete or suspended leads where it did before. The visitor's page is never cached (`Cache-Control`, `Vary`). In both languages the hero names only tested apps of the drawing, the FAQ names every tested one and says which are not, only the FAQ mentions the invitation, and it says the same about the backups as the account deletion page.
-- `hosted/tests/landing-browser.test.ts`, in Chromium: no CSP violation and no request to another origin, also with the live Kettle; the Kettle's files are requested only after the page's `load`; Pause stops the questions and the drawing, and nothing runs once they are off-screen or the tab is hidden; the hero's button finishes the conversation and stops the Kettle and the background, the closing's resumes both backgrounds, and neither draws off-screen or in a hidden tab (the page is told that it has a GPU, which this browser lacks); leaving the screen or turning on reduced motion finishes it too; without WebGL, without the body or after losing WebGL the picture is back and the Kettle is released, without WebGL or a GPU the background is the still one, and without WebGL the hero's button hands its focus over, and the body is not loaded for a hero that is off-screen or with reduced motion; without JavaScript and with reduced motion the page is still and complete and the FAQ opens; keyboard order and visible focus; no horizontal scroll or cut text from 320 to 1920, and at 390 with text at 200 %.
+- `hosted/tests/landing-browser.test.ts`, in Chromium: no CSP violation and no request to another origin, also with the live Kettle; the Kettle's files are requested only after the page's `load`; the questions and the drawing run on screen, and nothing runs once they are off-screen or the tab is hidden; the backgrounds move, and do not draw off-screen, in a hidden tab or once reduced motion is turned on (the page is told that it has a GPU, which this browser lacks); a message goes up from the place of its typed words, on the same lines, and the field keeps its size; an answer is written on the lines it rests on; leaving the screen or turning on reduced motion finishes the hero's conversation, empties its field and stops the Kettle; assistive technology gets the conversation once and not the field; without WebGL, without the body or after losing WebGL the picture is back and the Kettle is released, without WebGL or a GPU the background is the still one, and the body is not loaded for a hero that is off-screen or with reduced motion; without JavaScript and with reduced motion the page is still and complete and the FAQ opens; keyboard order and visible focus; no horizontal scroll or cut text from 320 to 1920, and at 390 with text at 200 %.
 - `hosted/tests/portal-ui.test.ts`: when the service fails, `/` leads a visitor to Sign in, not to Settings.
 - Each new test was seen to fail with its behavior broken, and in the tests with several cases, each case. The hidden tab is simulated: headless Chromium has none to hide.
-- By hand: the hero's button is 48 px, touches no text from 320 to 1920 nor with text at 200 %, in both languages, and its icon, in the text's color, has at least 8:1 with any background it can have.
+- Measured in the browser every 16 px from 320 to 1300 and every 100 px up to 1920, in both languages: in the hero's field the longest message has the same lines as in its bubble (two, and three under 380 px), stays at least 42 px from the send button on the same line, or has the button under it, and the Kettle at rest leaves 8 px or more before the field. With text at 200 % the same holds from 352 px up; under that a word is wider than its bubble.
+- Seen frame by frame in recordings with a GPU, at 1280 and 390: the Kettle's emotes do not touch the field's text. When it squashes it covers up to 8 px of the field's empty edge.
+- The hero's conversation takes 9.5 to 9.7 s from the field in view to the end, of which 1.6 to 1.9 s are the first message being typed. Without the field it took 7.6 to 7.8 s.
 - Contrast with the moving backgrounds, against the furthest color each reaches where the text stands: in Light at least 8.1:1 for the hero's text and 3.2:1 for the large blue line of its headline; in Dark 10.2:1 and 4.2:1 (9.4:1 for the text over the brightest end of the gradient); in the closing 5.6:1 or more. The header's links stand on a strip that does not move, at 4.5:1. Bubbles: 6.2:1 and 12.6:1 in Light, 5.9:1 and 12:1 in Dark.
 - Safari was not checked here: WebKit does not start on this machine. The maintainer saw every part of the page in it except AimHarder's logo, whose files were replaced afterwards.
 - Root: 582 tests passed. Hosted, with the changes of 2026-12-31: 371 passed and 5 opt-in screenshot tests skipped, one file at a time and with 30-second limits, as in CI. With the default 5-second limit and full parallelism, this machine also times out on tests that restart the Worker, on `main` as well.
@@ -97,12 +99,12 @@ Transferred with Brotli at quality 4, through a local proxy that stands for the 
 
 | File | Transferred | On disk |
 | --- | --- | --- |
-| HTML (English) | 23.7 KB | 112.7 KB |
+| HTML (English) | 23.6 KB | 110.1 KB |
 | `portal.css` | 9.5 KB | 46.4 KB |
-| `landing.css` | 8.2 KB | 29.5 KB |
+| `landing.css` | 8.6 KB | 31.2 KB |
 | Fonts: Geist, Krona One | 29.4 KB, 10.4 KB | the same |
-| `landing.js` | 5.7 KB | 13.0 KB |
-| **Total without pictures and the Kettle** | **86.9 KB** | |
+| `landing.js` | 6.0 KB | 13.7 KB |
+| **Total without pictures and the Kettle** | **87.5 KB** | |
 | Hero picture | 36.1 KB | the same |
 | AimHarder's logo, Light / Dark | 37.5 KB / 11.1 KB | the same |
 | Drawing's picture, one per layout | 343.7 KB / 343.2 KB | the same |
@@ -112,11 +114,11 @@ At 390 with the processor slowed four times, three runs each:
 
 | | No network limit | 1.6 Mbit/s, 150 ms |
 | --- | --- | --- |
-| Largest paint | the headline, 152–184 ms | the headline, 724–728 ms |
-| Longest task before `load` | 56 ms | 64 ms |
-| `load` | 97–189 ms | 862–863 ms |
-| First request for the Kettle | 210–257 ms | 918–936 ms |
-| Longest task after it, the Kettle's | 150 ms | 147 ms |
+| Largest paint | the headline, 152–224 ms | the headline, 728–736 ms |
+| Longest task before the Kettle is asked for | 69 ms | 66 ms |
+| `load` | 104–157 ms | 855–863 ms |
+| First request for the Kettle | 228–288 ms | 922–928 ms |
+| Longest task after it, the Kettle's | 155 ms | 146 ms |
 | Layout shift | 0 | 0.0008 |
 
 The moving background adds no task of 50 ms or more to those the page has without it. At rest it takes 11 ms of the main thread in each second; the moving CSS gradients it was compared with took 20 ms. That is with a GPU. Without one the background does not start: drawn by the processor, it took half of the page's frames. The Kettle keeps its pace with it: 83 ms between frames, in the median and in the 95th percentile, with and without it.

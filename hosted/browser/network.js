@@ -1,7 +1,7 @@
 // The drawing «Two steps to get started»: the lines draw themselves once, and
 // then each app asks in turn. A question runs from the app to the Kettle and on
 // to AimHarder, and the answer runs back. It is one timeline of Web Animations:
-// it plays while the drawing can be seen and nobody has paused it.
+// it plays while the drawing can be seen.
 const calm = 'cubic-bezier(.45,0,.4,1)', out = 'cubic-bezier(.22,.8,.3,1)';
 /** The length of a pulse, in CSS pixels. */
 const size = 28;
@@ -15,10 +15,10 @@ const frames = {
 };
 
 export function playNetwork(section) {
-  const flow = section.querySelector('.net-flow'), button = section.querySelector('.motion-pause');
+  const flow = section.querySelector('.net-flow');
   const leg = flow.querySelector('.net-leg'), apps = [...flow.querySelectorAll('.net-app')], picture = flow.querySelector('.net-kettle img');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let seen = false, paused = false, time = 0, moves = [], total = 1;
+  let seen = false, time = 0, moves = [], total = 1;
   // Times in seconds. First: once, when it comes into view. Then: again and again.
   const once = (element, from, at, lasts, easing = out) => moves.push(element.animate([from, {}], { delay: at * 1000, duration: lasts * 1000, easing, fill: 'backwards' }));
   const loop = (element, keys) => moves.push(element.animate(
@@ -70,10 +70,8 @@ export function playNetwork(section) {
 
   const update = () => {
     if (reduced.matches) return;
-    const running = seen && !paused && !document.hidden;
+    const running = seen && !document.hidden;
     section.dataset.motion = running ? 'running' : 'paused';
-    section.toggleAttribute('data-paused', paused);
-    button.ariaLabel = paused ? button.dataset.resume : button.dataset.pause;
     // What has ended stays as it is: play() would start it again.
     moves.forEach(move => move.playState === 'finished' || (running ? move.play() : move.pause()));
   };
@@ -87,8 +85,6 @@ export function playNetwork(section) {
     moves.forEach(move => { move.currentTime = time; });
     update();
   };
-  button.hidden = false;
-  button.onclick = () => { paused = !paused; update(); };
   document.addEventListener('visibilitychange', update);
   reduced.addEventListener('change', draw);
   // On screen: 40 % of the drawing, or half of the window when the drawing is taller than that.

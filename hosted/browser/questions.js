@@ -6,7 +6,7 @@ import { arrival, beat, growth, measure, pauseBefore, prepare, readingTime, show
 const firstWait = 2500;
 
 export function playQuestions(section) {
-  const stage = section.querySelector('.ask-stage'), list = stage.querySelector('.ask-talk'), button = stage.querySelector('.motion-pause');
+  const stage = section.querySelector('.ask-stage'), list = stage.querySelector('.ask-talk');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   // Two copies of a line make the loop. One is wider than a 1920 px window plus its longest question, so no question is seen twice.
   for (const line of stage.querySelectorAll('.ask-line')) line.append(line.firstElementChild.cloneNode(true));
@@ -19,7 +19,7 @@ export function playQuestions(section) {
   const isAnswer = bubble => bubble.classList.contains('bubble--answer');
   bubbles.filter(isAnswer).forEach(prepare);
 
-  let steps = [], last = 2, shown = 0, wait = firstWait, paused = false, stageSeen = false, talkSeen = false, timer;
+  let steps = [], last = 2, shown = 0, wait = firstWait, stageSeen = false, talkSeen = false, timer;
   const written = () => shown >= steps[last].length - 1;
   const measureAll = () => {
     play.classList.add('measuring');
@@ -56,11 +56,9 @@ export function playQuestions(section) {
     update();
   };
   const update = () => {
-    const moving = stageSeen && !paused && !document.hidden;
+    const moving = stageSeen && !document.hidden;
     list.classList.toggle('is-behind', !reduced.matches);
     stage.dataset.motion = moving ? 'running' : 'paused';
-    stage.toggleAttribute('data-paused', paused);
-    button.ariaLabel = paused ? button.dataset.resume : button.dataset.pause;
     clearTimeout(timer);
     if (moving && talkSeen && !reduced.matches) timer = setTimeout(next, wait);
     else {
@@ -70,8 +68,6 @@ export function playQuestions(section) {
   };
   // The questions never change size while they play, so when they do it is a new width or text size.
   const fit = () => { measureAll(); shown = Math.min(shown, steps[last].length - 1); place(0); };
-  button.hidden = false;
-  button.onclick = () => { paused = !paused; update(); };
   document.addEventListener('visibilitychange', update);
   reduced.addEventListener('change', () => { update(); fit(); });
   // The layout with movement first: the sizes are measured in it.

@@ -1,5 +1,5 @@
-// The landing in a real Chromium: what moves, that it can be stopped and stops
-// off-screen, that the page is complete without movement or script, and that
+// The landing in a real Chromium: what moves, that it stops off-screen, in a
+// hidden tab and with reduced motion, that the page is complete without movement or script, and that
 // it can be read and used at any width, with large text and with a keyboard.
 import { existsSync } from 'node:fs';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -24,7 +24,7 @@ afterAll(async () => { await browser?.close(); await portal?.dispose(); expect(u
 
 type Options = { /** Runs before the page opens: what its requests get, or what the browser has. */ before?: (context: BrowserContext) => Promise<unknown>; width?: number; height?: number; locale?: 'en' | 'es'; theme?: 'light' | 'dark'; textScale?: number; context?: BrowserContextOptions };
 /** `frames`: how many frames the Kettle has drawn, each with several draw calls. `background`: how many the living backgrounds have, together. */
-type Watch = { violations: string[]; draws: number; frames: number; background: number; framesAtStop?: number };
+type Watch = { violations: string[]; draws: number; frames: number; background: number };
 async function open(options: Options = {}) {
   const width = options.width ?? 1280;
   const context = await browser.newContext({ viewport: { width, height: options.height ?? (width < 600 ? 844 : 900) }, ...options.context });
@@ -73,7 +73,7 @@ const slots = (page: Page) => page.locator('.ask-play').evaluate(play => [...pla
 
 test('the hero plays once and rests as it was written, with the live Kettle in the picture’s place; no CSP violation, nothing from another origin', async () => {
   const { page, context, requested, errors } = await open();
-  const talk = page.locator('.hero-talk'), before = await talk.boundingBox();
+  const talk = page.locator('.hero-talk'), chat = page.locator('.hero-chat'), before = await chat.boundingBox();
   const fontsReady = await page.evaluate(() => document.fonts.ready.then(() => performance.now()));
   await page.waitForSelector('.hero-talk[data-talk=playing]');
   await page.waitForSelector('.hero-kettle.is-live canvas', { timeout: 30_000 });
@@ -85,7 +85,7 @@ test('the hero plays once and rests as it was written, with the live Kettle in t
   expect(script).toBeGreaterThanOrEqual(loaded!);
   await page.waitForSelector('.hero-talk[data-talk=done]', { timeout: 30_000 });
   expect(await talk.locator('.bubble').evaluateAll(bubbles => bubbles.map(bubble => [getComputedStyle(bubble).opacity, bubble.classList.contains('writing')]))).toEqual(Array(4).fill(['1', false]));
-  expect(await talk.boundingBox()).toEqual(before);
+  expect(await chat.boundingBox()).toEqual(before);
   // A written answer has its final lines from the first word: nothing on the page shifts, by the browser's own measure.
   expect(await page.evaluate(after => new Promise(resolve => {
     new PerformanceObserver(list => resolve((list.getEntries() as (PerformanceEntry & { sources: { node: Element | null }[] })[]).filter(shift => shift.startTime > after).map(shift => [Math.round(shift.startTime - after), ...shift.sources.map(({ node }) => node?.className || node?.nodeName)]))).observe({ type: 'layout-shift', buffered: true });
@@ -94,6 +94,9 @@ test('the hero plays once and rests as it was written, with the live Kettle in t
   expect((await watch(page)).draws).toBeGreaterThan(0);
   expect((await watch(page)).violations).toEqual([]);
   expect(errors).toEqual([]);
+  // Assistive technology gets the conversation once, and no field: it is only a picture of one.
+  const said = await page.locator('.hero-chat').ariaSnapshot();
+  expect([said.split('Book me into').length - 1, said.includes('Your message')]).toEqual([1, false]);
   // The drawing's Kettle has a file for each layout, and only the one that shows is loaded.
   await center(page, '.net-flow');
   await page.waitForFunction(() => (document.querySelector('.net-kettle img') as HTMLImageElement).complete);
@@ -102,34 +105,61 @@ test('the hero plays once and rests as it was written, with the live Kettle in t
   await context.close();
 }, 90_000);
 
-/** The hero's conversation as it reads now: whether it plays, how many of its bubbles are being written and how many show. */
-const heroTalk = (page: Page) => page.locator('.hero-talk').evaluate(talk => ({ state: (talk as HTMLElement).dataset.talk, writing: talk.querySelectorAll('.writing').length, shown: [...talk.children].filter(bubble => getComputedStyle(bubble).opacity === '1').length }));
-const finished = { state: 'done', writing: 0, shown: 4 };
-test('on a phone, where the Kettle leaves little room, an answer is written on the same lines it rests on, and its dots stay where they are', async () => {
-  const { page, context } = await open({ width: 390, locale: 'es' });
-  await center(page, '.hero-talk');
-  // [lines while it is written, lines at rest, places its dots have had] of each answer.
-  const lines = await page.locator('.hero-talk').evaluate(talk => new Promise<number[][]>(resolve => {
-    const seen: number[][] = [], dots = [new Set<number>(), new Set<number>()], rows = (words: Element[]) => new Set(words.map(word => Math.round(word.getBoundingClientRect().top))).size;
-    const look = () => {
-      const copy = talk.querySelector('.writing');
-      const answers = [...talk.querySelectorAll('.bubble--answer:not(.writing)')], bubble = answers.find(answer => !answer.classList.contains('is-said'));
-      if (copy && bubble) {
-        const range = document.createRange();
-        range.selectNodeContents(bubble.querySelector('span')!);
-        const rest = new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size;
-        const answer = answers.indexOf(bubble);
-        // Inside the bubble, which itself comes in from below.
-        dots[answer]!.add(Math.round(copy.querySelector('.dots b')!.getBoundingClientRect().top - copy.getBoundingClientRect().top));
-        seen[answer] = [rows([...copy.querySelectorAll('i')]), rest, dots[answer]!.size];
-      }
-      if ((talk as HTMLElement).dataset.talk === 'done') resolve(seen); else requestAnimationFrame(look);
-    };
-    look();
-  }));
-  expect(lines).toHaveLength(2);
-  for (const [written, rests, places] of lines) expect([written, places]).toEqual([rests, 1]);
-  await context.close();
+/** The hero's conversation as it reads now: whether it plays, how many of its bubbles are being written and how many show, and what its field has. */
+const heroTalk = (page: Page) => page.locator('.hero-talk').evaluate(talk => ({ state: (talk as HTMLElement).dataset.talk, writing: talk.querySelectorAll('.writing').length, shown: [...talk.children].filter(bubble => getComputedStyle(bubble).opacity === '1').length, field: (talk.nextElementSibling as HTMLElement).innerText.trim() }));
+const finished = { state: 'done', writing: 0, shown: 4, field: 'Your message…' };
+test('a message goes up from the words typed in the field, which are on the same lines as in its bubble, and the field keeps its size', async () => {
+  for (const options of [{ locale: 'en' }, { locale: 'es', width: 390 }] as const) {
+    const { page, context } = await open(options);
+    await page.waitForSelector('.hero-talk[data-talk=playing]');
+    const seen = page.locator('.hero-chat').evaluate(chat => new Promise<{ typed: number[][]; sent: number[][]; heights: number[] }>(resolve => {
+      const talk = chat.querySelector<HTMLElement>('.hero-talk')!, field = chat.querySelector<HTMLElement>('.hero-field')!, heights = new Set<number>(), typed: number[][] = [], sent: number[][] = [];
+      const words = (element: Element) => { const range = document.createRange(); range.selectNodeContents(element); const { left, top, width, height } = range.getBoundingClientRect(); return [left, top, width, height].map(Math.round); };
+      new MutationObserver(changes => {
+        heights.add(field.offsetHeight);
+        // Told before the next frame: a sent bubble is still where its movement starts.
+        if (field.classList.contains('is-pressed')) typed.push(words(field.querySelector('.hero-typed')!));
+        for (const { target } of changes) if (target instanceof Element && target.matches('.bubble--person.is-said')) sent.push(words(target));
+        if (talk.dataset.talk === 'done') resolve({ typed, sent, heights: [...heights] });
+      }).observe(chat, { subtree: true, attributes: true, attributeFilter: ['class', 'data-talk'] });
+    }));
+    await center(page, '.hero-chat');
+    const { typed, sent, heights } = await seen;
+    expect(typed, options.locale).toHaveLength(2);
+    expect(heights, options.locale).toHaveLength(1);
+    typed.forEach((box, message) => box.forEach((value, side) => expect(Math.abs(value - sent[message]![side]!), `${options.locale}, message ${message + 1}: ${box} → ${sent[message]}`).toBeLessThanOrEqual(1)));
+    await context.close();
+  }
+}, 60_000);
+
+test('an answer is written on the same lines it rests on, never larger than there, and its dots stay where they are', async () => {
+  for (const options of [{ width: 390, locale: 'es' }, { width: 1280, locale: 'en' }] as const) {
+    const { page, context } = await open(options);
+    await center(page, '.hero-chat');
+    // [lines while it is written, lines at rest, places its dots have had, how much higher than at rest it has been] of each answer.
+    const lines = await page.locator('.hero-talk').evaluate(talk => new Promise<number[][]>(resolve => {
+      const seen: number[][] = [], dots = [new Set<number>(), new Set<number>()], over = [0, 0], rows = (words: Element[]) => new Set(words.map(word => Math.round(word.getBoundingClientRect().top))).size;
+      const look = () => {
+        const copy = talk.querySelector('.writing');
+        const answers = [...talk.querySelectorAll('.bubble--answer:not(.writing)')], bubble = answers.find(answer => !answer.classList.contains('is-said'));
+        if (copy && bubble) {
+          const range = document.createRange();
+          range.selectNodeContents(bubble.querySelector('span')!);
+          const rest = new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size;
+          const answer = answers.indexOf(bubble);
+          over[answer] = Math.max(over[answer]!, Math.round((copy as HTMLElement).offsetHeight - (bubble as HTMLElement).offsetHeight));
+          // Inside the bubble, which itself comes in from below.
+          dots[answer]!.add(Math.round(copy.querySelector('.dots b')!.getBoundingClientRect().top - copy.getBoundingClientRect().top));
+          seen[answer] = [rows([...copy.querySelectorAll('i')]), rest, dots[answer]!.size, over[answer]!];
+        }
+        if ((talk as HTMLElement).dataset.talk === 'done') resolve(seen); else requestAnimationFrame(look);
+      };
+      look();
+    }));
+    expect(lines).toHaveLength(2);
+    for (const [written, rests, places, over] of lines) expect([written, places, over], String(options.width)).toEqual([rests, 1, 0]);
+    await context.close();
+  }
 }, 60_000);
 
 /** A window so low that the conversation starts under it. */
@@ -180,84 +210,50 @@ test('the Kettle has an emote for each answer: one while the first is on its way
   await context.close();
 }, 60_000);
 
-test('one button stops all that moves in the hero, and it or the closing’s resumes the background of both, which runs only where it can be seen', async () => {
-  const { page, context, begin } = await openKettleFirst(withGPU);
-  const stop = page.locator('.hero .motion-pause'), name = (button: typeof stop) => button.getAttribute('aria-label');
-  const resting = (await watch(page)).frames;
-  await begin();
-  await page.waitForSelector('.hero .living.is-live', { timeout: 30_000 });
-  await moves(page, 'the hero');
-  await expect.poll(() => name(stop)).toBe('Stop the conversation and the background');
-  const { width, height } = (await stop.boundingBox())!;
-  expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
-  // The first question has been asked: the Kettle draws because it looks around.
-  await page.waitForSelector('.hero-talk .writing');
-  await expect.poll(async () => (await watch(page)).frames, { timeout: 5000 }).toBeGreaterThan(resting);
-  await stop.evaluate(button => button.addEventListener('click', () => { const { watch } = window as unknown as { watch: Watch }; watch.framesAtStop = watch.frames; }, { capture: true, once: true }));
-  await stop.press('Enter');
-  expect(await heroTalk(page)).toEqual(finished);
-  expect(await name(stop)).toBe('Resume the background');
-  expect(await stop.evaluate(button => button === document.activeElement)).toBe(true);
-  // One frame at most, the Kettle back at rest, however late a slow machine draws it. What is left of its emote is many more.
-  await page.waitForTimeout(2500);
-  const { frames, framesAtStop } = await watch(page);
-  expect(frames - framesAtStop!).toBeLessThanOrEqual(1);
-  expect(await heroTalk(page)).toEqual(finished);
-  await isStill(page, 'stopped');
-  // The closing was stopped too, and its button starts both.
-  await center(page, '.end-footer');
-  const closing = page.locator('.end .motion-pause');
-  await closing.waitFor();
-  expect(await name(closing)).toBe('Resume the background');
-  await isStill(page, 'the closing');
-  await closing.click();
-  expect([await name(closing), await name(stop)]).toEqual(Array(2).fill('Pause the background'));
-  await moves(page, 'the closing');
-  await hide(page, true);
-  await isStill(page, 'a hidden tab');
-  await hide(page, false);
-  await moves(page, 'the tab again');
-  await center(page, '.net-flow');
-  await isStill(page, 'off-screen');
-  await context.close();
-}, 60_000);
-
-test('the background follows a change of reduced motion while the page is open, never appears while paused, and its button does not lose the focus', async () => {
+test('the background of the hero and of the closing moves only where it can be seen, and follows a change of reduced motion while the page is open', async () => {
   const { page, context } = await open({ before: withGPU, context: { reducedMotion: 'reduce' } });
   await isStill(page, 'reduced motion');
   expect(await page.locator('.living').count()).toBe(0);
   // Nobody scrolls: the hero was already on screen.
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.waitForSelector('.hero .living.is-live', { timeout: 30_000 });
-  await page.locator('.hero .motion-pause').click();
-  // The closing is seen for the first time when all is paused: its button is there, its background is the styles' own.
+  await moves(page, 'the hero');
+  await hide(page, true);
+  await isStill(page, 'a hidden tab');
+  await hide(page, false);
+  await moves(page, 'the tab again');
+  await center(page, '.net-flow');
+  await isStill(page, 'off-screen');
   await center(page, '.end-footer');
-  const closing = page.locator('.end .motion-pause');
-  await closing.waitFor();
-  expect(await page.locator('.end .living.is-live').count()).toBe(0);
-  await closing.press('Enter');
   await page.waitForSelector('.end .living.is-live');
+  await moves(page, 'the closing');
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await closing.waitFor({ state: 'hidden' });
-  expect(await page.evaluate(() => document.activeElement!.className)).toBe('end-closing');
+  await isStill(page, 'reduced motion turned on');
+  expect(await page.locator('.living:visible').count()).toBe(0);
   await context.close();
 }, 60_000);
 
 test('the hero is finished at once when it leaves the screen or reduced motion is turned on, and does not start afterwards', async () => {
   const leaves = await open({ width: 390 });
-  await leaves.page.waitForSelector('.hero-talk .writing');
+  await center(leaves.page, '.hero-chat');
+  await leaves.page.waitForSelector('.hero-field.has-text');
   await center(leaves.page, '.end-footer');
   await expect.poll(() => heroTalk(leaves.page), { timeout: 2000 }).toEqual(finished);
   await leaves.context.close();
 
-  const turnsOn = await open();
+  // The first message is sent: the Kettle draws because it looks around.
+  const turnsOn = await openKettleFirst(), frames = async () => (await watch(turnsOn.page)).frames, resting = await frames();
+  await turnsOn.begin();
   await turnsOn.page.waitForSelector('.hero-talk .writing');
-  await turnsOn.page.focus('.hero .motion-pause');
+  await expect.poll(frames, { timeout: 5000 }).toBeGreaterThan(resting);
   await turnsOn.page.emulateMedia({ reducedMotion: 'reduce' });
-  // Without reading any style before: that would change the order in which the browser tells the page and takes the focus away.
+  // Without reading any style before: that would change the order in which the browser tells the page.
   await turnsOn.page.waitForFunction(() => document.querySelector<HTMLElement>('.hero-talk')!.dataset.talk === 'done', undefined, { timeout: 2000 });
   expect(await heroTalk(turnsOn.page)).toEqual(finished);
-  expect(await turnsOn.page.evaluate(() => document.activeElement!.className)).toBe('hero-talk');
+  await turnsOn.page.waitForTimeout(500);
+  const stopped = await frames();
+  await turnsOn.page.waitForTimeout(1000);
+  expect(await frames()).toBe(stopped);
   await turnsOn.context.close();
 
   // Turned on before the conversation has come into view.
@@ -290,13 +286,6 @@ test('a Kettle that cannot be drawn leaves its picture and nothing running, and 
     expect(await page.locator('.hero-kettle img').evaluate(image => getComputedStyle(image).visibility), name).toBe('visible');
     // Without a GPU the background is the styles' own, and still.
     expect(await page.locator('.living').count(), name).toBe(0);
-    if (name === 'no WebGL') {
-      // The button is there only for the conversation, and gives it the focus when it goes.
-      await page.locator('.hero .motion-pause').press('Enter');
-      expect(await heroTalk(page)).toEqual(finished);
-      expect(await page.locator('.hero .motion-pause').isVisible()).toBe(false);
-      expect(await page.evaluate(() => document.activeElement!.className)).toBe('hero-talk');
-    }
     expect(errors, name).toEqual([]);
     await context.close();
   }
@@ -319,22 +308,14 @@ test('a Kettle that cannot be drawn leaves its picture and nothing running, and 
   }
 }, 90_000);
 
-test('the questions and the drawing move on screen, stop with their own pause, and nothing runs off-screen or in a hidden tab', async () => {
+test('the questions and the drawing move on screen, and nothing runs off-screen or in a hidden tab', async () => {
   const { page, context } = await open({ width: 390 });
   await page.waitForSelector('.hero-kettle.is-live', { timeout: 30_000 });
-  for (const [section, stage, what] of [['.ask', '.ask-stage', 'the questions'], ['.net', '.net-flow', 'the diagram']] as const) {
+  for (const [section, stage] of [['.ask', '.ask-stage'], ['.net', '.net-flow']] as const) {
     await center(page, stage);
     await page.waitForSelector(`${section} [data-motion=running], ${section}[data-motion=running]`);
     await expect.poll(() => running(page, section)).toBeGreaterThan(0);
-    const pause = page.locator(`${section} .motion-pause`);
-    expect(await pause.getAttribute('aria-label')).toBe(`Pause ${what}`);
     if (section === '.ask') { const start = await slots(page); await expect.poll(() => slots(page), { timeout: 10_000 }).not.toBe(start); }
-    await pause.click();
-    expect(await pause.getAttribute('aria-label')).toBe(`Resume ${what}`);
-    await expect.poll(() => running(page, section)).toBe(0);
-    if (section === '.ask') { const still = await slots(page); await page.waitForTimeout(4000); expect(await slots(page)).toBe(still); }
-    await pause.click();
-    await expect.poll(() => running(page, section)).toBeGreaterThan(0);
     await hide(page, true);
     await expect.poll(() => running(page, section), { message: `${section} hidden` }).toBe(0);
     await hide(page, false);
@@ -351,18 +332,19 @@ test('the questions and the drawing move on screen, stop with their own pause, a
   await context.close();
 }, 90_000);
 
-test('without JavaScript, and with reduced motion, the page is still, complete and readable, without a pause, a live Kettle or a living background', async () => {
+test('without JavaScript, and with reduced motion, the page is still, complete and readable, without a live Kettle or a living background', async () => {
   for (const [name, context] of [['no script', { javaScriptEnabled: false }], ['reduced motion', { reducedMotion: 'reduce' }]] as const) {
     const opened = await open({ width: 390, context });
     const { page, requested } = opened;
     await page.waitForLoadState('networkidle');
     for (const bubble of await page.locator('.hero-talk .bubble').all()) expect(await bubble.evaluate(element => getComputedStyle(element).opacity), name).toBe('1');
+    expect(await page.locator('.hero-field').innerText(), name).toContain('Your message…');
     expect(await page.locator('.hero-kettle img').isVisible(), name).toBe(true);
     // The first two exchanges are on the page; the rest are for assistive technology.
     const exchanges = await page.locator('.ask-talk li').evaluateAll(items => items.map(item => item.getBoundingClientRect().height > 1));
     expect(exchanges, name).toEqual([true, true, false, false, false, false]);
     expect(await page.locator('.net-app').first().isVisible(), name).toBe(true);
-    expect(await page.locator('.motion-pause:visible, .living').count(), name).toBe(0);
+    expect(await page.locator('.living').count(), name).toBe(0);
     expect(await page.evaluate(() => document.getAnimations().filter(animation => animation.playState === 'running').length), name).toBe(0);
     expect(requested.filter(path => /landing-kettle|\.sog/.test(path)), name).toEqual([]);
     const answer = page.locator('#faq .faq-answer').first();
@@ -376,15 +358,11 @@ test('without JavaScript, and with reduced motion, the page is still, complete a
 test('the keyboard goes through the page in reading order with a visible focus, and the text has AA contrast in both themes', async () => {
   const { page, context } = await open({ before: withGPU });
   await page.waitForSelector('.hero-talk[data-talk=done]', { timeout: 30_000 });
-  // The closing's button comes with its background, when it is first seen.
-  await center(page, '.end-footer');
-  await page.locator('.end .motion-pause').waitFor();
-  await center(page, '.top');
   const seen = await focusWalk(page);
   expect(seen.filter(({ indicator }) => !indicator)).toEqual([]);
   expect(seen.map(({ key }) => /\[(.*)\]$/.exec(key)![1])).toEqual([
-    '/', '#how-it-works', '#faq', '/sign-in', '/sign-in', expect.anything(), expect.anything(), expect.anything(), `mailto:${brand.supportEmail}`,
-    ...Array(5).fill(expect.anything()), '/sign-in', expect.anything(), 'https://github.com/rudeayelo/aimharder-mcp', '/privacy', `mailto:${brand.supportEmail}`, expect.anything(), expect.anything(),
+    '/', '#how-it-works', '#faq', '/sign-in', '/sign-in', `mailto:${brand.supportEmail}`,
+    ...Array(5).fill(expect.anything()), '/sign-in', 'https://github.com/rudeayelo/aimharder-mcp', '/privacy', `mailto:${brand.supportEmail}`, expect.anything(), expect.anything(),
   ]);
   await context.close();
   for (const theme of ['light', 'dark'] as const) for (const width of [1280, 390]) {
@@ -396,7 +374,7 @@ test('the keyboard goes through the page in reading order with a visible focus, 
 }, 90_000);
 
 /** Text or controls that end outside the window: the hero clips what does not fit instead of widening the page. */
-const cut = (page: Page) => page.locator(':is(h1, h2, p, .button, .bubble, .net-name, summary, .end-links a):visible').evaluateAll(elements => elements
+const cut = (page: Page) => page.locator(':is(h1, h2, p, .button, .bubble, .hero-placeholder, .net-name, summary, .end-links a):visible').evaluateAll(elements => elements
   .filter(element => !element.closest('.ask-texture, .ask-play, .visually-hidden, .ask-talk li:nth-child(n + 3), .ask-talk.is-behind'))
   .filter(element => { const { left, right } = element.getBoundingClientRect(); return left < 0 || right > innerWidth + 0.5 || element.scrollWidth > element.clientWidth + 1; })
   .map(element => `${element.tagName}.${element.className} «${element.textContent!.trim().slice(0, 30)}»`));

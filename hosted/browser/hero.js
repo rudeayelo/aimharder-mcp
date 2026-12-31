@@ -1,50 +1,34 @@
 // The hero: its conversation plays once, when it is first seen, and rests as
 // the server wrote it. The live Kettle comes when the page is already usable,
-// and has one emote for each answer. Neither waits for the other. One button
-// ends the conversation at once and stops the background; when the conversation
-// is over it stays for the background.
+// and has one emote for each answer. Neither waits for the other.
 import { arrival, beat, growth, measure, pauseBefore, prepare, readingTime, show } from './writing.js';
 
-const firstWait = 600;
+/** From the empty field to the first caret, and from the caret to the first letter. */
+const firstWait = 250, caretWait = 350;
+/** Between letters: how long, and how it varies. A word takes a little longer to start. */
+const letter = 40, uneven = [1, 0.7, 1.3, 0.85, 1.1, 0.6, 1.45];
+/** The message complete in its field, the button down, and the way up to its place. */
+const beforeSending = 260, press = 150, rise = 640;
+/** From a complete answer to the caret of the person's: they read it meanwhile. */
+const thinking = 1000;
 /** The Kettle's emote for each answer: it looks for the class while the first is on its way, and spins when the second says it is booked. */
 const emotes = { 'asked 1': 'look-around', 'answered 2': 'tilted-spin' };
 
-/** How the background follows the hero's own gradient: from 11 % to 82 % of the way between its colors. */
-const look = { still: [0.107, 0.714], drift: [0.3, 0.1] };
-
-export function playHero(hero, background) {
-  const talk = hero.querySelector('.hero-talk'), stage = hero.querySelector('.hero-kettle'), button = hero.querySelector('.motion-pause');
+export function playHero(hero) {
+  const chat = hero.querySelector('.hero-chat'), stage = hero.querySelector('.hero-kettle');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let talking = false, living = false;
-  const update = () => {
-    // A button that goes away with the focus would send it to the top of the page: the conversation keeps it.
-    if (!talking && !living && document.activeElement === button) {
-      talk.tabIndex = -1;
-      talk.focus({ preventScroll: true });
-    }
-    button.hidden = !talking && !living;
-    hero.toggleAttribute('data-paused', !talking && background.paused);
-    button.ariaLabel = button.dataset[talking ? 'stop' : background.paused ? 'resume' : 'pause'];
-  };
-  background.add(hero, look, value => { living = value; update(); });
-  let stop;
-  button.onclick = () => {
-    background.paused = talking || !background.paused;
-    if (talking) stop();
-  };
   if (reduced.matches) return;
   /** `emote`: the one for this moment of the conversation, which a Kettle that comes late still plays. */
   let kettle = null, emote;
   const act = () => { if (emote) kettle?.play(emote); };
 
   // If the script came so late that the styles already showed the conversation, it stays as it is.
-  if (getComputedStyle(talk.firstElementChild).opacity === '0') {
-    const end = converse(talk, playing => { talking = playing; update(); }, moment => { emote = emotes[moment]; act(); });
-    stop = () => {
+  if (getComputedStyle(chat.querySelector('.bubble')).opacity === '0') {
+    const end = converse(chat, moment => { emote = emotes[moment]; act(); });
+    reduced.addEventListener('change', () => {
       end();
       if (Object.values(emotes).includes(kettle?.state.clip)) kettle.stop();
-    };
-    reduced.addEventListener('change', stop, { once: true });
+    }, { once: true });
   }
 
   const load = () => {
@@ -70,18 +54,58 @@ export function playHero(hero, background) {
 }
 
 /**
- * Plays the bubbles in their final places. Tells its moments to `cue`:
- * 'asked 1' when the first answer is due, 'answered 1' when its words start,
- * and so on; nothing when it ends. Tells `playing` when it starts and when it
- * is over. Returns what ends it at once, finished and for good.
+ * Plays the conversation, each bubble in its final place: the person's messages
+ * are typed in the field and go up from it, the answers are written. Tells its
+ * moments to `cue`: 'asked 1' when the first message is sent, 'answered 1' when
+ * the words of its answer start, and so on; nothing when it ends. Returns what
+ * ends it at once, finished and for good.
  */
-function converse(talk, playing, cue) {
+function converse(chat, cue) {
+  const talk = chat.querySelector('.hero-talk'), field = chat.querySelector('.hero-field'), typing = field.querySelector('.hero-typing');
   const bubbles = [...talk.children];
-  let timer, end, turn = 0;
+  let timer, end, flight, turn = 0;
   const wait = time => new Promise(resolve => { timer = setTimeout(resolve, time); });
-  const say = async bubble => {
+  const box = element => { const range = document.createRange(); range.selectNodeContents(element); return range.getBoundingClientRect(); };
+  const empty = () => { typing.querySelectorAll('.hero-typed, .hero-caret').forEach(element => element.remove()); field.classList.remove('has-text', 'is-pressed'); };
+
+  /** The whole message is in the field from the start, on its final lines, and is uncovered letter by letter: no box moves, so the page has no layout to do. */
+  const type = async message => {
+    const typed = document.createElement('span'), caret = document.createElement('i'), range = document.createRange();
+    typed.className = 'hero-typed';
+    typed.textContent = message;
+    caret.className = 'hero-caret';
+    typing.append(typed, caret);
+    const { left, top } = typing.getBoundingClientRect();
+    const letters = [...message].map((_, i) => {
+      range.setStart(typed.firstChild, i);
+      range.setEnd(typed.firstChild, i + 1);
+      const at = range.getBoundingClientRect();
+      return { right: at.right - left, top: at.top - top, bottom: at.bottom - top };
+    });
+    const uncover = ({ right, top, bottom }) => {
+      typed.style.clipPath = `polygon(0 0, 100% 0, 100% ${top}px, ${right}px ${top}px, ${right}px ${bottom}px, 0 ${bottom}px)`;
+      caret.style.transform = `translate(${right + 1}px,${top}px)`;
+    };
+    uncover({ ...letters[0], right: -2 });
+    await wait(caretWait);
+    field.classList.add('has-text');
+    for (const [i, place] of letters.entries()) {
+      uncover(place);
+      await wait(i === letters.length - 1 ? beforeSending : letter * uneven[i % uneven.length] * (message[i] === ' ' ? 1.6 : 1));
+    }
+    return typed;
+  };
+  const ask = async bubble => {
+    const typed = await type(bubble.textContent);
+    field.classList.add('is-pressed');
+    await wait(press);
+    // The text has the same lines in both places, so the bubble starts with its words exactly over the typed ones.
+    const from = box(typed), to = box(bubble);
+    empty();
     bubble.classList.add('is-said');
-    if (bubble.nextElementSibling) await wait(pauseBefore);
+    flight = bubble.animate([{ transform: `translate(${from.left - to.left}px,${from.top - to.top}px)` }, { transform: 'none' }], { duration: rise, easing: 'cubic-bezier(.35,0,.15,1)' });
+    cue(`asked ${++turn}`);
+    await wait(pauseBefore);
   };
   const write = async bubble => {
     // What is written is a copy over the bubble, which keeps its place for the page and its text for assistive technology.
@@ -90,8 +114,6 @@ function converse(talk, playing, cue) {
     prepare(copy);
     copy.style.left = `${bubble.offsetLeft}px`;
     copy.style.top = `${bubble.offsetTop}px`;
-    // Out of the flow it would have the whole chat for its lines, the Kettle's place too.
-    copy.style.maxWidth = `${bubble.getBoundingClientRect().width}px`;
     talk.append(copy);
     const steps = measure(copy);
     copy.style.setProperty('--time', `${growth}ms`);
@@ -107,23 +129,25 @@ function converse(talk, playing, cue) {
     copy.remove();
   };
   const play = async () => {
-    playing(true);
     await wait(firstWait);
     for (const bubble of bubbles) {
-      const answer = bubble.classList.contains('bubble--answer');
-      if (answer) await write(bubble); else { await say(bubble); }
-      if (answer && bubble !== bubbles.at(-1)) await wait(readingTime(bubble) - arrival);
-      else if (!answer) cue(`asked ${++turn}`);
+      if (!bubble.classList.contains('bubble--answer')) await ask(bubble);
+      else {
+        await write(bubble);
+        if (bubble !== bubbles.at(-1)) await wait(thinking);
+      }
     }
     end();
   };
   talk.dataset.talk = 'playing';
   const width = innerWidth;
-  // It ends at once, finished, when it leaves the screen or its lines may change.
-  const seen = new IntersectionObserver(([entry]) => {
-    if (entry.isIntersecting && !timer) void play();
-    else if (!entry.isIntersecting && timer) end();
-  });
+  // It starts when the field where the first message is typed can be seen, and ends at once, finished, when the chat leaves the screen or its lines may change.
+  const seen = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting, intersectionRatio } of entries) {
+      if (target === field && intersectionRatio >= .5 && !timer) void play();
+      else if (target === chat && !isIntersecting && timer) end();
+    }
+  }, { threshold: [0, .5] });
   const resized = () => { if (innerWidth !== width) end(); };
   end = () => {
     clearTimeout(timer);
@@ -131,10 +155,12 @@ function converse(talk, playing, cue) {
     seen.disconnect();
     removeEventListener('resize', resized);
     talk.querySelectorAll('.writing').forEach(copy => copy.remove());
+    flight?.cancel();
+    empty();
     talk.dataset.talk = 'done';
-    playing(false);
   };
   addEventListener('resize', resized);
-  seen.observe(talk);
+  seen.observe(chat);
+  seen.observe(field);
   return end;
 }

@@ -59,3 +59,5 @@ The pen.dev file, HTML prototypes, identity and motion studies, generated videos
 | `chat/kettle-bg`, `chat/kettle-text` | primary-400, neutral/ink | primary-700, neutral/0 | New |
 | `closing/bg` | the same | neutral/800 | neutral/850 |
 | `closing/glow` | primary-900 | primary-900 | New |
+
+The page itself is also ahead: the hero (its chat, which fades towards the Kettle and has a field at the bottom, the Kettle's size and the living background), the bubbles, the closing, and no pause buttons anywhere. [Product experience](../docs/product-experience.md#landing) describes it.

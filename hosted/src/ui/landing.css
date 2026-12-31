@@ -74,15 +74,6 @@ h2 { padding: 0 var(--gutter); text-align: center; text-wrap: balance; font: var
 .dots b:nth-child(3) { animation-delay: 300ms !important; }
 @keyframes think { 0%, 60%, 100% { opacity: .35; } 30% { opacity: 1; } }
 
-/* Pause: only a small icon at rest. The icon, not its target, sits on the gutter. */
-.motion-pause { position: absolute; right: calc(var(--gutter) - var(--space-4)); bottom: var(--space-2); width: var(--size-touch-target); height: var(--size-touch-target); padding: var(--space-4); border: 0; border-radius: var(--radius-md); background: none; color: var(--color-icon-secondary); cursor: pointer; }
-.motion-pause:hover { background: var(--color-surface-hover); }
-.motion-pause .icon { display: block; }
-.motion-pause .icon + .icon, [data-paused] .motion-pause .icon:first-child { display: none; }
-[data-paused] .motion-pause .icon + .icon { display: block; }
-/* The hero's and the closing's are not here: the script hides them, once the focus the first may have is safe. */
-@media (prefers-reduced-motion: reduce) { .ask .motion-pause, .net .motion-pause { display: none; } }
-
 /*
  * The living background of the hero and of the closing (browser/background.js):
  * a small canvas over the section's own gradient and under everything else. Its
@@ -115,16 +106,39 @@ h1 em { font-style: normal; color: var(--color-text-brand); }
 .hero-works .mark path { fill: currentColor; }
 /*
  * --k: the Kettle's width. --aside and --below: how far it stands out of the chat.
- * The answers start after it, so it never covers them, and it jumps up a free column.
+ * The answers and the field start after it, so it never covers them, and it jumps up a free column.
  */
-.hero-stage { --k: min(122px, 32vw); --aside: 8px; --below: 60px; position: relative; margin-left: calc(-1 * var(--aside)); padding: 0 0 var(--below) var(--aside); }
-.hero-chat { border: var(--border-width-default) solid var(--color-border-subtle); border-radius: var(--radius-xl); background: var(--color-surface-raised); box-shadow: var(--shadow-elevation-3); }
-.hero-talk { position: relative; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5) var(--space-3) var(--space-5) calc(var(--k) - var(--aside) + var(--space-2)); }
-.hero-talk .bubble { --bubble-pad: var(--space-4); max-width: min(100%, 15rem, max(100% - 24px, 13rem)); padding: var(--space-3) var(--bubble-pad); }
+.hero-stage { --k: min(122px, 32vw); --aside: 4px; --below: 60px; position: relative; margin-left: calc(-1 * var(--aside)); padding: 0 0 var(--below) var(--aside); }
+.hero-chat { --bubble-pad: var(--space-4); position: relative; isolation: isolate; padding: var(--space-5) var(--space-3) var(--space-3) calc(var(--k) - var(--aside) + var(--space-2)); }
+/*
+ * The chat's surface fades towards the Kettle, its border and its shadow with it:
+ * the mask is on a layer as much larger than the surface as the shadow needs.
+ */
+.hero-surface { --around: 80px; position: absolute; z-index: -1; inset: calc(-1 * var(--around)); pointer-events: none; -webkit-mask-image: var(--fade); mask-image: var(--fade);
+  --fade: linear-gradient(to right, transparent var(--around), rgb(0 0 0 / .1) calc(var(--around) + 10%), rgb(0 0 0 / .35) calc(var(--around) + 18%), rgb(0 0 0 / .7) calc(var(--around) + 27%), rgb(0 0 0 / .92) calc(var(--around) + 35%), #000 calc(var(--around) + 42%)); }
+.hero-surface::before { content: ""; position: absolute; inset: var(--around); border: var(--border-width-default) solid var(--color-border-subtle); border-radius: var(--radius-xl); background: var(--color-surface-raised); box-shadow: var(--shadow-elevation-3); }
+/* Over the field, from which the sent messages come. */
+.hero-talk { position: relative; z-index: 1; display: flex; flex-direction: column; gap: var(--space-3); }
+.hero-talk .bubble { max-width: min(100%, 15rem, max(100% - 24px, 13rem)); padding: var(--space-3) var(--bubble-pad); }
 .hero-talk .hero-done { display: flex; gap: var(--space-2); max-width: 100%; }
 .hero-done span { text-wrap: balance; }
 .hero-done .icon { width: 20px; height: 1.5rem; }
-.hero .motion-pause { right: calc(-1 * var(--space-2)); bottom: calc(-1 * var(--space-2)); color: var(--color-text-primary); }
+/*
+ * The field is a picture of one (browser/hero.js types in it). Its text has the
+ * width that the bubble's has, so a message has the same lines in both, and it
+ * is as high as the longest message from the start. The button has a row of its own
+ * where that message leaves it no room.
+ */
+.hero-field { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin-top: var(--space-5); padding: calc(var(--space-3) - var(--border-width-default)) calc(var(--bubble-pad) - var(--border-width-default)); border: var(--border-width-default) solid var(--color-border-default); border-radius: var(--radius-lg); background: var(--color-surface-raised); box-shadow: var(--shadow-elevation-1); cursor: default; user-select: none; -webkit-user-select: none; }
+.hero-typing { position: relative; display: grid; max-width: calc(min(100% + 2 * var(--bubble-pad), 15rem, max(100% + 2 * var(--bubble-pad) - 24px, 13rem)) - 2 * var(--bubble-pad)); }
+.hero-typing::after { content: attr(data-longest); visibility: hidden; }
+.hero-typing > *, .hero-typing::after { grid-area: 1 / 1; min-width: 0; }
+.hero-placeholder { color: var(--color-text-secondary); transition: opacity 200ms 240ms ease-out; }
+.has-text .hero-placeholder { opacity: 0; transition: none; }
+.hero-caret { position: absolute; left: 0; top: 0; width: 2px; height: 1.25em; border-radius: 1px; background: var(--color-text-link); }
+.hero-send { display: grid; place-items: center; align-self: flex-end; width: 36px; height: 36px; margin: 0 calc(-1 * var(--space-2)) calc(-1 * var(--space-1)) auto; border-radius: 50%; background: var(--chat-person-bg); color: var(--color-text-secondary); transition: background-color 160ms ease-out, color 160ms ease-out, transform 150ms ease-out; }
+.has-text .hero-send { background: var(--color-text-secondary); color: var(--color-surface-raised); }
+.is-pressed .hero-send { transform: scale(.84); }
 .hero-kettle { position: absolute; z-index: 1; left: 0; bottom: 0; width: var(--k); aspect-ratio: 570 / 661; }
 .hero-kettle::before { content: ""; position: absolute; left: 15%; right: 15%; bottom: 0; height: 7.3%; border-radius: 50%; background: var(--hero-kettle-shadow); filter: blur(calc(var(--k) / 40)); }
 .hero-kettle img { position: relative; display: block; width: 100%; height: 100%; }
@@ -142,8 +156,7 @@ h1 em { font-style: normal; color: var(--color-text-brand); }
   .hero { padding-inline: calc(var(--gutter) - var(--edge)); }
   .hero-act .button { flex: none; }
   .hero-stage { --k: 264px; --aside: 124px; --below: 56px; width: 100%; max-width: 660px; margin: 0 auto; }
-  .hero-talk { padding: var(--space-8) var(--space-6) var(--space-8) calc(var(--k) - var(--aside) + var(--space-4)); }
-  .hero .motion-pause { right: calc(-1 * var(--space-4)); bottom: calc(-1 * var(--space-5)); }
+  .hero-chat { padding: var(--space-8) var(--space-6) var(--space-6) calc(var(--k) - var(--aside) + var(--space-4)); }
 }
 @media (min-width: 70em) {
   .hero { display: grid; grid-template-columns: 480px minmax(0, 1fr); align-items: center; gap: var(--space-8); min-height: 640px; }
@@ -153,7 +166,8 @@ h1 em { font-style: normal; color: var(--color-text-brand); }
   .hero-lead { font: var(--text-body-l); }
   .hero-act { margin-top: var(--space-8); }
   .hero-works { margin-top: var(--space-12); }
-  .hero-stage { margin-right: 0; }
+  /* The whole Kettle from 1280 px; under that it leaves the messages their two lines. */
+  .hero-stage { --k: min(264px, 20.625vw); --aside: calc(var(--k) * .47); margin-right: 0; }
 }
 /*
  * The conversation plays once (browser/hero.js). Its bubbles wait hidden, in
@@ -165,10 +179,12 @@ h1 em { font-style: normal; color: var(--color-text-brand); }
 }
 @keyframes hero-show { to { opacity: 1; } }
 .hero-talk[data-talk=playing] .bubble:not(.is-said, .writing) { opacity: 0; }
-.hero-talk[data-talk=playing] .bubble--person.is-said { animation: hero-say 500ms var(--out) backwards, hero-show-in 300ms 180ms ease-out backwards; }
+/* A sent message goes up from the field (browser/hero.js) while the bubble takes shape around its words. */
+.hero-talk[data-talk=playing] .bubble--person.is-said { animation: hero-shape 260ms ease-out backwards; }
 .hero-talk .writing { position: absolute; margin: 0; animation: hero-say 500ms var(--out) backwards, hero-show-in 300ms 180ms ease-out backwards; transition: width var(--time) var(--out), height var(--time) var(--out); }
 .hero-talk .writing .icon { transition: opacity 200ms ease-out; }
 .hero-talk .has-dots .icon { opacity: 0; }
+@keyframes hero-shape { from { background-color: var(--color-surface-raised); } }
 @keyframes hero-say { from { transform: translateY(16px); } }
 @keyframes hero-show-in { from { opacity: 0; } }
 
@@ -342,7 +358,6 @@ h1 em { font-style: normal; color: var(--color-text-brand); }
 .end-closing h2 { padding: 0; text-align: left; color: var(--color-text-secondary); }
 .end-closing h2 span { display: block; color: var(--color-text-primary); }
 .end-closing .button { align-self: flex-start; }
-.end .motion-pause { top: var(--space-2); bottom: auto; right: calc(var(--gutter) - var(--edge) - var(--space-4)); }
 .end-footer { display: flex; flex-direction: column; gap: var(--space-4); margin-top: var(--space-16); color: var(--color-text-secondary); }
 .end-links { display: flex; flex-wrap: wrap; gap: 0 var(--space-6); font: var(--text-label-s); }
 .end-links a { display: flex; align-items: center; min-height: var(--size-control-compact); color: var(--color-text-primary); overflow-wrap: anywhere; }

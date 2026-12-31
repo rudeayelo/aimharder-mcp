@@ -1,9 +1,8 @@
 // The living background of the hero and of the closing: the gradient that the
 // styles already draw, moved slowly by a fragment shader in a small canvas over
 // it. The styles' gradient is the first paint, and stays when there is no WebGL
-// or no GPU behind it, no script or reduced motion. It comes when the page is already usable, runs
-// only on screen in a visible tab, and is one thing for the reader: stopping it
-// in one place stops it in both.
+// or no GPU behind it, no script or reduced motion. It comes when the page is
+// already usable, and runs only on screen in a visible tab.
 
 /** The canvas has this size whatever its place: the picture has no detail to lose, and it is scaled up. Much smaller, and the grain that hides the bands would show. */
 const width = 480, height = 300;
@@ -76,64 +75,55 @@ async function painter(canvas, { still, drift }) {
   };
 }
 
-export function livingBackgrounds() {
+/** After everything the page itself needs, in a quiet moment. */
+const usable = new Promise(resolve => {
+  const later = () => (window.requestIdleCallback ?? setTimeout)(resolve);
+  if (document.readyState === 'complete') later(); else addEventListener('load', later, { once: true });
+});
+
+export async function livingBackground(section, look) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)'), dark = matchMedia('(prefers-color-scheme: dark)');
-  const usable = new Promise(resolve => {
-    const later = () => (window.requestIdleCallback ?? setTimeout)(resolve);
-    if (document.readyState === 'complete') later(); else addEventListener('load', later, { once: true });
-  });
-  const updates = [];
-  let paused = false;
-  const update = () => updates.forEach(each => each());
+  let paint, timer, seen = false, asked = false, shown = false, seconds = 0;
+  const draw = () => paint.draw(seconds);
+  const dress = () => { if (paint && shown) { paint.dress(); draw(); } };
+  /** Gets the canvas ready. It shows only when it may also move: until then the styles' own background is there. */
+  const prepare = async () => {
+    asked = true;
+    const canvas = document.createElement('canvas');
+    Object.assign(canvas, { className: 'living', width, height, ariaHidden: 'true' });
+    canvas.addEventListener('webglcontextlost', () => { paint = undefined; canvas.remove(); update(); });
+    section.prepend(canvas);
+    const ready = await painter(canvas, look);
+    if (!ready || !canvas.isConnected) return canvas.remove();
+    paint = ready;
+    update();
+  };
+  const next = () => {
+    const mine = timer = setTimeout(() => requestAnimationFrame(() => {
+      // Stopped since then, and perhaps started again.
+      if (timer !== mine) return;
+      seconds += frame / 1000;
+      draw();
+      next();
+    }), frame);
+  };
+  const update = () => {
+    if (seen && !asked && !reduced.matches) void prepare();
+    const runs = Boolean(paint) && seen && !document.hidden && !reduced.matches;
+    if (runs && !shown) {
+      shown = true;
+      dress();
+      section.querySelector('.living').classList.add('is-live');
+    }
+    if (runs && !timer) next();
+    if (!runs) timer = clearTimeout(timer);
+  };
   document.addEventListener('visibilitychange', update);
   reduced.addEventListener('change', update);
-  return {
-    get paused() { return paused; },
-    set paused(value) { paused = value; update(); },
-    /** `changed` is told whether the section has a background that can move, whenever that or `paused` may have changed. */
-    async add(section, look, changed) {
-      let paint, timer, seen = false, asked = false, shown = false, seconds = 0;
-      const draw = () => paint.draw(seconds);
-      const dress = () => { if (paint && shown) { paint.dress(); draw(); } };
-      /** Gets the canvas ready. It shows only when it may also move: until then the styles' own background is there. */
-      const prepare = async () => {
-        asked = true;
-        const canvas = document.createElement('canvas');
-        Object.assign(canvas, { className: 'living', width, height, ariaHidden: 'true' });
-        canvas.addEventListener('webglcontextlost', () => { paint = undefined; canvas.remove(); update(); });
-        section.prepend(canvas);
-        const ready = await painter(canvas, look);
-        if (!ready || !canvas.isConnected) return canvas.remove();
-        paint = ready;
-        update();
-      };
-      const next = () => {
-        const mine = timer = setTimeout(() => requestAnimationFrame(() => {
-          // Stopped since then, and perhaps started again.
-          if (timer !== mine) return;
-          seconds += frame / 1000;
-          draw();
-          next();
-        }), frame);
-      };
-      updates.push(() => {
-        if (seen && !asked && !reduced.matches) void prepare();
-        const runs = Boolean(paint) && seen && !paused && !document.hidden && !reduced.matches;
-        if (runs && !shown) {
-          shown = true;
-          dress();
-          section.querySelector('.living').classList.add('is-live');
-        }
-        if (runs && !timer) next();
-        if (!runs) timer = clearTimeout(timer);
-        changed(Boolean(paint) && !reduced.matches);
-      });
-      dark.addEventListener('change', dress);
-      await usable;
-      new IntersectionObserver(entries => {
-        seen = entries.at(-1).isIntersecting;
-        update();
-      }).observe(section);
-    },
-  };
+  dark.addEventListener('change', dress);
+  await usable;
+  new IntersectionObserver(entries => {
+    seen = entries.at(-1).isIntersecting;
+    update();
+  }).observe(section);
 }
