@@ -87,7 +87,7 @@ Implements [the public landing at `/`](adr/2026-12-29-public-landing-at-the-root
 - The hero's conversation takes 9.5 to 9.7 s from the field in view to the end, of which 1.6 to 1.9 s are the first message being typed. Without the field it took 7.6 to 7.8 s.
 - Contrast with the moving backgrounds, against the furthest color each reaches where the text stands: in Light at least 8.1:1 for the hero's text and 3.2:1 for the large blue line of its headline; in Dark 10.2:1 and 4.2:1 (9.4:1 for the text over the brightest end of the gradient); in the closing 5.6:1 or more. The header's links stand on a strip that does not move, at 4.5:1. Bubbles: 6.2:1 and 12.6:1 in Light, 5.9:1 and 12:1 in Dark.
 - Safari was not checked here: WebKit does not start on this machine. The maintainer saw every part of the page in it except AimHarder's logo, whose files were replaced afterwards.
-- Root: 582 tests passed. Hosted, with the changes of 2026-12-31: 371 passed and 5 opt-in screenshot tests skipped, one file at a time and with 30-second limits, as in CI. With the default 5-second limit and full parallelism, this machine also times out on tests that restart the Worker, on `main` as well.
+- Root: 586 tests passed. Hosted, with the changes of 2026-12-31: 373 passed and 5 opt-in screenshot tests skipped, one file at a time and with 30-second limits, as in CI. With the default 5-second limit and full parallelism, this machine also times out on tests that restart the Worker, on `main` as well.
 
 ### Against the approved page
 
