@@ -4,9 +4,11 @@ To release, go back or restore, use the [operations guide](hosted-operations.md)
 
 It began as the operator setup for the local [invited portal](hosted-admission.md), [ticket #71](https://github.com/rudeayelo/aimharder-mcp/issues/71). On 2026-10-18 the user authorized creating this test environment without purchases or plan changes. This is not authorization for a production launch, billing activation, broader token permissions, a new mail provider or real AimHarder actions. The user subsequently supplied an existing Resend token for this mail gate; the [Resend decision](adr/2026-10-18-resend-transactional-delivery.md) records that additional authorization. The [test-environment decision](adr/2026-10-18-isolated-cloudflare-test-environment.md) records the boundary.
 
-Current deployment, 2026-12-31: `main` at `261d4dfa`, version `94933719`, deployment `91c4a49c`, on `https://aimdeeper.com` ([record](#landing-and-button-style-release-2026-12-31)).
+Current deployment, 2027-01-01: `main` at `84285728`, version `d1a6e3d8`, deployment `f049f269`, on `https://aimdeeper.com` ([record](#share-card-release-2027-01-01)).
 
-Previous deployment, 2026-12-30: `main` at `13b54ef4`, version `84300d21`, deployment `eb93df1e`, on `https://aimdeeper.com` ([record](#class-limit-release-2026-12-30)).
+Previous deployment, 2026-12-31: `main` at `261d4dfa`, version `94933719`, deployment `91c4a49c`, on `https://aimdeeper.com` ([record](#landing-and-button-style-release-2026-12-31)).
+
+Earlier deployment, 2026-12-30: `main` at `13b54ef4`, version `84300d21`, deployment `eb93df1e`, on `https://aimdeeper.com` ([record](#class-limit-release-2026-12-30)).
 
 Earlier deployment, 2026-12-30: `main` at `052a9661`, version `faa75ec5`, deployment `7a782de2`, on `https://aimdeeper.com` ([record](#guides-without-a-client-id-release-2026-12-30)).
 
@@ -366,6 +368,19 @@ Approved by the maintainer and done with `pnpm release:hosted deploy`. It publis
 | Previous version, for the rollback | `84300d21-85da-42d8-9db7-e6cc5c46fd87` |
 
 No migration, setting or binding changed, and the command's smoke checks passed. In headless Chromium without a session, Light and Dark, the landing (1280 and 390 px), Sign in and Privacy (390 px) answered 200 with the new buttons, no failed request and no console error. An authorized `/mcp` request answered 200 on the new version at 20:38, and LogNorth had no errors up to 20:39. Not checked on the hosted service: the pages of a signed-in session, and Safari.
+
+### Share card release (2027-01-01)
+
+Approved by the maintainer and done with `pnpm release:hosted deploy`. It publishes the landing's link preview and Spanish for a request that names no language ([#234](https://github.com/rudeayelo/aimharder-mcp/pull/234)).
+
+| Item | Value |
+| --- | --- |
+| Source | `842857289365a004d2208b24183e0071f7e5650b` |
+| Version | `d1a6e3d8-7a66-4c39-a12d-f3d76007f7b7` |
+| Deployment | `f049f269-5226-4ad1-a688-632a054987ab`, on 2026-12-31 at 23:28 UTC |
+| Previous version, for the rollback | `94933719-e830-4e52-9b28-dd2a0288f3b0` |
+
+No migration, setting or binding changed, and the command's smoke checks passed. On `https://aimdeeper.com`, without a session, the landing declares its tags in Spanish for no language and `es`, and in English for `en` and `fr`. Both cards answered 200 as `image/png`, with the same bytes as the repository's files. Sign in, a refused invitation, Privacy and the FAQ declare only the site's name. Not checked: the preview drawn by Telegram or another app.
 
 ## Complex prescription code-only rollout (2026-10-21)
 

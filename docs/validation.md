@@ -2200,4 +2200,6 @@ The landing declares its title, description and card for link previews, and a re
 - The `<head>` of a local build was read with no header and with `es`, `en` and `fr`: no header gives the same as `es`, and `fr` the same as `en`.
 - The two cards exported from Figma were compared by eye with the approved pictures. The bubbles differ by 1 to 3 px in size.
 
-Not verified: a real preview in Telegram or any other app, which needs the deployed page, and an invitation email sent through the JSON API without a language, which now follows the same rule and is Spanish.
+The tags and cards were then read on the [deployed page](hosted-test-environment.md#share-card-release-2027-01-01).
+
+Not verified: a real preview in Telegram or any other app, and an invitation email sent through the JSON API without a language, which now follows the same rule and is Spanish.
