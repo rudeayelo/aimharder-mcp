@@ -6,6 +6,8 @@ Superseded in part, 2026-11-25: the product name AIHarder used below is supersed
 
 Amended in part, 2026-12-25: the hosted portal keeps one generated export of the Figma variables as the source of its CSS tokens, as decided in [portal shell, static files, page CSP, language and theme](2026-12-25-portal-shell-assets-csp-and-preferences.md). Figma stays the source of truth; the export is regenerated from it, never edited by hand.
 
+Amended in part, 2026-12-31 (AIMH-34): there is no exporter yet. Until one exists, `figma-tokens.json` is updated by hand, only to match variables already changed in Figma. The exception is the landing's hero, bubbles and closing, which the maintainer changed in the browser first ([#106](https://github.com/rudeayelo/aimharder-mcp/issues/106)): their variables are ahead of Figma until it follows ([list](../../design/README.md#variables-ahead-of-figma)). `hosted/tests/tokens.test.ts` checks that the portal's tokens match the file; it does not read Figma.
+
 ## Context
 
 Design iteration 1 started in pen.dev (`design/ahmcp.pen`) with HTML prototypes for motion and interaction, then moved to the Figma file [AIHarder — Design](https://www.figma.com/design/9jDoWpeUEGTbtMoENvbzAB) on 2026-11-05. That file carries the landing study, the Kettle and the logo, but also dozens of near-duplicate components, provisional foundations and incomplete journey screens. Building the redesign on top of it would inherit that debt. Keeping pen.dev, Figma and HTML studies as parallel sources left no single place to check what is current.

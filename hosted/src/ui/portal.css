@@ -1,8 +1,9 @@
 /*
  * Portal component rules. Values come from the design tokens (tokens.ts) as
  * var(--…); the only literal lengths are the layout constants below, which
- * Figma draws as frame sizes rather than variables. Every class here is
- * produced by a function in components.ts or shell.ts.
+ * Figma draws as frame sizes rather than variables, and the button's smoothed
+ * corner radius. Every class here is produced by a function in components.ts
+ * or shell.ts.
  */
 :root {
   --shell-header-height: 72px;
@@ -11,7 +12,6 @@
   --shell-column-settings: 720px;
   --document-contents: 224px;
   --layer-column: 400px;
-  --motion-press: 200ms;
 }
 @media (min-width: 48rem) {
   :root { --shell-header-height: 56px; }
@@ -97,45 +97,58 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
 .text-small { font: var(--text-body-s); letter-spacing: var(--text-body-s-tracking); }
 .prose { display: flex; flex-direction: column; gap: var(--space-3); overflow-wrap: anywhere; }
 
-/* Buttons: tactile, a minimum height, and labels that wrap so 200% text never clips. */
+/*
+ * The face of every button and of the select trigger: a near-flat gradient, a
+ * 1px ring in the same hue, a light line on the top edge and a short glow. The
+ * states read the tone's values; nothing moves, resizes or animates. The ring is
+ * the border, so forced colors draw it and the gradient stops inside it.
+ */
+.button, .select select {
+  --button-from: var(--button-top); --button-to: var(--button-bottom);
+  border: var(--border-width-default) solid var(--button-ring); border-radius: var(--radius-md);
+  background: linear-gradient(var(--button-from), var(--button-to)) padding-box, var(--button-ring) border-box;
+  box-shadow: var(--button-shadow); color: var(--button-text);
+  font: var(--text-label-m); letter-spacing: var(--text-label-m-tracking); cursor: pointer;
+}
+/* Smoother corners where the browser has them; the larger radius keeps the same visual size. */
+@supports (corner-shape: superellipse(1.3)) {
+  .button, .select select { border-radius: 14px; corner-shape: superellipse(1.3); }
+}
+.button--primary {
+  --button-text: var(--color-action-primary-text); --button-ring: var(--button-depth-primary-ring); --button-shadow: var(--shadow-button-primary);
+  --button-top: var(--button-depth-primary-top); --button-bottom: var(--button-depth-primary-bottom); --button-light: var(--button-depth-primary-hover);
+}
+.button--secondary, .select select {
+  --button-text: var(--color-action-secondary-text); --button-ring: var(--color-action-secondary-border); --button-shadow: var(--shadow-button-secondary);
+  --button-top: var(--button-depth-secondary-top); --button-bottom: var(--button-depth-secondary-bottom); --button-light: var(--button-depth-secondary-hover);
+}
+.button--destructive {
+  --button-text: var(--color-action-destructive-text); --button-ring: var(--button-depth-destructive-ring); --button-shadow: var(--shadow-button-destructive);
+  --button-top: var(--button-depth-destructive-top); --button-bottom: var(--button-depth-destructive-bottom); --button-light: var(--button-depth-destructive-hover);
+}
+/* Only where the pointer can hover: a tap would leave the hover face on. */
+@media (hover: hover) {
+  :is(.button, .select select):hover { --button-from: var(--button-light); }
+}
+:is(.button, .select select):active { --button-from: var(--button-bottom); --button-to: var(--button-light); }
+:is(.button, .select select):focus-visible { --button-shadow: var(--shadow-button-focus); }
+/* Disabled and Loading do not answer the pointer; only Disabled fades. */
+:is(.button, .select select):is(:disabled, [aria-disabled=true], [aria-busy=true]) { --button-from: var(--button-top); --button-to: var(--button-bottom); }
+:is(.button, .select select):is(:disabled, [aria-disabled=true]):not([aria-busy=true]) { opacity: 0.4; cursor: not-allowed; }
+
+/* Buttons: a minimum height, and labels that wrap so 200% text never clips. */
 .button {
   position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
   min-height: var(--size-control); max-width: 100%;
   /* The border sits inside the 48px minimum, so the padding gives way to it. */
   padding: calc(var(--space-3) - var(--border-width-default)) var(--space-5);
-  border: var(--border-width-default) solid transparent; border-radius: var(--radius-md);
-  font: var(--text-label-m); letter-spacing: var(--text-label-m-tracking); text-align: center; white-space: normal; overflow-wrap: anywhere;
-  cursor: pointer; text-decoration: none;
-  box-shadow: var(--shadow-button-tactile-raised);
-  transition: transform var(--motion-press) ease-out, box-shadow var(--motion-press) ease-out;
+  text-align: center; white-space: normal; overflow-wrap: anywhere; text-decoration: none;
 }
-.button--primary {
-  color: var(--color-action-primary-text);
-  background: linear-gradient(var(--button-depth-primary-top), var(--color-action-primary-bg), var(--button-depth-primary-bottom));
-}
-.button--primary:hover { color: var(--color-action-primary-text); background: var(--color-action-primary-bg-hover); box-shadow: var(--shadow-button-tactile-hover); }
-.button--primary:active { background: var(--color-action-primary-bg-pressed); }
-.button--secondary {
-  color: var(--color-action-secondary-text); border-color: var(--color-action-secondary-border);
-  background: linear-gradient(var(--button-depth-secondary-top), var(--button-depth-secondary-mid), var(--button-depth-secondary-bottom));
-}
-.button--secondary:hover { color: var(--color-action-secondary-text); background: var(--color-action-secondary-bg-hover); box-shadow: var(--shadow-button-tactile-hover); }
-.button--secondary:active { background: var(--color-action-secondary-bg-pressed); }
-.button--destructive {
-  color: var(--color-action-destructive-text);
-  background: linear-gradient(var(--button-depth-destructive-top), var(--color-action-destructive-bg), var(--button-depth-destructive-bottom));
-}
-.button--destructive:hover { color: var(--color-action-destructive-text); background: var(--color-action-destructive-bg-hover); box-shadow: var(--shadow-button-tactile-hover); }
-.button--destructive:active { background: var(--color-action-destructive-bg-pressed); }
-.button:focus-visible { box-shadow: var(--shadow-button-tactile-focus); }
-.button:active { box-shadow: var(--shadow-button-tactile-pressed); transform: scale(0.97); }
+/* A link styled as a button keeps the button's text color. */
+a.button:is(:hover, :active) { color: var(--button-text); }
 .button--compact { min-height: var(--size-control-compact); padding: var(--space-2) var(--space-4); font: var(--text-label-s); letter-spacing: var(--text-label-s-tracking); }
 .button--block { display: flex; width: 100%; }
-.button:disabled:not([aria-busy=true]), .button[aria-disabled=true] {
-  color: var(--color-disabled-text); background: var(--color-disabled-bg); border-color: var(--color-disabled-border);
-  box-shadow: none; transform: none; cursor: not-allowed;
-}
-.button[aria-busy=true] { cursor: progress; transform: none; }
+.button[aria-busy=true] { cursor: progress; }
 .button[aria-busy=true] .button-label { opacity: 0; }
 .button[aria-busy=true] .spinner { position: absolute; inset: 0; margin: auto; }
 .button-label { display: inline-flex; align-items: center; gap: var(--space-2); }
@@ -143,7 +156,6 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
 .spinner { width: var(--size-icon); height: var(--size-icon); animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .button, .button:active { transition: none; transform: none; }
   .spinner { animation-duration: 2.4s; }
 }
 
@@ -160,7 +172,7 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
   padding: 0 var(--space-0-5); font: var(--text-label-s); letter-spacing: var(--text-label-s-tracking); color: var(--color-text-link);
 }
 
-/* Form fields: flat text fields, tactile selects. */
+/* Form fields: flat text fields; a select's trigger has the secondary button's face. */
 .form { display: flex; flex-direction: column; gap: var(--space-5); }
 /* A form made of settings groups keeps the page's spacing between them. */
 .form--sections { gap: var(--space-8); }
@@ -186,18 +198,11 @@ code { font: var(--text-code-m); overflow-wrap: anywhere; }
 .select select {
   appearance: none; width: 100%; min-height: var(--size-control);
   padding: calc(var(--space-3) - var(--border-width-default)) calc(var(--space-4) + var(--size-icon) + var(--space-2)) calc(var(--space-3) - var(--border-width-default)) var(--space-4);
-  border: var(--border-width-default) solid var(--color-action-secondary-border); border-radius: var(--radius-md);
-  background: linear-gradient(var(--button-depth-secondary-top), var(--button-depth-secondary-mid), var(--button-depth-secondary-bottom));
-  box-shadow: var(--shadow-button-tactile-raised);
-  color: var(--color-action-secondary-text); font: var(--text-label-m); letter-spacing: var(--text-label-m-tracking); cursor: pointer;
 }
-.select select:hover { background: var(--color-action-secondary-bg-hover); }
 /* Nothing chosen yet: the placeholder option reads as secondary text; the list keeps primary text. */
 .select select:has(option[value=""]:checked) { color: var(--color-text-secondary); }
 .select option { color: var(--color-text-primary); }
-.select select:focus-visible { box-shadow: var(--shadow-button-tactile-focus); }
-.select select[aria-invalid=true] { border-color: var(--color-border-error); box-shadow: inset 0 0 0 var(--border-width-default) var(--color-border-error), var(--shadow-button-tactile-raised); }
-.select select[aria-invalid=true]:focus-visible { box-shadow: inset 0 0 0 var(--border-width-default) var(--color-border-error), var(--shadow-button-tactile-focus); }
+.select select[aria-invalid=true] { --button-ring: var(--color-border-error); box-shadow: inset 0 0 0 var(--border-width-default) var(--color-border-error), var(--button-shadow); }
 .select .icon { position: absolute; right: var(--space-4); top: 0; bottom: 0; margin: auto; color: var(--color-icon-secondary); pointer-events: none; }
 .choice { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) 0; cursor: pointer; }
 .choice-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }

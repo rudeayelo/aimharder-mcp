@@ -87,7 +87,7 @@ Implements [the public landing at `/`](adr/2026-12-29-public-landing-at-the-root
 - The hero's conversation takes 9.5 to 9.7 s from the field in view to the end, of which 1.6 to 1.9 s are the first message being typed. Without the field it took 7.6 to 7.8 s.
 - Contrast with the moving backgrounds, against the furthest color each reaches where the text stands: in Light at least 8.1:1 for the hero's text and 3.2:1 for the large blue line of its headline; in Dark 10.2:1 and 4.2:1 (9.4:1 for the text over the brightest end of the gradient); in the closing 5.6:1 or more. The header's links stand on a strip that does not move, at 4.5:1. Bubbles: 6.2:1 and 12.6:1 in Light, 5.9:1 and 12:1 in Dark.
 - Safari was not checked here: WebKit does not start on this machine. The maintainer saw every part of the page in it except AimHarder's logo, whose files were replaced afterwards.
-- Root: 586 tests passed. Hosted, with the changes of 2026-12-31: 373 passed and 5 opt-in screenshot tests skipped, one file at a time and with 30-second limits, as in CI. With the default 5-second limit and full parallelism, this machine also times out on tests that restart the Worker, on `main` as well.
+- Root: 586 tests passed. Hosted, with the changes of 2026-12-31: 374 passed and 5 opt-in screenshot tests skipped, one file at a time and with 30-second limits, as in CI. With the default 5-second limit and full parallelism, this machine also times out on tests that restart the Worker, on `main` as well.
 
 ### Against the approved page
 
@@ -100,11 +100,11 @@ Transferred with Brotli at quality 4, through a local proxy that stands for the 
 | File | Transferred | On disk |
 | --- | --- | --- |
 | HTML (English) | 23.6 KB | 110.1 KB |
-| `portal.css` | 9.5 KB | 46.4 KB |
-| `landing.css` | 8.6 KB | 31.2 KB |
+| `portal.css` | 9.8 KB | 46.4 KB |
+| `landing.css` | 8.6 KB | 31.1 KB |
 | Fonts: Geist, Krona One | 29.4 KB, 10.4 KB | the same |
 | `landing.js` | 6.0 KB | 13.7 KB |
-| **Total without pictures and the Kettle** | **87.5 KB** | |
+| **Total without pictures and the Kettle** | **87.8 KB** | |
 | Hero picture | 36.1 KB | the same |
 | AimHarder's logo, Light / Dark | 37.5 KB / 11.1 KB | the same |
 | Drawing's picture, one per layout | 343.7 KB / 343.2 KB | the same |
@@ -2165,3 +2165,14 @@ Not verified:
 - npm `0.6.2` was published by [release workflow 52867800029](https://github.com/rudeayelo/aimharder-mcp/actions/runs/52867800029) from `75e8208f`. The registry answered 404 at first and served it by 00:11 UTC, with integrity `sha512-Xkzb0nwfcCu8VxPngrPT1kOXJ/qlgmy/JfV0Pq3GIIx6YzllxuJUC+bBI3xfKYCXTdblTMEpekfEVa4Ay50DUg==`. The public archive contains the fix.
 
 Not verified: what `(2)` means, preparing a booking on such a day, and the exact npm artifact with a real account.
+
+## Button style (AIMH-34, 2026-12-31)
+
+Every button and the select's trigger took the look described in the [rules for every screen](product-experience.md#rules-for-every-screen).
+
+- `hosted/tests/tokens.test.ts` measures each tone's label against the three colors of its face, in Light and Dark. It failed before the hover colors existed and with a wrong primary hover (3.53:1). The lowest value is 4.59:1, primary hover in Light.
+- The secondary ring against the surface behind it measures 3.43:1 in Light (page and raised surface), and 4.29:1 (page) and 3.93:1 (raised surface) in Dark.
+- Checked by eye in headless Chromium with real pointer and keyboard input: the gallery's buttons and selects in every state, and Sign in, Account, consent, Participants and its confirmation layer at 390 and 1280 px, Light and Dark; Sign in and Participants at 200% text; Account with forced colors, where the ring still draws every button.
+- Checked once in Chromium: in a touch context, the computed background shows the pressed face while the finger is down and returns to rest after a tap (before the hover rule was limited to `@media (hover: hover)`, it kept the hover face). With a mouse, hover and pressed still change it.
+
+Not verified: browsers without `corner-shape`, which use the plain `radius/md` corner. With forced colors, the focus ring and the switches are not visible; that was already so and is not changed here.

@@ -39,6 +39,7 @@ The portal never claims that a query worked: an authorized app is not evidence t
 - The latest Figma round wins ([design/README.md](../design/README.md#figma-file)). Texts are the ones in the frames.
 - Mobile and desktop, Light, Dark and System, English and Spanish. Every state in the linked frames exists in the browser.
 - Pages use only the tokens and components of the portal foundation ([#170](https://github.com/rudeayelo/aimharder-mcp/issues/170)); a missing piece is added there, never drawn inside a page.
+- Every button has one look, in three tones (primary, secondary, destructive): a near-flat vertical gradient, a 1px ring in the same hue, a light line on the top edge and a short tinted glow. Hover lightens the top, pressing flips the gradient, focus replaces the glow with the focus ring, and a disabled button is shown at 40% opacity. Nothing moves, resizes or animates. A select's trigger looks like the secondary button. Text fields, icon buttons, links and the header's controls stay flat, and so does the email button.
 - Contrast at least 4.5:1 for text and 3:1 for large text and non-text UI, in both themes; every control labeled and reachable by keyboard with a visible focus ring; nothing clipped at 200 % text.
 
 ### Brand seam rule

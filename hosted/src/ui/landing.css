@@ -53,9 +53,6 @@ h2 { padding: 0 var(--gutter); text-align: center; text-wrap: balance; font: var
 .top-nav a:hover { color: var(--color-text-primary); }
 @media (min-width: 70em) { .top-nav { display: flex; } }
 
-/* The buttons' light starts at their very edge; where the system replaces the colors, their border is what draws them. */
-@media not (forced-colors: active) { :is(.top, .hero-act, .end-closing) .button { border: 0; } }
-
 /* A bubble of a conversation, in the hero and in the questions: the person's is neutral, the Kettle's is blue like its body. */
 .bubble { width: fit-content; max-width: 100%; border-radius: var(--radius-lg); }
 .bubble--person { margin-left: auto; background: var(--chat-person-bg); color: var(--chat-person-text); border-bottom-right-radius: var(--radius-sm); }
