@@ -1,10 +1,10 @@
 # Product experience design
 
-The decision record for the AimDeeper user experience: the approved design of the portal, administration and emails, how a person moves through them, and the landing content that is still to be designed. It describes the current state. History lives in the issues and at tag [`archive/95-iteration-1`](https://github.com/rudeayelo/aimharder-mcp/tree/archive/95-iteration-1).
+The decision record for the AimDeeper user experience: the approved design of the portal, administration and emails and the public landing, and how a person moves through them. It describes the current state. History lives in the issues and at tag [`archive/95-iteration-1`](https://github.com/rudeayelo/aimharder-mcp/tree/archive/95-iteration-1).
 
 - Design source: the Figma file [«AIHarder»](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder), per the [Figma decision](adr/2026-11-24-figma-design-source-of-truth.md). Its pages and the round rule: [design/README.md](../design/README.md).
 - Map: [#103 — Deliver the remote MCP UX/UI and GitHub documentation](https://github.com/rudeayelo/aimharder-mcp/issues/103). Each implementation ticket links the frames it builds and wins over this record on behavior.
-- Landing: [#95](https://github.com/rudeayelo/aimharder-mcp/issues/95) stays open for it; its design is [#139](https://github.com/rudeayelo/aimharder-mcp/issues/139).
+- Landing: designed in [#139](https://github.com/rudeayelo/aimharder-mcp/issues/139) and built in [#106](https://github.com/rudeayelo/aimharder-mcp/issues/106); [its section](#landing) describes it.
 - Name and domain: [the product name is AimDeeper](adr/2026-12-27-product-name-aimdeeper.md).
 
 Nothing here is implemented or deployed by being written down. The [implementation baseline](#implementation-baseline) says what runs today.
@@ -24,7 +24,7 @@ The portal never claims that a query worked: an authorized app is not evidence t
 1. **Scope: invitation-only pilot, designed to be opened later.** No open registration, waiting list or sign-up flow. Access copy and entry actions are one component variant, so opening the service later is a variant change, not a redesign.
 2. **Order: the portal is implemented before the landing is designed.** Portal order, from #103: #170 and #108 → #107, #171, #109, #110, #113, #172, #114, #115 → #112 → #117. Then the landing: design in #139, implementation in #106.
 3. **Name: AimDeeper** in everything a user sees: web, emails, the hosted MCP server display name, service-authored text, OAuth consent and user documentation. `aimharder-mcp` is only the npm package and repository name. Domain `aimdeeper.com`, support address `support@aimdeeper.com`. The brand stays cheap to change; the rationale and reopening triggers are in the [name ADR](adr/2026-12-27-product-name-aimdeeper.md).
-4. **There is no Home.** The signed-in landing is the **Settings index** with two entries: Account and AI apps. On desktop the two are tabs and Settings opens on Account. When AimHarder rejects the saved password, `/` asks for the current one first, with «Not now» to go on to Settings, where a notice leads back to it. Administrators also get a way in to Administration.
+4. **There is no Home.** Where a signed-in person lands is the **Settings index** with two entries: Account and AI apps. On desktop the two are tabs and Settings opens on Account. When AimHarder rejects the saved password, `/` asks for the current one first, with «Not now» to go on to Settings, where a notice leads back to it. Administrators also get a way in to Administration.
 5. **First setup is a linear onboarding that resumes where the person left:** choose the default gym, only with several gyms (D3) → connect the AI app (D5, D6). Two steps with several gyms, and no step count with one. It needs no new stored state: a person who never authorized an app is in onboarding; anyone who ever did lands on Settings ([#112](https://github.com/rudeayelo/aimharder-mcp/issues/112)).
 6. **No suggested first question in the portal.** Example questions live in the FAQ.
 7. **AI apps: ChatGPT, Hermes and any app that can register itself.** «Connect an app» (D5) is one generic guide: copy the address, add it as an MCP server or custom connector, sign in and allow. It works for an app that supports OAuth with Dynamic Client Registration as a public client with PKCE ([#151](https://github.com/rudeayelo/aimharder-mcp/issues/151), [decision](adr/2026-12-28-ai-apps-register-themselves.md)), and the consent page (D10) tells known web apps, apps on this device and unknown addresses apart by the address the app returns to. ChatGPT and Hermes keep a step-by-step guide (D6), without a client ID; Claude and Raycast use the generic guide. The [environment record](hosted-test-environment.md#real-ai-apps-without-a-client-id-2026-12-29) says which apps were tried. (Until 2026-12-28 only ChatGPT and Hermes were offered.)
@@ -59,8 +59,7 @@ A screen, email or document that types the name, domain, support address or a br
 
 | Page | Route | State | Ticket |
 | --- | --- | --- | --- |
-| Landing | Set by #106 | Target, not designed yet | #139, #106 |
-| `/` without a session | `/` → Sign in | Today: redirect | #170, #112 |
+| Landing | `/` without a session | Today | #139, #106 |
 | Sign in with AimHarder, and its results | `/sign-in` | Today | #203 |
 | Sign in from the AI app | `/sign-in`, reached from `/oauth2/authorize` | Today | #203 |
 | Accept invitation; expired; can't be used | `/accept-invitation?token=…` | Today | #203 |
@@ -137,56 +136,61 @@ These are accepted requirements that every screen has to respect.
 - **System**, **Light** and **Dark** appearance, default System.
 - Language and Theme sit in the footer on every width, never a gate before reading or signing in. Both work with a form or link and a cookie, without a script. The saved choice wins; otherwise the browser's language with English fallback, and `prefers-color-scheme` for the theme. No flash of the wrong theme ([#170](https://github.com/rudeayelo/aimharder-mcp/issues/170)).
 
-## Kept from iteration 1
+## Landing
 
-### Landing structure and content
-
-The landing is designed after the portal is implemented ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)). This is its agreed content.
+What a visitor without a session gets at `/` ([decision](adr/2026-12-29-public-landing-at-the-root.md)). It says what the product is, shows it answering, and leads to Sign in. The words are in [messages/landing.ts](../hosted/src/messages/landing.ts), in both languages.
 
 | # | Section | Content |
 | --- | --- | --- |
-| 1 | Header | Logo, section anchors and **Sign in** (primary, compact). Language, Theme and GitHub are in the footer. |
-| 2 | Hero | Three-line benefit headline (working copy: **Focus more on training, less on tapping.**, with the last phrase in blue), supporting line (owner-supplied: **Book classes, see your workouts and review the activity in your AimHarder account.**), **Sign in** as the primary action, and a **Works with** row of app marks at reduced emphasis. The Kettle sits beside an animated fictional conversation: a question arrives, the Kettle thinks, an answer appears. |
-| 3 | Question wall | Centered title **Your classes, workouts and records, one question away**, three topic pills (Classes & bookings, Workouts & weights, Activity & records) and four rows of fictional questions drifting in alternating directions with faded edges; one question and its topic are emphasized at a time. |
-| 4 | How you get started | Three steps, each with a small animated UI illustration: **Sign in with AimHarder → Connect your AI chat → Ask your first question.** App-specific instructions belong after sign-in, not on the landing. |
-| 5 | FAQ | Support invitation beside the heading (“Can’t find the answer you need? Drop us a line.” plus the support address) and five expandable answers: how to get access (invitation-only; the only place the landing states the access policy), which AI chats can connect, what happens to AimHarder details, disconnecting access, and whether this is an official AimHarder product. |
-| 6 | Closing and footer | Repeated **Sign in**; footer with the independent-project disclosure, GitHub, Support and Privacy. |
+| 1 | Header | Logo, two anchors from 1120 px of width up (**How it works**, **FAQ**) and **Sign in**. It stays on screen; off the top, a translucent bar appears behind it. |
+| 2 | Hero | Three-line headline, with its end in the brand's color; one line that names AimHarder and the AI chat; **Sign in**; **Works with** three apps «and more». Beside it, a chat with no name on it and a field at its bottom: a class is asked for, confirmed and booked. The Kettle gives the answers: it stands large at the chat's bottom left corner, on the hero's own background, because the chat fades away towards it. |
+| 3 | Questions | A title over a surface of questions that drift, and a conversation of six exchanges in front, three bubbles at a time: a question comes in whole, its answer is written. |
+| 4 | Two steps to get started | One title and one sentence, without numbered steps. The drawing carries the rest: AimHarder, a line, the Kettle, and a line to each app; questions run from the apps to AimHarder and answers run back. On a phone the drawing goes down the middle of the page. |
+| 5 | FAQ | A way to write to support beside the heading, and five answers: getting access, which AI chats, the AimHarder password, disconnecting (with how long encrypted backups last, in the words of the account deletion page), and whether this is an official AimHarder product. |
+| 6 | Closing and footer | One dark container in both themes, one step lighter than the page in Dark so that its edge shows without a border: a last **Sign in**, then GitHub, Privacy, the support address, the independent-project disclosure, the copyright, and Language and Theme. |
 
-Content constraints:
+Rules:
 
-- All conversations, questions and results are fictional and labeled as a demonstration; no real availability, bookings or records are fetched.
-- Credential handling copy says the service stores AimHarder credentials encrypted and can decrypt them to authenticate; never claim zero storage or end-to-end encryption, and credentials never enter the AI conversation.
-- App marks show ecosystem relevance, not verified partnership or full compatibility.
-- Confirmation preferences are explained in settings, not in the landing pitch; the landing promises neither universal confirmation nor universal one-step execution.
+- **Apps.** One list in `hosted/src/landing.ts` names ChatGPT, Claude, Hermes, Muse, OpenClaw and Raycast, and says which have a real connection to the hosted service on record ([environment record](hosted-test-environment.md#real-ai-apps-without-a-client-id-2026-12-29)). The drawing shows all six, each mark in its own colors. **Works with** in the hero names the first three, which must be tested ones, with their marks in the text's color, and then says «and more». The FAQ names every tested app and says that Muse and OpenClaw are not tested yet: the maintainer keeps both on the page and tests them later. The drawing holds from two to six. Marks are not a partnership. Muse's is on the landing alone, without a recorded permission, by the maintainer's decision ([#106](https://github.com/rudeayelo/aimharder-mcp/issues/106)); portal pages keep the neutral icon.
+- **Who speaks.** The hero's chat and the questions have the same two bubbles: the person's is neutral and on the right, the Kettle's is blue like its body and on the left. Sign in stays the first thing one sees in the hero, so the bubbles use a lighter blue than the button in Light and a darker one in Dark, and the chat's send button is neutral. The Kettle never covers a word, at rest or in the air: the answers and the field start to its right, and it jumps up a column that is free. When it squashes it may touch the field's empty edge.
+- **The chat in the hero.** Its surface, border and shadow fade out towards the left; the bubbles, the texts and the field stay solid. The field is like the one of an AI app: a placeholder and a round send button, and nothing else, no window buttons, model picker or attachments. Each message of the person is typed in it, sent, and goes up in one movement to its place as a bubble, with its words on the same lines all the way. The field is a picture that shows how the product is used, not a control: it takes no focus, does not answer to the pointer, and assistive technology does not get it. It is as high as the longest message from the start, so nothing on the page moves while it plays.
+- **Access.** Only the FAQ says that the pilot is by invitation.
+- **AimHarder** is shown by its logo in the drawing, one picture per theme. They are not SVG: the maintainer saw that Safari does not show AimHarder's own SVG files, which carry pictures inside.
+- **Conversations are examples:** fictional people, numbers and classes. Nothing real is fetched. They carry no «Example» label.
+- **Credentials.** The copy says that the password is stored encrypted and that the service can decrypt it to sign in; it never claims zero storage or end-to-end encryption.
+- **Confirmation** is explained in Settings. The landing promises neither that everything is confirmed nor that nothing is.
+- **Movement.** The hero plays once, when its field is first seen, and rests on the finished conversation with the field empty. On many phones the field is below the first screen: the chat waits up to ten seconds for the reader to reach it, and then shows the conversation finished, so that it never stays empty; leaving the screen or hiding the tab while it plays finishes it too. The questions, the drawing and the backgrounds repeat. There is no pause on the page, by the maintainer's decision ([consequence](adr/2026-12-29-public-landing-at-the-root.md)). All of it stops off-screen and in a hidden tab. With reduced motion, or without a script, the page is still and complete. Reduced motion turned on while the page is open does the same; a live Kettle that is already there stays, and moves only as the last column of its [motion spec](#kettle-motion-spec) says.
+- **Living backgrounds.** The gradient of the hero and the color of the closing move slowly: wide, low in contrast, never what one looks at first. The mix stays between the two colors of each place, so the text has its contrast at every moment, and the strip behind the header does not move. Without WebGL, or on a device that has no GPU for it, the background is the still one.
+- **Order of loading.** The headline and Sign in never wait for the Kettle, the conversation or the background. The live Kettle and the background start when the page is already usable.
 - Privacy is a separate page with a readable document column and anchored contents, open to anyone at `/privacy` in both languages. The Spanish text is the maintainer's and the English one says the same; both are in [`hosted/src/messages/privacy.ts`](../hosted/src/messages/privacy.ts). A change to what the service stores, for how long or who receives it updates that text and its date in the same delivery. The controller's name and the date are two constants at the top of that file. The maintainer approved the text on 2026-12-29. It sends people to the support address, so it reaches production only once that address receives mail.
 
-### 3D Kettle
+## 3D Kettle
 
-The Kettle is a kettlebell-shaped character: blue body, dark circular face, orange recessed eyes, no mouth or limbs. It is the product's memorable asset and is used on the landing, in the landing footer and in the portal's celebration, not as a general mascot system.
+The Kettle is a kettlebell-shaped character: blue body, dark circular face, orange recessed eyes, no mouth or limbs. It is the product's memorable asset and is used in the landing's hero, in the landing's drawing and in the portal's celebration, not as a general mascot system.
 
 - **Asset:** [kettle-body-32k.sog](../design/assets/kettle/README.md), a 32,768-Gaussian SOG body (414,243 bytes) with its provenance and licenses. Not the AI-generated videos and not the 17.8 MB source PLY.
 - **Eyes:** drawn by a separate procedural rig, two deformable recesses on a fitted curved face surface, so blinks and gaze move the whole recess. The recess floor is the brand accent (`#FFAB62`) by default, shaded in lightness only so it stays vivid instead of turning brown; the colour and the floor's minimum light are module options the lab can tune.
-- **Module:** one framework-free module in [`kettle/`](../kettle/README.md) (renderer, body, eye rig, clips as data, interaction), a private package never published to npm. Its consumers are the portal's celebration (D15), its local [lab](../kettle/README.md#the-lab) and the lab's tooling. The lab uses only the module's public API, so tuned values are the production values. The renderer is the module's own ([ADR](adr/2026-11-24-kettle-own-splat-renderer.md)); its CSP needs are listed in the [module README](../kettle/README.md#content-security-policy), and a page that shows the Kettle allows only those.
+- **Module:** one framework-free module in [`kettle/`](../kettle/README.md) (renderer, body, eye rig, clips as data, interaction), a private package never published to npm. Its consumers are the landing's hero, the portal's celebration (D15), its local [lab](../kettle/README.md#the-lab) and the lab's tooling. The lab uses only the module's public API, so tuned values are the production values. The renderer is the module's own ([ADR](adr/2026-11-24-kettle-own-splat-renderer.md)); its CSP needs are listed in the [module README](../kettle/README.md#content-security-policy), and a page that shows the Kettle allows only those.
 - **Style direction** ([#146](https://github.com/rudeayelo/aimharder-mcp/issues/146)): strongly marked cartoon, in the manner of *The Amazing World of Gumball*, as expressive as a kettlebell with no mouth and no limbs allows. Character motion is stop-motion at 12 fps (on twos), and so is direct manipulation by default. The body carries strong anticipation, squash and stretch, overshoot and snappy holds; the eyes carry emotion through shape, size, lids, asymmetry and gaze. Every clip starts and ends on the same neutral pose; the [motion rules](#kettle-motion-spec) apply.
-- **Interaction per surface:** landing hero and landing footer — the eyes, and a little of the head, follow the cursor, and clicking or tapping the Kettle plays an emote; the hero also turns when dragged (*provisional*, see the [surface defaults](#kettle-motion-spec)). Portal — no interaction: the Kettle appears only in the D15 celebration and plays `tilted-spin` once. Touch — no cursor following, a tap plays an emote. Reduced motion — gaze following stays at a small amplitude and hops, spins and large deformations become a still pose. No sound.
-- **Animations:** decided in [#134](https://github.com/rudeayelo/aimharder-mcp/issues/134); their tuned values live in [`kettle/src/tuning.json`](../kettle/src/tuning.json). The portal uses only `tilted-spin`. `double-blink`, `curiosity`, `look-around` and `rock` stay in the module without a portal use; the landing ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)) decides whether it uses them. No code is removed.
+- **Interaction per surface:** landing hero — it looks at the conversation until a mouse moves, and then the eyes, and a little of the head, follow it; clicking or tapping it plays an emote, and dragging turns it. Landing drawing — none: it is a picture of 22 frames rendered from the module. Portal — no interaction: the Kettle appears only in the D15 celebration and plays `tilted-spin` once. Touch — no cursor following, a tap plays an emote. Reduced motion — gaze following stays at a small amplitude and hops, spins and large deformations become a still pose. No sound.
+- **Animations:** decided in [#134](https://github.com/rudeayelo/aimharder-mcp/issues/134); their tuned values live in [`kettle/src/tuning.json`](../kettle/src/tuning.json). The portal uses only `tilted-spin`. The hero has one emote for each answer of its conversation: `look-around` while the first is on its way, and `tilted-spin` when the second says that the class is booked. A live Kettle that comes late plays only what is left. They jump as high as everywhere else: the hero's Kettle is small enough for its whole body to stay in view. The drawing's picture holds `double-blink` and the module's looks. `curiosity` and `rock` stay in the module without a product use.
 - **Behavior rules:** honor reduced motion as above; show the static poster when WebGL is unavailable; render only while animating and pause while off-screen or hidden; hide decorative placements on small screens where they compete with content.
 
-#### Kettle motion spec
+### Kettle motion spec
 
-Durations are in exposures at 12 fps (on twos), counting the neutral first and last exposures; every clip starts and ends on the same neutral pose. Triggers marked *provisional* come from the provisional surface defaults below.
+Durations are in exposures at 12 fps (on twos), counting the neutral first and last exposures; every clip starts and ends on the same neutral pose. The last column is what the module does with reduced motion; a landing opened with reduced motion shows the hero's picture and does not load the module, so for the hero the column applies only when the setting is turned on with the live Kettle already there.
 
 | Clip | Trigger per surface | Duration | Motion | Reduced motion |
 | --- | --- | --- | --- | --- |
-| `double-blink` | Landing footer: once when it first comes into view (*provisional*). No portal use. | 12 (1.0 s) | Two quick blinks, shut for two exposures each, and a small pop-open; the body barely squashes. | Eyes only |
-| `curiosity` | No portal use; the landing (#139) decides. | 33 (2.75 s) | Dip, pop into a head tilt with one eye squinting, hold; ease into a lean toward the camera, hold; ease back through a small counter-lean. | Eyes only, gaze within ±0.35 |
-| `look-around` | No portal use; the landing (#139) decides. | 50 (4.2 s) | The eyes dart right, left, up and down, holding on each look; the body follows two exposures behind with turn, lean and stretch; a blink through the big turn; a slow settle back to centre. | Eyes only, gaze within ±0.35 |
-| `rock` | No portal use; the landing (#139) decides. | 17 (1.4 s) | Rocks 20° to one side and back in decaying swings, the handle lagging slightly. | Still pose |
-| `little-hop` | Landing hero and footer: every other click or tap, alternating with poke (*provisional*). | 16 (1.3 s) | Squash, launch in a tall stretch, hang at the apex with happy-arc eyes, land squashed, recover. | Still pose |
-| `tilted-spin` | Portal: the D15 celebration, once, at 200 px. | 24 (2.0 s) | Wind-up counter-turn, a 360° spin in five exposures tilted up to 11° with a twist smear and stretch, overshoot, land, a brief happy-arc look, a slow settle. | Still pose (the poster) |
-| `poke` | Landing hero and footer: every other click or tap, alternating with little hop (*provisional*). | 16 (1.3 s) | Knocked away from the poke with > < eyes, hops up surprised with big eyes, shakes it off. | Eyes only |
-| `drag-release` | Landing hero only: releasing a fast drag (*provisional*). Scaled by the release speed. | 24 (2.0 s) | Dizzy wobble circles with spinning eyes and droopy lids, then a shake-off, while the turn springs back to the front. | Still pose; the turn returns without passing the front |
-| Gaze following | Landing hero and footer: follows a mouse or pen, never touch, stepped at 12 fps (*provisional*). No portal use. | Continuous | The eyes, and a little of the head, turn toward the pointer and return to rest when it leaves. | Eyes only, gaze within ±0.35 |
+| `double-blink` | Landing drawing, in its picture, when an answer arrives. No portal use. | 12 (1.0 s) | Two quick blinks, shut for two exposures each, and a small pop-open; the body barely squashes. | Eyes only |
+| `curiosity` | No product use. | 33 (2.75 s) | Dip, pop into a head tilt with one eye squinting, hold; ease into a lean toward the camera, hold; ease back through a small counter-lean. | Eyes only, gaze within ±0.35 |
+| `look-around` | Landing hero: while the first answer of its conversation is on its way. No portal use. | 50 (4.2 s) | The eyes dart right, left, up and down, holding on each look; the body follows two exposures behind with turn, lean and stretch; a blink through the big turn; a slow settle back to centre. | Eyes only, gaze within ±0.35 |
+| `rock` | No product use. | 17 (1.4 s) | Rocks 20° to one side and back in decaying swings, the handle lagging slightly. | Still pose |
+| `little-hop` | Landing hero: every other click or tap, alternating with poke. | 16 (1.3 s) | Squash, launch in a tall stretch, hang at the apex with happy-arc eyes, land squashed, recover. | Still pose |
+| `tilted-spin` | Landing hero: when the second answer says that the class is booked. Portal: the D15 celebration, once, at 200 px. | 24 (2.0 s) | Wind-up counter-turn, a 360° spin in five exposures tilted up to 11° with a twist smear and stretch, overshoot, land, a brief happy-arc look, a slow settle. | Still pose (the poster) |
+| `poke` | Landing hero: every other click or tap, alternating with little hop. | 16 (1.3 s) | Knocked away from the poke with > < eyes, hops up surprised with big eyes, shakes it off. | Eyes only |
+| `drag-release` | Landing hero only: releasing a fast drag. Scaled by the release speed. | 24 (2.0 s) | Dizzy wobble circles with spinning eyes and droopy lids, then a shake-off, while the turn springs back to the front. | Still pose; the turn returns without passing the front |
+| Gaze following | Landing hero: follows a mouse or pen, never touch, stepped at 12 fps. No portal use. | Continuous | The eyes, and a little of the head, turn toward the pointer and return to rest when it leaves. | Eyes only, gaze within ±0.35 |
 
 Motion rules (from the maintainer's notes in #134):
 
@@ -194,21 +198,20 @@ Motion rules (from the maintainer's notes in #134):
 2. **No body snap into a new pose right before the return to neutral.** The return eases out of the last held pose. The rule covers body poses, as in curiosity's lean toward the camera; a one-exposure eye accent before the settle (a blink, an eye pop) is not a body snap.
 3. **Eye shapes stay readable**, in every clip. Happy arcs and squints never distort the recess beyond a readable shape; the happy arc lifts the recess into an arch without folding it.
 
-Landing surface defaults, **provisional** until the landing design (#139) confirms them, kept as configuration in the Kettle module (`SURFACES`, [module README](../kettle/README.md#using-the-module)) so they are cheap to change:
+The hero uses the module's `landing` defaults (`SURFACES`, [module README](../kettle/README.md#using-the-module)). The module also has defaults for a `footer`, which no product surface uses:
 
-- A click or tap on the landing hero and the landing footer alternates poke and little hop.
-- The landing footer plays one emote (double blink) when it first comes into view, then stays still; there is no idle scheduler.
+- A click or tap on the hero alternates poke and little hop. There is no idle scheduler: at rest it is still.
 - Dragging to turn is on in the landing hero only, never in the portal.
 - Gaze following is stepped at 12 fps (dragging is stepped too; that one is decided).
 - Under reduced motion, eye-only clips keep their eye motion; every other clip is a still pose.
 
-### Logo
+## Logo
 
 The product wordmark in Krona One, in two tones, bound to the brand name variable. It has no Kettle mark. The approved lockup and its Light and Dark variants are in the Figma Foundations and Components pages.
 
 ## Landing recommendations from the iteration-1 critique
 
-The [landing critique](research/2026-11-10-landing-page-critique.md) scored the iteration-1 desktop landing 14/20 (no P0 or P1). Its findings are rules for the landing design (#139):
+The [landing critique](research/2026-11-10-landing-page-critique.md) scored the iteration-1 desktop landing 14/20 (no P0 or P1). Its findings were rules for the landing's design ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)), and still are for a change to it. The approved page has no topic pills and no illustrated steps, so the parts about them (3 and 5) apply only to what replaced them:
 
 1. **Say what the product is in the hero.** The supporting line states the relationship directly: AimDeeper connects your AimHarder account to the AI chat you already use. The headline can stay a benefit; the sentence under it must not leave the visitor to infer the connection from the app strip or the setup steps.
 2. **Keep demonstrations short and evidence the promise.** One question, one concrete answer, nothing unrelated. Every capability the copy names (book classes, see workouts, review records) is shown by at least one visible request and result, including an action, not only a lookup.
@@ -232,19 +235,20 @@ Each area maps to its Figma page and the ticket that implements it. Frame links 
 | Administration: way in, index, invitations, permissions, no access | Administration · Round 8 | [#114](https://github.com/rudeayelo/aimharder-mcp/issues/114) |
 | Settings index, desktop tabs, celebration (D15) | Portal · Round 11 (index and tabs); Portal · Round 6 and 7 (D: celebration) | [#112](https://github.com/rudeayelo/aimharder-mcp/issues/112) |
 | Privacy | [Privacy · Round 12](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=400-5) | AIMH-26 |
-| Landing | Not designed yet | [#139](https://github.com/rudeayelo/aimharder-mcp/issues/139), then [#106](https://github.com/rudeayelo/aimharder-mcp/issues/106) |
+| Landing | [Landing · Approved](https://www.figma.com/design/YOZrPVcK7nyz7F6pgWJmal/AIHarder?node-id=407-11990), without its movement ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)) | [#106](https://github.com/rudeayelo/aimharder-mcp/issues/106) |
 
 Work without screens of its own: the Madrid policy ([#108](https://github.com/rudeayelo/aimharder-mcp/issues/108)), service-authored MCP wording ([#115](https://github.com/rudeayelo/aimharder-mcp/issues/115)), support activation ([#116](https://github.com/rudeayelo/aimharder-mcp/issues/116)) and integrated acceptance ([#117](https://github.com/rudeayelo/aimharder-mcp/issues/117)). Other clients ([#111](https://github.com/rudeayelo/aimharder-mcp/issues/111)) connect with the generic guide if they can register themselves ([#151](https://github.com/rudeayelo/aimharder-mcp/issues/151)).
 
 ## Implementation baseline
 
-The approved portal design is implemented and [deployed](hosted-test-environment.md):
+The approved portal design is implemented and [deployed](hosted-test-environment.md). The landing is implemented; the [environment record](hosted-test-environment.md) says what each release carries.
 
 - The portal ([portal.ts](../hosted/src/portal.ts)) renders single-column server HTML; signed in, `/` is the Settings index, or it leads to [first setup](../hosted/src/first-setup.ts) until the person has authorized an AI app. [connections.ts](../hosted/src/connections.ts) supplies the app setup page, consent and per-app revocation; [aimharder-sign-in.ts](../hosted/src/aimharder-sign-in.ts) signs people in and [account.ts](../hosted/src/account.ts) supplies Account and the gym settings; [mail.ts](../hosted/src/mail.ts) sends the invitation email that [email.ts](../hosted/src/email.ts) renders as HTML and plain text, in English or Spanish.
 - Connecting an app needs no operator step: an app that supports Dynamic Client Registration with public PKCE registers itself on its first connection ([decision](adr/2026-12-28-ai-apps-register-themselves.md), [#151](https://github.com/rudeayelo/aimharder-mcp/issues/151)), ChatGPT and Hermes included. The shared clients of [#185](https://github.com/rudeayelo/aimharder-mcp/issues/185) stay for connections made with their fixed ID ([decision](adr/2026-12-25-one-shared-client-per-ai-app.md)).
 - There is no first-successful-query indicator, and none is planned.
 - The hosted service reads its name, domain, support address and portal colors from [brand.ts](../hosted/src/brand.ts) ([#141](https://github.com/rudeayelo/aimharder-mcp/issues/141)); `hosted/tests/brand.test.ts` fails if a page, email, consent screen or the MCP server description shows a retired name or if hosted source hard-codes a brand value. Live hostnames and the mail sender are deployment configuration; since the [host switch](hosted-test-environment.md#host-switch-to-aimdeepercom-2026-12-27) of 2026-12-27 they are `https://aimdeeper.com` and `noreply@aimdeeper.com`. The portal footer and the emails show the support address; it receives no mail until [#116](https://github.com/rudeayelo/aimharder-mcp/issues/116), which must be active before anybody is invited.
-- The portal loads the Kettle module in one place: the celebration over Settings after the first authorized AI app, through [celebration.js](../hosted/browser/celebration.js).
+- Without a session, `/` is the [landing](#landing) ([landing.ts](../hosted/src/landing.ts)).
+- The Kettle module is loaded in two places: the celebration over Settings after the first authorized AI app, through [celebration.js](../hosted/browser/celebration.js), and the landing's hero, through [landing-kettle.js](../hosted/browser/landing-kettle.js).
 - Hosted chat errors name the portal page that fixes them, from [chat-texts.ts](../hosted/src/chat-texts.ts) ([#115](https://github.com/rudeayelo/aimharder-mcp/issues/115)). A rejected password leads to `/sign-in` and the default gym to `/account`; if a page changes its address, that module changes with it.
 
 ## Vocabulary and existing decisions
@@ -262,6 +266,4 @@ Use the terms in [CONTEXT.md](../CONTEXT.md), especially portal account, AimHard
 
 ## Open questions
 
-- The landing's Kettle surface defaults, including the footer's `double-blink` and whether the landing uses `curiosity`, `look-around` or `rock` ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)).
-- Final landing copy, including the hero headline and supporting line, and which apps the **Works with** row shows while the pilot offers ChatGPT and Hermes only ([#139](https://github.com/rudeayelo/aimharder-mcp/issues/139)).
 - Before a commercial version, regenerating the Kettle body with an Apache-2.0 autoencoder; the free pilot can publish it as it is (see the [asset notes](../design/assets/kettle/README.md#licenses)).

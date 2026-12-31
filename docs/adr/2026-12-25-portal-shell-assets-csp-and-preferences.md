@@ -4,6 +4,8 @@ Status: accepted on 2026-12-25 for the portal foundation ([#170](https://github.
 
 Amended, 2026-12-28, by [sign in with the AimHarder account](2026-12-28-sign-in-with-the-aimharder-account.md): no page allows Google in `form-action`, `pending.js` serves the settings form on Account, and `settings-wide.js` opens Account on a wide screen.
 
+Amended, 2026-12-29, by [the public landing at `/`](2026-12-29-public-landing-at-the-root.md), which replaces «No public home» below: `/` without a session is a public page, with its own stylesheet and scripts under the same policy.
+
 Amended, 2026-12-31 (AIMH-34): the buttons no longer move or animate, so no motion duration of theirs is left in the component rules; their smoothed corner radius is a literal.
 
 ## Context
@@ -24,6 +26,7 @@ Until #170 every portal page carried its own inline `<style>` built from a few `
   | `pending.js` | The AimHarder settings form and first setup's default gym (D3), added by [#113](2026-12-25-first-gym-default-and-settings-connection-pages.md); the administration send, save and confirmation forms ([administration pages](2026-12-25-administration-pages.md)) | The pressed button shows Loading and a second press does not post again | The form posts as usual | `script-src 'self'` |
   | `settings-wide.js` | The Settings index (`/`), unless a layer covers it | On a wide screen, replaces the index with the AimHarder connection tab before drawing, keeping the query (`?later=1` after the reconnect dialog's «Not now», [#190](https://github.com/rudeayelo/aimharder-mcp/issues/190)); loaded without `defer` | The index shows on every width | `script-src 'self'` |
   | `celebration.js` | The Settings index while it shows the celebration (D15) | Bundles the Kettle module and three.js and plays `tilted-spin` once over the poster | The poster stays and Done is a link | `script-src 'self'`, `connect-src 'self'` (the Kettle's body is fetched) |
+  | `landing.js`, `landing-kettle.js` | The landing (`/` without a session) | The header that stays, the conversations, the drawing, and the live Kettle in place of its picture | The page is complete and still | `script-src 'self'`, `connect-src 'self'` |
 
   `form-action` keeps its previous rules: `'self'`, plus Google's fixed origin on pages with a Google form and the exact registered callback (without its query) on MCP consent, as the [authorization decision](2026-10-18-hosted-mcp-client-authorization.md) records.
 - **Language and theme without script.** Two cookies, `portal_lang` (`en`, `es`) and `portal_theme` (`light`, `dark`; absent means System), `Path=/`, one year, `SameSite=Lax` and `HttpOnly`, plus `Secure` over HTTPS. The footer's Language menu is a `<details>` with links to `GET /lang/<code>?next=<page>`; the Theme control is a form `POST /preferences/theme` (same-origin only) that cycles System → Light → Dark. Both answer `303` back to the page. Language comes from the saved choice, then `Accept-Language`, then English; theme from the saved choice, then `prefers-color-scheme`. The server writes `<html lang>` and `data-theme`, so the first paint is already right, and pages send `Vary: Cookie, Accept-Language`.

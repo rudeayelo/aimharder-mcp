@@ -1,5 +1,5 @@
 {
- "source": "Figma file «AIHarder» (YOZrPVcK7nyz7F6pgWJmal), local variables, text styles and effect styles, read through the Plugin API on 2026-12-25; the Brand strings and mode name were read on 2026-12-27. Raw values per mode; aliases name the variable they point to. Regenerate from Figma; do not edit by hand.",
+ "source": "Figma file «AIHarder» (YOZrPVcK7nyz7F6pgWJmal), local variables, text styles and effect styles, read through the Plugin API on 2026-12-29. Raw values per mode; aliases name the variable they point to. Regenerate from Figma; do not edit by hand.",
  "collections": {
   "Brand": {
    "modes": [
@@ -1810,6 +1810,166 @@
       "Light": "#ffffffe5",
       "Dark": "#0d1521e5"
      }
+    },
+    "hero/gradient-start": {
+     "type": "COLOR",
+     "values": {
+      "Light": {
+       "alias": "brand/primary-50"
+      },
+      "Dark": {
+       "alias": "brand/primary-950"
+      }
+     },
+     "resolved": {
+      "Light": "#eaf4fe",
+      "Dark": "#0b2540"
+     }
+    },
+    "hero/gradient-end": {
+     "type": "COLOR",
+     "values": {
+      "Light": {
+       "alias": "brand/primary-300"
+      },
+      "Dark": {
+       "alias": "brand/primary-900"
+      }
+     },
+     "resolved": {
+      "Light": "#8cc4f9",
+      "Dark": "#0e4274"
+     }
+    },
+    "hero/kettle-shadow": {
+     "type": "COLOR",
+     "values": {
+      "Light": {
+       "alias": "alpha/scrim-light"
+      },
+      "Dark": {
+       "alias": "alpha/scrim-dark"
+      }
+     },
+     "resolved": {
+      "Light": "#0d15217a",
+      "Dark": "#000000a3"
+     }
+    },
+    "chat/person-bg": {
+     "type": "COLOR",
+     "values": {
+      "Light": {
+       "alias": "neutral/100"
+      },
+      "Dark": {
+       "alias": "neutral/700"
+      }
+     },
+     "resolved": {
+      "Light": "#e6ecf3",
+      "Dark": "#2a3749"
+     }
+    },
+    "chat/person-text": {
+     "type": "COLOR",
+     "values": {
+      "Light": {
+       "alias": "neutral/ink"
+      },
+      "Dark": {
+       "alias": "neutral/0"
+      }
+     },
+     "resolved": {
+      "Light": "#14283f",
+      "Dark": "#ffffff"
+     }
+    },
+    "chat/kettle-bg": {
+     "type": "COLOR",
+     "values": {
+      "Light": {
+       "alias": "brand/primary-400"
+      },
+      "Dark": {
+       "alias": "brand/primary-700"
+      }
+     },
+     "resolved": {
+      "Light": "#5aacf7",
+      "Dark": "#1765b0"
+     }
+    },
+    "chat/kettle-text": {
+     "type": "COLOR",
+     "values": {
+      "Light": {
+       "alias": "neutral/ink"
+      },
+      "Dark": {
+       "alias": "neutral/0"
+      }
+     },
+     "resolved": {
+      "Light": "#14283f",
+      "Dark": "#ffffff"
+     }
+    },
+    "header/floating-bg": {
+     "type": "COLOR",
+     "values": {
+      "Light": "#ffffffcc",
+      "Dark": "#141e2cb8"
+     },
+     "web": "var(--color-header-floating-bg)",
+     "resolved": {
+      "Light": "#ffffffcc",
+      "Dark": "#141e2cb8"
+     }
+    },
+    "questions/texture": {
+     "type": "COLOR",
+     "values": {
+      "Light": "#5a6b803d",
+      "Dark": "#a9b7c838"
+     },
+     "web": "var(--color-questions-texture)",
+     "resolved": {
+      "Light": "#5a6b803d",
+      "Dark": "#a9b7c838"
+     }
+    },
+    "closing/bg": {
+     "type": "COLOR",
+     "values": {
+      "Light": {
+       "alias": "neutral/ink"
+      },
+      "Dark": {
+       "alias": "neutral/800"
+      }
+     },
+     "web": "var(--color-closing-bg)",
+     "resolved": {
+      "Light": "#14283f",
+      "Dark": "#1b2636"
+     }
+    },
+    "closing/glow": {
+     "type": "COLOR",
+     "values": {
+      "Light": {
+       "alias": "brand/primary-900"
+      },
+      "Dark": {
+       "alias": "brand/primary-900"
+      }
+     },
+     "resolved": {
+      "Light": "#0e4274",
+      "Dark": "#0e4274"
+     }
     }
    }
   },
@@ -1964,6 +2124,24 @@
       "Value": 600
      },
      "web": "var(--font-weight-semibold)"
+    },
+    "font/size/5xl": {
+     "type": "FLOAT",
+     "values": {
+      "Value": 44
+     }
+    },
+    "font/size/6xl": {
+     "type": "FLOAT",
+     "values": {
+      "Value": 60
+     }
+    },
+    "font/line-height/6xl": {
+     "type": "FLOAT",
+     "values": {
+      "Value": 64
+     }
     }
    }
   },
@@ -2111,6 +2289,13 @@
       "Value": 2
      },
      "web": "var(--border-width-strong)"
+    },
+    "space/24": {
+     "type": "FLOAT",
+     "values": {
+      "Value": 96
+     },
+     "web": "var(--space-24)"
     }
    }
   },
@@ -2160,6 +2345,13 @@
       "Value": 999
      },
      "web": "var(--radius-full)"
+    },
+    "radius/bar": {
+     "type": "FLOAT",
+     "values": {
+      "Value": 22
+     },
+     "web": "var(--radius-bar)"
     }
    }
   },
@@ -2238,7 +2430,8 @@
     "Primary",
     "Secondary",
     "Destructive",
-    "Disabled"
+    "Disabled",
+    "Quiet"
    ],
    "variables": {
     "icon/current": {
@@ -2258,6 +2451,9 @@
       },
       "Disabled": {
        "alias": "disabled/text"
+      },
+      "Quiet": {
+       "alias": "icon/secondary"
       }
      }
     }
@@ -2597,6 +2793,84 @@
     "fontFamily": "font/family/ui",
     "lineHeight": "font/line-height/sm",
     "fontWeight": "font/weight/semibold"
+   }
+  },
+  {
+   "name": "Display hero/Desktop",
+   "fontName": {
+    "family": "Geist",
+    "style": "SemiBold",
+    "variationSettings": {
+     "wght": 600
+    }
+   },
+   "fontSize": 60,
+   "lineHeight": {
+    "unit": "PIXELS",
+    "value": 64
+   },
+   "letterSpacing": {
+    "unit": "PIXELS",
+    "value": -1.5
+   },
+   "textCase": "ORIGINAL",
+   "bound": {
+    "fontSize": "font/size/6xl",
+    "fontFamily": "font/family/ui",
+    "lineHeight": "font/line-height/6xl",
+    "fontWeight": "font/weight/semibold"
+   }
+  },
+  {
+   "name": "Display hero/Mobile",
+   "fontName": {
+    "family": "Geist",
+    "style": "SemiBold",
+    "variationSettings": {
+     "wght": 600
+    }
+   },
+   "fontSize": 44,
+   "lineHeight": {
+    "unit": "PIXELS",
+    "value": 48
+   },
+   "letterSpacing": {
+    "unit": "PIXELS",
+    "value": -1.100000023841858
+   },
+   "textCase": "ORIGINAL",
+   "bound": {
+    "fontSize": "font/size/5xl",
+    "fontFamily": "font/family/ui",
+    "lineHeight": "font/line-height/4xl",
+    "fontWeight": "font/weight/semibold"
+   }
+  },
+  {
+   "name": "Label/L",
+   "fontName": {
+    "family": "Geist",
+    "style": "Medium",
+    "variationSettings": {
+     "wght": 500
+    }
+   },
+   "fontSize": 18,
+   "lineHeight": {
+    "unit": "PIXELS",
+    "value": 28
+   },
+   "letterSpacing": {
+    "unit": "PIXELS",
+    "value": 0
+   },
+   "textCase": "ORIGINAL",
+   "bound": {
+    "fontSize": "font/size/lg",
+    "fontFamily": "font/family/ui",
+    "lineHeight": "font/line-height/lg",
+    "fontWeight": "font/weight/medium"
    }
   }
  ],
